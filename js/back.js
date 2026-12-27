@@ -2,7 +2,7 @@
 import { ACT } from './sim.js'; import { calmIn } from './sim.js'; import { BACKS } from './data.js';
 const R = (a, b) => a + Math.random() * (b - a), r2 = v => Math.round(v * 100) / 100, pick = l => l[Math.floor(Math.random() * l.length)];
 // 싸우는 중이거나 수배 중이면 날개도 제트팩도 안 켜진다. 도망치는 데 쓰지 못하게
-export const noFlyWhy = (w, c) => c.hcn ? '대포로 날아가는 동안에는' : c.wt > 0 ? '수배 중에는' : calmIn(w, c) > 0 ? '싸우는 중에는' : c.sg || c.bagv ? '훔친 돈을 들고는' : '';
+export const noFlyWhy = (w, c) => c.hcn ? '대포로 날아가는 동안에는' : c.z > 420 ? '교도소 섬에서는' : c.wt > 0 ? '수배 중에는' : calmIn(w, c) > 0 ? '싸우는 중에는' : c.sg || c.bagv ? '훔친 돈을 들고는' : '';
 const KIT = { uke: ['t_heart', .5], clock: ['bell2', 1.6], sharkb: ['eat', 1.2], shield: ['im_metal', 1.6], wing: ['giswing', .8], jet: ['gipuff', 1], duffel: ['cash', 1] };
 const SAY = { uke: ['오 한 곡 더', '못 들어 주겠네', '앵콜!'], clock: ['아 시끄러워!', '지금 몇 시야', '그거 좀 꺼'], sharkb: ['물렸어!?', '상어다!', '그거 살아 있어?'], shield: ['깜짝이야', '귀 아파'], wing: ['천사냐', '깃털 날려'], jet: ['매연!', '콜록'], duffel: ['그거 진짜 대금고 돈이야?', '부자네'] };
 ACT.bakt = (w, c) => {

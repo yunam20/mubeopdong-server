@@ -198,8 +198,8 @@ function escort(w) { const o = order2(w); for (const q of squad(w, 'mesc')) { if
 
 // ---------- 사면 ----------
 ACT.pardon = (w, c, id) => {
-  const t = w.chars.get(id), g = w.gv; if (c.j !== 'mayor' || !t || t === c || t.zb || !(t.wt > 0 || t.ja > 0)) return; if (t.wt > 0 && stars(t) > 2) return w.note(c, '수배 3단계는 사면할 수 없습니다.', 'bad'); if (w.t - (g.pdT ?? -999) < 120) return w.note(c, `${Math.ceil(120 - (w.t - g.pdT))}초 뒤에 다시 사면할 수 있습니다.`, 'bad');
-  const L = t.ja > 0 ? t.jl || 1 : stars(t); g.pdT = r2(w.t); g.ru = Math.min(40, g.ru + 4 + L * 4); if (t.ja > 0) t.ja = .01; else { w.unwant(t); HOOK.calm?.(w, t); } w.all(`${c.n} 시장이 ${t.n} 님을 사면했습니다.`, ''); w.note(t, '시장이 풀어 줬습니다.', 'good'); ping(w, t, 'good');
+  const t = w.chars.get(id), g = w.gv; if (c.j !== 'mayor' || !t || t === c || t.zb || !(t.wt > 0 || t.ja > 0)) return; if (t.wt > 0 && stars(t) > 2) return w.note(c, '수배 3단계는 사면할 수 없습니다.', 'bad'); if (t.il && (t.il.es || t.ib)) return w.note(c, '지금은 데려올 수 없습니다.', 'bad'); if (w.t - (g.pdT ?? -999) < 120) return w.note(c, `${Math.ceil(120 - (w.t - g.pdT))}초 뒤에 다시 사면할 수 있습니다.`, 'bad');
+  const L = t.ja > 0 ? t.jl || 1 : stars(t); g.pdT = r2(w.t); g.ru = Math.min(40, g.ru + 4 + L * 4 + (t.il ? 6 : 0)); if (t.il) HOOK.ifree(w, t); else if (t.ja > 0) t.ja = .01; else { w.unwant(t); HOOK.calm?.(w, t); } w.all(`${c.n} 시장이 ${t.n} 님을 사면했습니다.`, ''); w.note(t, '시장이 풀어 줬습니다.', 'good'); ping(w, t, 'good');
 };
 
 // ---------- 횡령 ----------  금고 돈을 자루에 담아 암시장까지 들고 간다. 누가 보면 들통난다

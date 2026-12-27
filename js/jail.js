@@ -28,7 +28,7 @@ const FIX = [['jpress', 0, -7.44, 0, -22.75, -Q], ['jpress', 1, -1.44, 0, -22.75
   ['jwall', 0, WX[0], .12, -25, 0], ['jwall', 1, WX[1], .12, -25, 0], ['jwall', 2, WX[2], .12, -25, 0], ['jdug', 1, -3.6, 0, -24.5, 0], ['jbell', 0, -8.2, 1.3, -18.2, Math.PI], ['jbook', 0, -.42, 1.05, -15.22, 0]];
 SPOTS.push({ k: 'jlock', x: -4.2, z: -18.42, n: '압수품 보관함', jail: 1, r: 1.9 });
 export const fx = (w, k, c = 0) => { for (const e of w.ents.values()) if (e.k === k && e.d.c === c) return e; return null; };
-const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), up = c => c && c.ko <= 0, isP = c => c.ja > 0 && inm(c) && c.ko <= 0;
+const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), up = c => c && c.ko <= 0, isP = c => c.ja > 0 && !c.il && inm(c) && c.ko <= 0;
 export const J = w => w._j ||= { fx: 0, sus: [0, 0, 0], sT: [-9, -9, -9], mt: [0, 0, 0], g: 0, o: 0, gk: 1, gU: 0, kT: 0, talk: null, look: null, rc: null, rcT: -99, idle: 0, noT: -99, bsT: 0, in: {} };
 const guard = w => { const g = w.chars.get(J(w).g); return up(g) ? g : null; }, lines = (w, c, l, ch = 'yell') => c && w.say(c, Array.isArray(l) ? pick(l) : l, ch);
 const mates = (w, i) => [...w.chars.values()].filter(c => isP(c) && !c.jd?.tr && cellOf(c.x, c.z) === i);
@@ -92,7 +92,7 @@ function settle(w, c, by, o = {}) {
   if (!c.bot) w.note(c, `번호판을 찍으면 형기가 줍니다. ${i === 1 ? '포스터 뒤에서 바람이 샙니다.' : '환풍구 나사가 헐겁습니다.'}`, 'good');
 }
 { const o = World.prototype.jail; World.prototype.jail = function (c, by, L) {
-  const cf = {}; for (const k in WEAPONS) if (c.inv[k]) cf[k] = [c.inv[k], c.am[k] || 0]; o.call(this, c, by, L); for (const k in cf) if (c.inv[k] || k === 'moon' || k === 'bomb' || WEAPONS[k].ch) delete cf[k]; c._cf = Object.keys(cf).length ? cf : null; settle(this, c, by);
+  const cf = {}; for (const k in WEAPONS) if (c.inv[k]) cf[k] = [c.inv[k], c.am[k] || 0]; o.call(this, c, by, L); for (const k in cf) if (c.inv[k] || k === 'moon' || k === 'bomb' || WEAPONS[k].ch) delete cf[k]; c._cf = Object.keys(cf).length ? cf : null; if (HOOK.isle?.(this, c, by, c._esc && this.t - c._esc < 180)) return; settle(this, c, by);
 }; }
 // 나갔다 들어와도 형기가 남는다 (같이 하기)
 export const jailRec = c => c?.ja > 1 ? { ja: Math.round(c.ja), jl: c.jl || 1, js: c.jd?.s || 0, jw: Math.round(c.jd?.w || 0) } : {};

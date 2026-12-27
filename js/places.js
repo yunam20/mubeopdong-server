@@ -1,13 +1,13 @@
 // 넓어진 동네: 서쪽 주택가, 동쪽 번화가, 북쪽 발사장·고물상·공장, 남쪽 바닷가, 그리고 달
-import { RSPOT } from './ritedata.js';
+import { RSPOT } from './ritedata.js'; import { isz, SEA, iWater } from './isledata.js'; export { isz };
 export const LAND = { x0: -95, x1: 95, z0: -95, z1: 52 };
 export const UG = { x0: -27, x1: 27, z0: 55, z1: 138 }; // 지하
 export const MOON = { x0: -60, x1: 60, z0: 160, z1: 270 };
 export const DROOM = { x0: -10, x1: 10, z0: 296, z1: 316 }, dmz = z => z > 280 && z < 332; // 꿈속 방. 지하처럼 다룬다
-export const zone = z => dmz(z) ? 1 : z > 140 ? 2 : z > 53.5 ? 1 : 0, ugz = z => z > 53.5 && z < 140 || dmz(z), mnz = z => z > 140 && !dmz(z);
-export const CAVE = { x: 0, z: 380, r: 23.4, x0: -24, x1: 24, z0: 356, z1: 404 }, cvz = z => z > 330; // 달 속
+export const zone = z => isz(z) ? 3 : dmz(z) ? 1 : z > 140 ? 2 : z > 53.5 ? 1 : 0, ugz = z => z > 53.5 && z < 140 || dmz(z), mnz = z => z > 140 && !dmz(z) && !isz(z);
+export const CAVE = { x: 0, z: 380, r: 23.4, x0: -24, x1: 24, z0: 356, z1: 404 }, cvz = z => z > 330 && !isz(z); // 달 속
 export const SROOM = { x0: 27, x1: 83, z0: 283, z1: 329 }; // 밤바다 싸움 자리(seabdata.js). 꿈속 방과 같은 띠의 동쪽
-export const landAt = (z, x = 0) => dmz(z) ? x > 22 ? SROOM : DROOM : z > 330 ? CAVE : z > 140 ? MOON : z > 53.5 ? UG : LAND;
+export const landAt = (z, x = 0) => isz(z) ? SEA : dmz(z) ? x > 22 ? SROOM : DROOM : z > 330 ? CAVE : z > 140 ? MOON : z > 53.5 ? UG : LAND;
 const H = Math.PI / 2, PI = Math.PI;
 // 길: [이름, x0, z0, x1, z1]
 export const ROADS = [['중앙로', -95, -11, 95, -5.7], ['시장길', -29, 9.7, 29, 13.1], ['서쪽길', -34, -95, -29, 34], ['동쪽길', 29, -95, 34, 34], ['발사장길', -95, -33, 95, -28], ['바닷길', -95, 29, 95, 34]];
@@ -56,7 +56,7 @@ const L = [], add = (k, x, z, yaw = 0, y = 0, h, s) => L.push({ k, x, z, yaw, y,
 // 저택 수영장: 물 안쪽 [x0, z0, x1, z1]. 동쪽이 얕고 서쪽이 깊다
 export const POOL = [-56, 11, -46, 16], POOLY = -.13;
 export const poolAt = (x, z) => { if (x <= POOL[0] || x >= POOL[2] || z <= POOL[1] || z >= POOL[3]) return 0; const d = POOL[2] - x; return d < 1.35 && z < 12.6 ? -.32 * Math.ceil(d / .45) : -(.98 + 1.4 * Math.max(0, Math.min(1, (d - 2.4) / 5.6))); };
-export const waterAt = (x, z) => x > 22 && dmz(z) ? -.28 : z > 46.6 && z < 53.5 ? -.28 : poolAt(x, z) < 0 ? POOLY : null; // 물 높이. 물이 아니면 null
+export const waterAt = (x, z) => isz(z) ? iWater(x, z) : x > 22 && dmz(z) ? -.28 : z > 46.6 && z < 53.5 ? -.28 : poolAt(x, z) < 0 ? POOLY : null; // 물 높이. 물이 아니면 null
 // ---- 서쪽 집 ----
 for (const [x, z, a] of [[-47, -25, 0], [-59, -25, 1], [-71, -25, 2], [-83, -25, 3]]) { // 집마다 사는 사람이 다르다: 할머니 집, 자취방, 중국풍, 고딕
   add(a === 3 ? 'gbed' : 'bed', x + 7.8, z + 1.5); add('ward', x + 5.7, z + .5); add('desk', x + 8.4, z + 6.8, -H); add('kitch', x + .5, z + 1.6, H); add('table', x + 2.6, z + 1.9); add(['daybed', 'sofa', 'csofa', 'gsofa'][a], x + 4.4, z + 3.4, -H); add(['vcab', 'tvcab', 'ccab', 'gcab'][a], x + [.45, .36, .36, .6][a], z + 5.4, H);

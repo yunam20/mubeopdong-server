@@ -1,6 +1,6 @@
 // 아귀 탈: 어두우면 앞에 달린 등이 켜지고, 가까이 있던 동네 사람들이 불빛을 보러 온다. 힘은 없고 놀이용이다
 import { HOOK, rnd, pick } from './sim.js'; import { BJOB } from './ai.js'; import { zone } from './data.js';
-export const LAMPH = [.42, .30], hatLit = (w, c) => c?.hat === 'angler' && !(c.ko > 0) && !c.hin && !c.rts && !c.sbv && (zone(c.z) === 1 || !zone(c.z) && (w.ck < 6 || w.ck >= 19)); // 머리에서 앞으로, 위로
+export const LAMPH = [.42, .30], hatLit = (w, c) => c?.hat === 'angler' && !c.il && !(c.ko > 0) && !c.hin && !c.rts && !c.sbv && (zone(c.z) === 1 || !zone(c.z) && (w.ck < 6 || w.ck >= 19)); // 머리에서 앞으로, 위로
 const D2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), NO = new Set(['addict', 'police', 'chief', 'guard']), idle = b => b.bot === 1 && b.ai && b.ko <= 0 && !(b.ja > 0) && !b.pf && !b.hin && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st && !b.pg && !NO.has(b.j);
 BJOB.gawk = (B, w, c) => {
   const t = w.chars.get(B.gwt), end = m => { B.job = null; B.path = null; B.wait = rnd(1, 3); B._gwU = w.t + 110; if (m) w.say(c, m); }; if (!t || !hatLit(w, t) || w.t > B.gwu || zone(t.z) !== zone(c.z) || D2(t, c) > 26) return end(B.gws ? pick(['어, 꺼졌네', '아이고, 눈부셔']) : '');

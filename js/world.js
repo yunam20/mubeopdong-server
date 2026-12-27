@@ -1,8 +1,8 @@
 // 정적 지형: 벽, 문, 충돌체, 길찾기 격자
 import { SHOWV, showBox } from './ridedata.js'; import { ROOFB } from './njdata.js'; import { BODIES } from './bodies.js'; import { DECK } from './shipdata.js'; import { SDECK } from './seabdata.js'; import { RBODY } from './ritedata.js'; import { POOL, LAND, UG, MOON, CAVE, BUILDINGS, PLACED, FURN, ROOMS, SOLIDS, WALKON, FERRIS, moonY, mnz } from './data.js';
-import { PARTS } from './parts.js'; import { PBODY } from './pettydata.js';
+import { PARTS } from './parts.js'; import { isz, land, IBODY } from './isledata.js'; import { PBODY } from './pettydata.js';
 
-export const NX = -96, NZ = -96, W = 192, H = 508;
+export const NX = -96, NZ = -96, W = 192, H = 736;
 export const DOOR_H = 2.45;
 export const walls = [];   // {x0,z0,x1,z1,y0,y1,b,kind}  축에 평행한 선분
 export const doors = [];   // {x,z,ax,k,p,n,b}  ax: 'x' 는 x 방향으로 뻗은 문
@@ -76,13 +76,14 @@ for (const f of PLACED) {
   const c = Math.cos(f.yaw), s = Math.sin(f.yaw), S = f.s || 1; for (const [x, z, a, b, y0, y2, n] of P) statics.push(box(f.x + (x * c + z * s) * S, f.z + (z * c - x * s) * S, a * S, b * S, f.y + y0 * S, f.y + y2 * S, f.yaw, { furn: n || f.k, see: see || n === 'ringp' || !n && (y2 < 1.3 || Math.max(a, b) < .2), st: st && !n })); // st: 한 걸음에 올라서는 무대와 링
 }
 for (const [k, x, z, hx, hz, y0, y1, yw] of [...BODIES, ...DECK, ...SDECK, ...RBODY, ...PBODY]) statics.push(box(x, z, hx, hz, y0, y1, yw, { furn: k, see: y1 < 1.3 })); // 쓰레기통, 드럼통, 바위처럼 그림만 있던 것들
+const SEEI = new Set(['fence', 'plamp', 'hoop', 'stgate', 'crane', 'servg', 'mdet', 'hball']); for (const [k, x, z, hx, hz, y0, y1, yw] of IBODY) statics.push(box(x, z, hx, hz, y0, y1, yw, { furn: k, see: y1 < 1.3 || SEEI.has(k), thin: k === 'fence' || k === 'stgate' })); // 교도소 섬
 // 물건이 있는 칸만 막는다
 export function near(b, x, z, m) { // 점이 상자(+여유 m) 안에 있나
   const dx = x - b.x, dz = z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c;
   return Math.abs(lx) <= b.hx + m && Math.abs(lz) <= b.hz + m;
 }
 for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-  const x = NX + i + .5, z = NZ + j + .5, on = z < 53 ? x > LAND.x0 && x < LAND.x1 && z > LAND.z0 && z < LAND.z1 : z > 330 ? Math.hypot(x, z - CAVE.z) < CAVE.r : z > 140 ? x > MOON.x0 && x < MOON.x1 && z > MOON.z0 && z < MOON.z1 : !(z > 97 && z < 102) && ROOMS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]); if (!on) solid[i + j * W] = 1;
+  const x = NX + i + .5, z = NZ + j + .5, on = isz(z) ? land(x, z) : z < 53 ? x > LAND.x0 && x < LAND.x1 && z > LAND.z0 && z < LAND.z1 : z > 330 ? Math.hypot(x, z - CAVE.z) < CAVE.r : z > 140 ? x > MOON.x0 && x < MOON.x1 && z > MOON.z0 && z < MOON.z1 : !(z > 97 && z < 102) && ROOMS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]); if (!on) solid[i + j * W] = 1;
 }
 for (const b of statics) {
   const g = b.furn ? b.furn !== 'goal' && !WALKON.has(b.furn) && b.y0 < 1.5 && b.y1 > 0 : b.roof && b.y0 < .1 || b === rocketBox || b.y0 === .35; if (!g) continue;

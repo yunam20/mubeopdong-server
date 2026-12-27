@@ -19,7 +19,7 @@ export class Brain {
   constructor(w, c) { this.w = w; this.c = c; this.reset(); this.sayT = rnd(4, 40); this.adT = rnd(10, 90); }
   reset() { this.path = null; this.pi = 0; this.goal = null; this.on = null; this.wait = rnd(.5, 3); this.foe = 0; this.foeT = 0; this.run = 0; this.raidP = null; this.job = null; this.stuck = 0; this.look = null; this.tk = rnd(.2); }
   go(x, z, on, run = 0, opt) { // 지상과 지하 사이는 맨홀로
-    const c = this.c, w = this.w; if (zone(z) === zone(c.z)) return this.leg(x, z, on, run, opt); const s = SPOTS.filter(s => s.k === 'port' && !s.hide && zone(s.z) === zone(c.z)).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0];
+    const c = this.c, w = this.w; if (zone(z) === zone(c.z)) return this.leg(x, z, on, run, opt); if (zone(z) > 2 || zone(c.z) > 2) return false; const s = SPOTS.filter(s => s.k === 'port' && !s.hide && zone(s.z) === zone(c.z)).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0];
     return this.leg(s.x + rnd(-.5, .5), s.z + (ugz(s.z) ? 1 : .8), () => { w.snd('hatch', s.x, s.z); w.teleport(c, s.to[0] + rnd(-.6, .6), s.to[1] + rnd(.4)); if (!this.leg(x, z, on, run, opt)) this.wait = 1; }, run, opt);
   }
   leg(x, z, on, run = 0, opt) {

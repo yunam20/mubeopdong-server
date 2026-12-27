@@ -1,8 +1,8 @@
 // 무법동 — 동네, 직업, 물건 데이터. 단위는 미터, +z 가 남쪽.
 
 import { GUNS2, TOYS, MELEE2, USE2, ENTS2, GEAR2, FEATS2 } from './goods.js'; export * from './goods.js'; export * from './longdata.js'; import { ENTS3, HSPOTS } from './heistdata.js'; export * from './heistdata.js';
-import { ROOFP } from './njdata.js'; import { BUILDINGS2, PROPS2, FURN2, PLACED2, SPOTS2, SECRETS2, ugz, dmz, moonY, poolAt, CSAFE } from './places.js';
-export { POOL, POOLY, waterAt, poolAt, LAND, UG, MOON, zone, ugz, mnz, dmz, landAt, ROADS, AREAS, PLAZA, SOLIDS, WALKON, FERRIS, seatAt, fwSit, PAD, LANDER, BSHEL, BSAFE, CSAFE, CARPS, WRECKS, MORES, TARGETS, FLOORS, RACE, moonY, CAVE, cvz } from './places.js';
+import { ROOFP } from './njdata.js'; import { BUILDINGS2, PROPS2, FURN2, PLACED2, SPOTS2, SECRETS2, ugz, dmz, moonY, poolAt, CSAFE } from './places.js'; import { isz, iFloor, BUILD } from './isledata.js';
+export { POOL, POOLY, waterAt, poolAt, LAND, UG, MOON, zone, ugz, mnz, dmz, isz, landAt, ROADS, AREAS, PLAZA, SOLIDS, WALKON, FERRIS, seatAt, fwSit, PAD, LANDER, BSHEL, BSAFE, CSAFE, CARPS, WRECKS, MORES, TARGETS, FLOORS, RACE, moonY, CAVE, cvz } from './places.js';
 // 지하의 방. h 천장 높이, s 는 숨은 곳
 export const ROOMS = [
   { id: 'canal', n: '하수도', r: [-27, 60, 27, 66], h: 3.4 }, { id: 'pit', n: '투기장', r: [-15, 66, 0, 84], h: 3.4 }, { id: 'mine', n: '광산', r: [0, 66, 15, 84], h: 3.4 }, { id: 'market', n: '암시장', r: [-27, 66, -15, 78], h: 3.2 }, { id: 'arcade', n: '오락실', r: [-27, 78, -15, 90], h: 3.4 },
@@ -18,7 +18,7 @@ export const SECRETS = [
 ];
 // 바닥이 낮은 곳: 선로와 하수도 물길
 export const BRIDGE = [-21, -13, -9, -1.6, 6.9, 12.4, 21];
-export const floorAt = (x, z) => dmz(z) ? x > 22 ? -1.5 : 0 : z > 140 ? moonY(x, z) : z < 53.5 ? z > 46 ? -Math.min(.95, (z - 46) * .17) : poolAt(x, z) : z > 97 && z < 102 ? -1.1 : z > 62.16 && z < 63.84 && !BRIDGE.some(b => Math.abs(x - b) < 1.05) ? -.28 : 0;
+export const floorAt = (x, z) => isz(z) ? iFloor(x, z) : dmz(z) ? x > 22 ? -1.5 : 0 : z > 140 ? moonY(x, z) : z < 53.5 ? z > 46 ? -Math.min(.95, (z - 46) * .17) : poolAt(x, z) : z > 97 && z < 102 ? -1.1 : z > 62.16 && z < 63.84 && !BRIDGE.some(b => Math.abs(x - b) < 1.05) ? -.28 : 0;
 // 급행열차: 80초마다 서쪽에서 동쪽으로 지나간다. 앞머리 x 좌표 (없으면 null)
 export const TRAIN = { every: 80, warn: 7, v: 26, len: 34, z: 99.5, y: -1.1 };
 export const trainAt = t => { const p = t % TRAIN.every - TRAIN.warn; const x = -62 + p * TRAIN.v; return p > 0 && x - TRAIN.len < 62 ? x : null; };
@@ -67,7 +67,7 @@ export const BUILDINGS = [
       { l: [-27, 124, 27, 124], doors: [{ at: -2, k: 'arch', h: 4.2 }, { at: 0, k: 'arch', h: 4.2 }] }, { l: [-14, 124, -14, 138], doors: [{ at: 130, k: 'arch' }] }, { l: [14, 124, 14, 138], doors: [{ at: 130, k: 'arch' }] },
       { l: [0, 66, 0, 84], doors: [{ at: 80, k: 'arch' }] },
       { l: [-12, 70, -4, 70], bars: 1, doors: [{ at: -9, k: 'arch' }] }, { l: [-12, 78, -4, 78], bars: 1, doors: [] },
-      { l: [-12, 70, -12, 78], bars: 1, doors: [] }, { l: [-4, 70, -4, 78], bars: 1, doors: [] }] }, ...BUILDINGS2,
+      { l: [-12, 70, -12, 78], bars: 1, doors: [] }, { l: [-4, 70, -4, 78], bars: 1, doors: [] }] }, ...BUILDINGS2, ...BUILD,
 ];
 export const PIT = [-12, 70, -4, 78];
 
