@@ -92,7 +92,7 @@ function settle(w, c, by, o = {}) {
   if (!c.bot) w.note(c, `번호판을 찍으면 형기가 줍니다. ${i === 1 ? '포스터 뒤에서 바람이 샙니다.' : '환풍구 나사가 헐겁습니다.'}`, 'good');
 }
 { const o = World.prototype.jail; World.prototype.jail = function (c, by, L) {
-  const cf = {}; for (const k in WEAPONS) if (c.inv[k]) cf[k] = [c.inv[k], c.am[k] || 0]; o.call(this, c, by, L); for (const k in cf) if (c.inv[k] || k === 'moon' || k === 'bomb' || WEAPONS[k].ch) delete cf[k]; c._cf = Object.keys(cf).length ? cf : null; if (HOOK.isle?.(this, c, by, c._esc && this.t - c._esc < 180)) return; settle(this, c, by);
+  const cf = {}; c._cb = c.bagv ? c.bagv - (by ? Math.round(c.bagv * .25) : 0) : 0; for (const k in WEAPONS) if (c.inv[k]) cf[k] = [c.inv[k], c.am[k] || 0]; o.call(this, c, by, L); for (const k in cf) if (c.inv[k] || k === 'moon' || k === 'bomb' || WEAPONS[k].ch) delete cf[k]; c._cf = Object.keys(cf).length ? cf : null; if (HOOK.isle?.(this, c, by, c._esc && this.t - c._esc < 180)) return; settle(this, c, by);
 }; }
 // 나갔다 들어와도 형기가 남는다 (같이 하기)
 export const jailRec = c => c?.ja > 1 ? { ja: Math.round(c.ja), jl: c.jl || 1, js: c.jd?.s || 0, jw: Math.round(c.jd?.w || 0) } : {};

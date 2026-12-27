@@ -2,7 +2,7 @@
 import { isOldV } from './ridedata.js'; import { DEN, SPOTS, WEAPONS, GEAR, ENTS, JOBS, PROPS, PROP, PERKS, PERK_IDS, LVMAX, extraPts, rbk, FISH, COLK, lvOf, pkv, needXp, JOBSQ, SKINS, HATS, BACKS, PETS, VEHS, CRATES, DUP, STOCKS, FOODS, RACE, HPREP, HGEAR, FERRIS, seatAt, fwSit, WRECKS, RAR, waterAt, floorAt, landAt, mnz, ugz, zone, money, TRACKS, canUse, cantUse, fuelOf, GJ } from './data.js';
 import { doors } from './world.js';
 import './play2.js'; // 순서가 중요하다: 뒤의 것이 앞의 것을 감싼다
-import { ACT, DONE, HOOK, World, rnd, pick, r2, num, clean, dims, eyeOf, topOf, nearSpot, spend, giveWare, healIn, mend, heat, MEDCD, costOf, inRect, outside, R as RAD, TALL, GRAV } from './sim.js';
+import { ACT, DONE, HOOK, World, rnd, pick, r2, num, clean, dims, eyeOf, topOf, nearSpot, tied, spend, giveWare, healIn, mend, heat, MEDCD, costOf, inRect, outside, R as RAD, TALL, GRAV } from './sim.js';
 export const spot = (c, k, r = 4) => SPOTS.filter(s => s.k === k && Math.abs((s.y || 0) - c.y) < 2 && Math.hypot(s.x - c.x, s.z - c.z) < r).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0];
 export const ping = (w, c, n) => w.emit('snd', { n, to: c.id }), sys = (w, m, ch = 'sys') => w.emit('c', { n: '', m, ch }), ach = (w, c, k) => { if (c && !c.bot) w.emit('ach', { to: c.id, k }); };
 export const draw = (l, f) => { let s = 0; for (const x of l) s += f(x); let r = rnd(s); for (const x of l) if ((r -= f(x)) <= 0) return x; return l[0]; };
@@ -54,7 +54,7 @@ HOOK.downed = (w, v, by, how, o) => {
 };
 HOOK.burst = () => { };
 // 튕겨 나가기. 사람은 자기 화면에서 움직이니 힘을 알려 주고, 봇은 여기서 바로 움직인다
-export const fling = HOOK.fling = (w, c, x, y, z, set) => { if (c.ko > 0 || c.ja > 0 || c.brd || c.zb === 2) return; if (c.st && !c.bot) c.st = null; const k = c.j === 'gnome' || c.sz && c.sz < .8 ? 1.6 : c.sz > 1.5 ? .5 : 1; if (c.bot) { c.st = null; if (set) { c.kx = x; c.kz = z; c.ky = y; } else { c.kx = (c.kx || 0) + x * k; c.kz = (c.kz || 0) + z * k; c.ky = (c.ky || 0) + y * k; } if (c.ky > .5) c.air = 1; c.stg = w.t + .5; } else w.emit('imp', { to: c.id, x: r2(x * k), y: r2(y * k), z: r2(z * k), ...(set ? { md: 1 } : {}) }); };
+export const fling = HOOK.fling = (w, c, x, y, z, set) => { if (c.ko > 0 || tied(c) || c.brd || c.zb === 2) return; if (c.st && !c.bot) c.st = null; const k = c.j === 'gnome' || c.sz && c.sz < .8 ? 1.6 : c.sz > 1.5 ? .5 : 1; if (c.bot) { c.st = null; if (set) { c.kx = x; c.kz = z; c.ky = y; } else { c.kx = (c.kx || 0) + x * k; c.kz = (c.kz || 0) + z * k; c.ky = (c.ky || 0) + y * k; } if (c.ky > .5) c.air = 1; c.stg = w.t + .5; } else w.emit('imp', { to: c.id, x: r2(x * k), y: r2(y * k), z: r2(z * k), ...(set ? { md: 1 } : {}) }); };
 const force = (w, v, em, s) => { v.dn = r2(w.t + s); v.em = em; v.st = null; v.vh = ''; v.w = 'hand'; v.pg = null; if (v.gh) HOOK.drop(w, v); };
 
 // ---------- 장난 무기 ----------

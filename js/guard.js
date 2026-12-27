@@ -1,6 +1,6 @@
 // 무장한 적: 3 경비, 4 특공대, 5 중무장 특공대. 순찰하고, 보이면 서로 알리고, 자리를 옮겨 가며 끊어 쏜다
 import { WEAPONS, zone, floorAt } from './data.js';
-import { ACT, HOOK, rnd, pick, r2, EYE } from './sim.js';
+import { ACT, HOOK, rnd, pick, r2, EYE, tied } from './sim.js';
 import { clearWalk, cell } from './world.js';
 import { Brain } from './ai.js';
 const KIND = {
@@ -27,7 +27,7 @@ export class Guard extends Brain {
     for (const o of w.chars.values()) if (o !== c && o.zb >= 3 && o.sq === c.sq && o.ai && o.ko <= 0 && zone(o.z) === zone(c.z) && Math.hypot(o.x - c.x, o.z - c.z) < 17 && o.ai.al < w.t) { o.ai.al = w.t + 14; o.ai.last = [t.x, t.z]; o.ai.aggro = t.id; }
     HOOK.spotted?.(w, c, t);
   }
-  foeOk(o) { const { w, c } = this; return o && !o.zb && o.ko <= 0 && o.ja <= 0 && !o.brd && !o.pf && !(o.iv > w.t) && !(o.gr > w.t && this.aggro !== o.id) && zone(o.z) === zone(c.z) && (this.aggro === o.id && this.al > w.t || (HOSTILE[c.sq]?.(w, c, o) ?? true)); }
+  foeOk(o) { const { w, c } = this; return o && !o.zb && o.ko <= 0 && !tied(o) && !o.brd && !o.pf && !(o.iv > w.t) && !(o.gr > w.t && this.aggro !== o.id) && zone(o.z) === zone(c.z) && (this.aggro === o.id && this.al > w.t || (HOSTILE[c.sq]?.(w, c, o) ?? true)); }
   spy() {
     const { w, c } = this, al = this.al > w.t, R = this.K.see * (al ? 1.7 : 1); let t = null, bd = R; for (const o of w.chars.values()) {
       if (!this.foeOk(o)) continue; const X = o.x - c.x, Z = o.z - c.z, d = Math.hypot(X, Z); if (d >= bd) continue; const f = (-Math.sin(c.yw) * X - Math.cos(c.yw) * Z) / (d || 1); if (!al && !(c.hunt) && f < .25 && d > (o.fl & 8 || !(o.fl & 3) ? 1.1 : o.fl & 2 ? 6 : 2.4)) continue; if (!w.sees(c, o)) continue; bd = d; t = o; } return t;
