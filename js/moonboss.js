@@ -42,7 +42,7 @@ HOOK.guard = (o => (w, v, d, by, q) => w.mb && w.mb.cr.includes(v.id) && (busyS.
 const hit = (w, c, d, how, o) => { if (up(c) && !safe(w, c)) w.hurt(c, d * MB.pw, null, how, o); };
 
 // ---------- 자격 ---------- 주요 업적을 깬 사람만 달을 깨우고 싸운다. 치트를 켰을 때는 따지지 않는다
-const may = c => !!HOOK.cheat?.() || keyOk(c), setK = (c, k) => { const i = MKS.indexOf(k); if (i >= 0) c.mky = (c.mky || 0) | 1 << i; };
+const may = c => !!HOOK.cheat?.(c) || keyOk(c), setK = (c, k) => { const i = MKS.indexOf(k); if (i >= 0) c.mky = (c.mky || 0) | 1 << i; };
 HOOK.ach = (o => (w, e) => { o?.(w, e); const c = w.chars.get(e.to); if (!c || c.bot || !MKS.includes(e.k)) return; const was = keyOk(c); setK(c, e.k); if (!was && keyOk(c)) w.note(c, '달에서 누가 부르는 것 같습니다.', 'big'); })(HOOK.ach);
 HOOK.readKey = (c, p) => { c.mky = Math.min(MKALL, Math.max(0, Math.round(+p.mky || 0))); if (c.sbw > 0) setK(c, 'angler'); if (c.rtw > 0) setK(c, 'rite'); if (c.hz?.n > 0) setK(c, 'bigv'); if (Object.values(c.jx || {}).some(n => n >= JRANK[JMAX - 1])) setK(c, 'jmax'); };
 HOOK.mbno = (w, c) => { if (!w.mb || c.bot || may(c)) return 0; w.note(c, '지금 달이 깨어 있습니다. 싸울 자격이 없으면 싸움이 끝난 뒤에 가야 합니다.', 'bad'); return 1; };

@@ -24,7 +24,7 @@ export const TRAIN = { every: 80, warn: 7, v: 26, len: 34, z: 99.5, y: -1.1 };
 export const trainAt = t => { const p = t % TRAIN.every - TRAIN.warn; const x = -62 + p * TRAIN.v; return p > 0 && x - TRAIN.len < 62 ? x : null; };
 // 처음 배우는 할 일을 직접 해내면 주는 돈. 넘기면 없다
 export const GOALP = { work: 100, main: 200, deliver: 100, gun: 100, rent: 100, lock: 50, print: 200, take: 100, wall: 100, job: 50, gang: 100, flag: 200, perk: 100, ride: 100, down: 100, bet: 100, secret: 100, moon: 1000 };
-export const SPAWN = { x: 1.6, z: 8, yaw: .34 };
+export const SPAWN = { x: .6, z: 8, yaw: -.17 }; // 첫 할 일인 배달 게시판까지 곧장 걸어갈 수 있는 자리
 export const DAY_SECONDS = 1200;
 
 // 건물. r = [x0, z0, x1, z1]. doors.at 은 그 면에서 폭 2m 문이 시작하는 좌표.
@@ -184,7 +184,7 @@ export const SPOTS = [
   ...[[-18, 62.2], [3, 62.2], [18, 62.2]].map(([x, z]) => ({ k: 'fish', x, z, n: '낚시 자리', r: 2.2 })), ...[[4.4, 89.2], [10.2, 86.4], [14, 85.6], [1, 85.6], [10.4, 89.4]].map(([x, z], i) => ({ k: 'crys', i, x, z, n: '수정', r: 1.8 })),
   ...[[5, -25.3], [16, 84.8], [-5.2, 55.6], [12.8, -3.9, 3.85], [13, 105.3], [-9.6, 86.4]].map(([x, z, y = 0], i) => ({ k: 'stash', i, x, z, y, n: i === 1 ? '비상금 금고' : '숨겨 둔 상자', r: 2 })), { k: 'vend', x: 5, z: -20.6, n: '자판기' },
   { k: 'port', x: -1.4, z: 20.6, to: [-12, 61.4], n: '맨홀 (지하로)' }, { k: 'port', x: 18, z: -8.4, to: [12, 61.4], n: '맨홀 (지하로)' }, { k: 'port', x: -12, z: 60.7, to: [-1.4, 21.7], n: '사다리 (동네로)' }, { k: 'port', x: 12, z: 60.7, to: [18, -7.2], n: '사다리 (동네로)' },
-  { k: 'bj', x: 15, z: -16.5, n: '블랙잭', npc: 'mayor', yaw: Math.PI }, { k: 'wheel', x: 16.6, z: -21, n: '행운의 바퀴' }, { k: 'chess', i: 0, x: -8.6, z: 5.2, n: '체스판' }, { k: 'chess', i: 1, x: 3.2, z: 6.2, n: '체스판' }, { k: 'refine', x: 2.2, z: 68.2, n: '제련기' }, { k: 'bet', x: -1, z: 68.4, n: '투기장 접수대', npc: 'boxer', yaw: -Math.PI / 2 },
+  { k: 'bj', x: 15, z: -16.5, n: '블랙잭', npc: 'mayor', yaw: Math.PI }, { k: 'wheel', x: 16.6, z: -21, n: '행운의 바퀴' }, { k: 'chess', i: 0, x: -8.6, z: 5.2, n: '체스판', r: 2.1 }, { k: 'chess', i: 1, x: 3.2, z: 6.2, n: '체스판', r: 2.1 }, { k: 'refine', x: 2.2, z: 68.2, n: '제련기' }, { k: 'bet', x: -1, z: 68.4, n: '투기장 접수대', npc: 'boxer', yaw: -Math.PI / 2 },
   ...ORES.map(([x, z], i) => ({ k: 'ore', x, z, i, n: '광맥' })),
   ...[7.6, 9, 10.4, 13, 14.4, 15.8].map(x => ({ k: 'slot', x, z: -24.4, n: '슬롯머신' })), ...SPOTS2, ...HSPOTS, { k: 'mdesk', x: -23, z: -22.9, n: '시장 책상', r: 2.4 },
 ];

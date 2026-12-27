@@ -1,6 +1,6 @@
 // 전용 서버의 알맹이: 동네를 돌리고, 사람을 알아보고, 기록을 맡는다. 파일과 통신은 모른다 (hostfile.mjs, hostwire.mjs).
 import './rules.mjs'; import { deflateRawSync } from 'node:zlib';
-const { World, clean, TICK } = await import('../js/sim.js'), { populate, setBots, tickBots } = await import('../js/ai.js'), { PROPS, BOT_SETS, money } = await import('../js/data.js'), { takePos, spotOf, doorsOf, bossOf } = await import('../js/net.js'), R = await import('../js/hostrec.js');
+const { World, clean, TICK } = await import('../js/sim.js'), { populate, setBots, tickBots } = await import('../js/ai.js'), { PROPS, BOT_SETS, money } = await import('../js/data.js'), { takePos, spotOf, doorsOf, bossOf } = await import('../js/net.js'), R = await import('../js/hostrec.js'), { opCheat, opOff, opTick, opSpd } = await import('../js/opcheat.js');
 const PV = Symbol('pvp'); { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...r) { if (this[PV] === 0 && by && by !== v && !by.bot && !v.bot) return; return o.call(this, v, d, by, ...r); }; }
 const DAY = 86400e3, nameOf = n => clean(String(n ?? ''), 12) || '이름없음', isObj = o => o && typeof o === 'object' && !Array.isArray(o);
 export const SET = { bots: 16, pass: '', max: 16, fresh: true, cash: 500, keep: 7, pvp: true, empty: false, name: '' };
@@ -18,7 +18,7 @@ export class Host {
   }
   restore(d) {
     const w = this.w = new World(); w.load(d.w); this.rig(); this.num = d.num || 0; const own = new Set; for (const id in d.ppl) { if (!/^[0-9a-f]{24}$/.test(id)) continue; const q = d.ppl[id], M = { id, num: q.num, n: nameOf(q.n), first: q.first || 0, seen: q.seen || 0, sec: q.sec || 0, ban: q.ban ? 1 : 0, own: q.own ? 1 : 0, cid: w.chars.has(q.cid) ? q.cid : 0, r: q.r || null, s: null }; this.ppl.set(id, M); this.num = Math.max(this.num, M.num); if (M.cid) own.add(M.cid); if (M.r) { own.add(M.r.id); w.ni = Math.max(w.ni, M.r.id + 1); } }
-    for (const c of [...w.chars.values()]) if (!c.bot) { if (own.has(c.id)) { c.pe = '~'; c._gt = 0; c._gx = 90; c.pfd = 1; } else w.removeChar(c); } else { c.m ||= 500; c.hu ||= 80; w.gear(c); }
+    for (const c of [...w.chars.values()]) if (!c.bot) { if (own.has(c.id)) { c.chf = null; delete c.inv.cheat; c.pe = '~'; c._gt = 0; c._gx = 90; c.pfd = 1; } else w.removeChar(c); } else { c.m ||= 500; c.hu ||= 80; w.gear(c); }
     for (const p of PROPS) { const o = w.pr[p.id].o; if (o && !own.has(o) && !w.chars.has(o)) w.free(p.id); }
   }
   heal() { try { const n = new World(), s = JSON.parse(JSON.stringify(this.w.save())), live = [...this.w.chars.values()].filter(c => !c.bot); n.load(s); this.w = n; this.rig(); for (const L of this.links) L.sb = null; for (const c of live) { const q = n.chars.get(c.id); if (q) { q.pfd = 1; q._gt = c._gt; } } this.log('동네가 자꾸 멈춰서 저장한 모습으로 다시 세웠습니다.'); } catch (e) { this.log('동네를 다시 세우지 못했습니다: ' + e.message); } }
@@ -37,7 +37,7 @@ export class Host {
   }
   fresh(L) { L.sb = null; L.sd = 0; L.dr = L.lf = undefined; } // 이 통로의 사람들에게 기준부터 다시 보낸다
   thin() { let o = null; for (const M of this.ppl.values()) if (!M.cid && !M.own && !M.ban && !(M.r?.p?.xp > 0) && !M.r?.en.length && !Object.keys(M.r?.pr || {}).length && (!o || M.seen < o.seen)) o = M; if (o) this.ppl.delete(o.id); return !!o; } // 아무것도 안 하고 간 사람 가운데 가장 오래된 기록 하나를 지운다
-  leave(M, why = '') { const w = this.w, c = w.chars.get(M.cid); if (M.s) { M.s.M = null; M.s = null; } M.seen = this.now(); if (c) { M.r = R.detach(w, c); w.emit('c', { n: '', m: `${M.n} 님이 나갔습니다.`, ch: 'sys' }); } M.cid = 0; this.log(`${M.num}번 ${M.n} 님이 나갔습니다${why}. 지금 ${this.online().length}명`); }
+  leave(M, why = '') { const w = this.w, c = w.chars.get(M.cid); if (M.s) { M.s.M = null; M.s = null; } M.seen = this.now(); if (c) { opOff(this, M, c, ' (나감)'); M.r = R.detach(w, c); w.emit('c', { n: '', m: `${M.n} 님이 나갔습니다.`, ch: 'sys' }); } M.cid = 0; this.log(`${M.num}번 ${M.n} 님이 나갔습니다${why}. 지금 ${this.online().length}명`); }
   guests(dt) {
     const live = new Set, now = this.now(), w = this.w;
     for (const L of this.links) for (const { peer, presence: P } of L.peers()) {
@@ -54,9 +54,9 @@ export class Host {
   }
   // ---------- 주인 ----------
   find(k) { k = String(k ?? '').trim(); const l = [...this.ppl.values()]; return l.find(M => String(M.num) === k) || l.find(M => M.s && M.n === k) || l.find(M => M.n === k) || null; }
-  owner(M, [op, x]) { // 게임 안 메뉴. 주인으로 정해 둔 사람만
+  owner(M, [op, x, y]) { // 게임 안 메뉴. 주인으로 정해 둔 사람만
     if (!M.own) return; const w = this.w, c = w.chars.get(M.cid), who = () => [...this.ppl.values()].find(q => q.cid && q.cid === x), say = m => w.note(c, m, 'good'), t = `주인 ${M.n} 님: `;
-    if (op === 'kick' || op === 'ban') { const q = who(); if (!q || q === M) return; if (op === 'ban') this.ban(q, 1, t); else this.kick(q, t); say(`${q.n} 님을 ${op === 'ban' ? '못 들어오게 막았습니다' : '내보냈습니다'}.`); } else if (op === 'say') this.say(x, t); else if (op === 'save') { this.onsave?.(); say('저장했습니다.'); } else if (op === 'bots') { const n = this.setBots(x); this.log(`${t}봇 수를 ${n}명으로 바꿨습니다.`); this.onset?.({ bots: n }); w.all(n ? `봇 ${n}명으로 바꿨습니다.` : '봇을 모두 내보냈습니다.', ''); }
+    if (op === 'kick' || op === 'ban') { const q = who(); if (!q || q === M) return; if (op === 'ban') this.ban(q, 1, t); else this.kick(q, t); say(`${q.n} 님을 ${op === 'ban' ? '못 들어오게 막았습니다' : '내보냈습니다'}.`); } else if (op === 'cheat') opCheat(this, M, x, y); else if (op === 'say') this.say(x, t); else if (op === 'save') { this.onsave?.(); say('저장했습니다.'); } else if (op === 'bots') { const n = this.setBots(x); this.log(`${t}봇 수를 ${n}명으로 바꿨습니다.`); this.onset?.({ bots: n }); w.all(n ? `봇 ${n}명으로 바꿨습니다.` : '봇을 모두 내보냈습니다.', ''); }
   }
   kick(M, by = '') { if (M.s) this.refuse(M.s, 'kick'); if (M.cid) this.leave(M, ` (${by}내보냄)`); }
   ban(M, on, by = '') { M.ban = on ? 1 : 0; if (on) { if (M.s) this.refuse(M.s, 'ban'); if (M.cid) this.leave(M, ` (${by}못 들어오게 막음)`); if (M.r) R.drop(this.w, M.r); } else for (const [k, s] of this.ss) if (s.no === 'ban') this.ss.delete(k); this.log(`${by}${M.num}번 ${M.n} 님을 ${on ? '못 들어오게 막았습니다' : '다시 들어올 수 있게 했습니다'}.`); }
@@ -72,7 +72,7 @@ export class Host {
   oops(e) { const k = String(e?.stack || e).split('\n').slice(0, 2).join(' '); this.errs ||= new Map; const n = (this.errs.get(k) || 0) + 1; if (this.errs.size < 200 || n > 1) this.errs.set(k, n); if (n === 1 || n === 100) this.log(`규칙 오류 ${n}번째: ${String(e?.message || e).slice(0, 160)}`); this.onerr?.(e); }
   tick(dt) {
     dt = Math.min(.5, dt); try { this.guests(dt); } catch (e) { this.oops(e); } const n = this.online().length, idle = this.set.empty && !n && ![...this.ppl.values()].some(M => M.cid);
-    if (!idle) for (this.acc += dt; this.acc >= TICK;) { this.acc -= TICK; const t = performance.now(); try { this.w.tick(TICK); tickBots(this.w, TICK); this.bad = 0; } catch (e) { this.oops(e); if (++this.bad >= 100) { this.bad = 0; this.heal(); } } const d = performance.now() - t; this.stat.t += d; this.stat.n++; if (d > this.stat.mx) this.stat.mx = d; }
+    if (!idle) for (this.acc += dt * opSpd(this); this.acc >= TICK;) { this.acc -= TICK; const t = performance.now(); try { opTick(this); this.w.tick(TICK); tickBots(this.w, TICK); this.bad = 0; } catch (e) { this.oops(e); if (++this.bad >= 100) { this.bad = 0; this.heal(); } } const d = performance.now() - t; this.stat.t += d; this.stat.n++; if (d > this.stat.mx) this.stat.mx = d; }
     if ((this.swT = (this.swT ?? 5) - dt) <= 0) { this.swT = 60; this.sweep(); } try { this.pub(dt, n); } catch (e) { this.oops(e); }
   }
   pub(dt, n) {
