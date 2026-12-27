@@ -21,6 +21,8 @@ export const GUNS = [[-55.35, 51.62], [-52.15, 51.62]].map(([x, z]) => ({ x, z, 
 export const KEG = [-53.75, 52.12], RACK = [-53.72, 51.5], HOLES = [[-55.9, 48.5], [-52.35, 48.5], [-51.35, 50.2], [-54.9, 49.2]], BUCKET = [-51.05, 49.35], WHEEL = [-47.75, 50.2], CHEST = [-47.05, 48.85], ROPES = [[-57.6, 51.6], [-48.6, 51.75]];
 L.push(['shipx', KEG[0], KEG[1], .27, .27, DK, 2.0, 0], ['shipx', WHEEL[0], WHEEL[1], .34, .3, QD, 4.0, 0], ['shipx', CHEST[0], CHEST[1], .3, .53, QD, 3.4, 0]);
 export const HCAN = { x: -37.4, z: 46.1, y: .02, ph: 1.24, yw: -Math.PI / 2 }; L.push(['shipx', HCAN.x, HCAN.z, .55, .75, 0, 1.5, 0], ['shipx', HCAN.x - 1.7, HCAN.z, .85, .2, 0, .4, 0]); // 사람 대포: 물가에서 동쪽을 본다
+export const BOLL = [-70.5, .35, 47.7]; L.push(['shipx', BOLL[0], BOLL[2], .17, .17, 0, .85, 0]); // 뱃머리 줄을 감아 둔 부두 말뚝
+export const LAMPH = [[2.98, 4.95, 0, 1], [-5.3, 5.0, 0, .8], [7.15, 5.2, 1.35, .9]]; // 배의 등 셋이 매달린 데(배 가운데에서 잰 자리)와 밝기
 export const DECK = L;
 export const onDeck = (x, z, y = 9) => x > -61 && x < -46.1 && z > 47.2 && z < 53.2 && y > .9; // 배에 올라 있나
 export const nearSea = (x, z) => z > 42.5 && z < 53.5 && x > -95 && x < -20; // 배 둘레 물가
