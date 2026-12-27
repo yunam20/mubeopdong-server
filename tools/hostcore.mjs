@@ -76,7 +76,7 @@ export class Host {
     if ((this.swT = (this.swT ?? 5) - dt) <= 0) { this.swT = 60; this.sweep(); } try { this.pub(dt, n); } catch (e) { this.oops(e); }
   }
   pub(dt, n) {
-    const o = {}, w = this.w; if (!this.ks) { this.ks = 1; const e = [], r = []; for (const s of this.ss.values()) if (s.no) { if (s.K) r.push([s.peer, s.no, R.mac(s.K, 'r', this.boot, s.peer, s.no)]); } else if (s.M) e.push([s.peer, 0, s.pf ||= R.mac(s.K, 's', this.boot, s.peer), ...(s.M.own ? [1] : [])]); o.k = { u: this.pk, o: this.boot, v: this.ver, t: this.set.name, e, r: r.slice(-20), ...(this.quit ? { q: 1 } : {}) }; }
+    const o = {}, w = this.w; if (!this.ks) { this.ks = 1; const e = [], r = []; for (const s of this.ss.values()) if (s.no) { if (s.K) r.push([s.peer, s.no, R.mac(s.K, 'r', this.boot, s.peer, s.no)]); } else if (s.M) e.push([s.peer, 0, s.pf ||= R.mac(s.K, 's', this.boot, s.peer), ...(s.M.own ? [1] : [])]); o.k = { u: this.pk, o: this.boot, v: this.ver, t: this.set.name, e, r: r.slice(-20), ...(this.quit ? { q: this.quit } : {}) }; }
     const all = o, S = n ? this.online() : []; let s = null; for (const L of this.links) {
       const o = { ...all }, on = S.some(s => s.L === L); L.sg = (L.sg || 0) + dt; if (on) { L.sd = (L.sd ?? 0) - dt; if (L.sd <= 0 || !L.sb) { if (L.free?.() !== false) { L.sd = L.rate || .7; this.sync(o, L, s ||= this.shot()); } else L.sd = .05; } } else if (L.has) { Object.assign(o, { f: null, dr: null, a: null, g: null }); this.fresh(L); } L.has = on; // 쓰는 사람이 없으면 큰 칸을 비운다
       L.t = (L.t ?? 0) - dt; if (on && L.t <= 0) { L.t = Math.max(0, L.t + L.gap); let t = R.packF([...w.chars.values()].map(spotOf), L.lf ||= new Map, (L.fn = (L.fn || 0) + 1) % Math.round(1.5 / L.gap) === 1); if (L.lf.size > 400) L.lf.clear(); // 움직인 사람만. 1.5초마다 모두
@@ -87,6 +87,6 @@ export class Host {
     const z = v => deflateRawSync(JSON.stringify(v)).toString('base64'), now = this.now();
     L.so = (L.so || 0) + L.sg; L.sg = 0; if (L.sb) { const d = z(R.follow(L.sb, s, L.so < .6)), k = [...this.ss.values()].filter(s => s.L === L && s.M && now - (s.ak || 0) < 3000).map(s => [s.peer.slice(0, 6), s.seq]); if (L.so >= .6) L.so = 0; if (d.length < 7000) { o.a = [L.sv, ++L.sn, d, ...(k.length ? [k] : [])]; this.wn = (this.wn || 0) + 1; return; } } const g = z(s); L.sb = R.track(s); L.bt = now; L.sv = ++this.bv; L.sn = 0; o.g = [L.sv, 0, 1, g]; this.gn = (this.gn || 0) + 1; if (g.length > 59000) this.log('동네가 너무 커서 인터넷으로 다 보내지 못합니다. 놓은 물건을 줄여야 합니다.');
   }
-  bye() { this.quit = 1; this.ks = ''; this.pub(0, 0); }
+  bye(q = 1) { this.quit = q; this.ks = ''; this.pub(0, 0); }
 }
 export { BOT_SETS };
