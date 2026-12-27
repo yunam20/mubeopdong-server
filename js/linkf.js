@@ -56,7 +56,7 @@ const wants = (w, c) => Object.keys(LOB).find(k => w.laws[k] && LOB[k].who(w, c)
 const flip = (w, k, v) => { if (!!w.laws[k] === !!v) return; w.laws[k] = v; w.dirty = true; w.all(`${v ? '새 법' : '법 폐지'}: ${LAWS[k]}`); HOOK.sig?.(w, 'law', { k, on: v }); };
 const paidLaw = (w, M, b, k, m) => { b.m -= m; M.m += m; setL(w, 'fpl', { k, by: b.id, n: b.n, m, M: M.id, u: r2(w.t + 300) }); flip(w, k, 0); ping(w, M, 'cash'); ping(w, b, 'good'); w.note(M, `${money(m)}를 받고 ${josa(LOB[k].n, '을')} 없앴습니다. 5분 안에 되살리면 돌려줘야 합니다.`, 'good'); w.note(b, `${M.n} 시장이 ${josa(LOB[k].n, '을')} 없앴습니다. -${money(m)}`, 'good');
   if (Math.random() < .35) w.later(rnd(25, 50), () => { if (w.gv.id !== M.id) return; w.gv.ru = Math.min(40, w.gv.ru + 12); w.all(`${M.n} 시장이 돈을 받고 ${josa(LOB[k].n, '을')} 없앴다는 소문이 돕니다.`, ''); w.note(M, '나쁜 소문 때문에 지지율이 떨어집니다.', 'bad'); }); };
-const flob = (w, b, M, k, m) => ask(w, b, M, 'flob', 18, { lk: k, m, t: `${b.n}: ${josa(LOB[k].n, '을')} 없애 주시면 ${money(m)} 드리죠`, s: '받으면 법이 바로 없어집니다. 소문이 나면 지지율이 떨어집니다', a: '받기', b: '거절' });
+const flob = (w, b, M, k, m) => ask(w, b, M, 'flob', 18, { mj: 1, lk: k, m, t: `${b.n}: ${josa(LOB[k].n, '을')} 없애 주시면 ${money(m)} 드리죠`, s: '받으면 법이 바로 없어집니다. 소문이 나면 지지율이 떨어집니다', a: '받기', b: '거절' });
 DEAL.flob = { yes(w, M, b, q) { if (b.ai) free(b); if (M.j !== 'mayor' || !w.laws[q.lk]) return; if (b.m < q.m) return w.note(M, `${b.n} 님이 돈이 없습니다.`, 'bad'); paidLaw(w, M, b, q.lk, q.m); if (b.bot) w.say(b, pick(['역시 말이 통하시네요', '장사할 맛이 납니다'])); }, no(w, M, b) { if (b.ai) { free(b); w.say(b, '그럼 다음 시장님께 여쭤보죠'); } else w.note(b, `${M.n} 시장이 거절했습니다.`, 'bad'); } };
 DEAL.flon = { yes(w, M, b) { free(b); if (M.j !== 'mayor' || w.laws.gun) return; flip(w, 'gun', 1); w.gv.ap = Math.min(100, w.gv.ap + 3); w.say(b, '이제 순찰할 만하겠습니다'); w.note(M, '경찰이 좋아합니다. 지지율 +3%', 'good'); }, no(w, M, b) { free(b); w.gv.ap = Math.max(0, w.gv.ap - 2); w.say(b, '저희보고 맨몸으로 나가라는 거네요'); w.note(M, '경찰이 실망했습니다. 지지율 -2%', 'bad'); } };
 ACT.flob = (w, c, id) => {
@@ -73,7 +73,7 @@ const lawTurn = (w, k, v) => { // 법이 막 바뀌었다
 const lawT = w => { const L = w._flw; w._flw = { ...w.laws }; if (L) for (const k of ['gun', 'moon']) if (!!L[k] !== !!w.laws[k]) lawTurn(w, k, w.laws[k] ? 1 : 0); bm(w); };
 const lobT = w => { // 봇이 사람 시장을 찾아온다: 무기상과 두목은 돈을 들고, 경찰은 부탁하러
   const M = mayorOf(w); if (!M || M.bot || elec(w) || !freeL(w, M)) return; if (w.laws.gun) { const b = closest(w, M, b => LOB.gun.who(w, b) && b.m > 700 && w.t > (b._flT || 0)); if (!b || !hush(w, M, 'flb', 600)) return; b._flT = w.t + 1500; const m = cl(Math.round(b.m * .35 / 50) * 50, 200, 700); return visit(w, b, M, () => { if (w.laws.gun) flob(w, b, M, 'gun', m); }); }
-  const b = closest(w, M, b => w.cop(b) && b.j !== 'mayor'); if (!b || !hush(w, M, 'flb', 600)) return; visit(w, b, M, () => { if (!w.laws.gun) ask(w, b, M, 'flon', 16, { t: `${b.n}: 총기 금지법을 다시 만들어 주세요`, s: '총 든 사람이 너무 많아서 경찰이 다칩니다', a: '만들기', b: '그대로 두기' }); });
+  const b = closest(w, M, b => w.cop(b) && b.j !== 'mayor'); if (!b || !hush(w, M, 'flb', 600)) return; visit(w, b, M, () => { if (!w.laws.gun) ask(w, b, M, 'flon', 16, { mj: 1, t: `${b.n}: 총기 금지법을 다시 만들어 주세요`, s: '총 든 사람이 너무 많아서 경찰이 다칩니다', a: '만들기', b: '그대로 두기' }); });
 };
 
 // ---------- 3. 구역 싸움 → 무기상 ----------

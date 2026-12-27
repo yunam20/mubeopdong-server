@@ -107,7 +107,7 @@ export class World {
     if (this.count(j) >= JOBS[j].max) { const b = [...this.chars.values()].find(b => b.j === j && b.bot && b !== c); if (!b) return false; b.j = 'citizen'; b.ai = null; b.w = 'hand'; }
     for (const w of JOBS[c.j].gear || []) { delete c.inv[w]; delete c.am[w]; } if (!c.bot) for (const w in WEAPONS) if (c.inv[w] === 2) { delete c.inv[w]; delete c.am[w]; } // 지급품과 도매로 뗀 것은 반납한다
     for (const e of [...this.ents.values()]) if (e.o === c.id && e.k === 'stall' && e.d.it) { e.d.it = ''; e.d.q = 0; }
-    c.j = j; c.w = 'hand'; c.tip = null; c.lj = this.t; c.hit = 0; c.sz = 0; c.szu = 0; const kt = c.kt ||= {}, full = c.bot || !(this.t - kt[j] < 600); if (full) kt[j] = this.t; this.gear(c, full);
+    c.j = j; if (c.q?.mj && j !== 'mayor') c.q = null; c.w = 'hand'; c.tip = null; c.lj = this.t; c.hit = 0; c.sz = 0; c.szu = 0; const kt = c.kt ||= {}, full = c.bot || !(this.t - kt[j] < 600); if (full) kt[j] = this.t; this.gear(c, full);
     if (!this.busy(c) && (!c.bot || j === 'addict' && zone(c.z) !== 1)) { const b = j === 'addict' ? pick(DEN) : [SPAWN.x + rnd(-1.5, 1.5), SPAWN.z + rnd(-.5, .8)]; c.vh = ''; c.em = ''; if (c.par) { c.par = null; this.note(c, '들고 있던 택배는 두고 왔습니다.'); } this.teleport(c, b[0], b[1]); this.emit('fade', { to: c.id, m: JOBS[j].n }); if (j === 'addict') this.note(c, '지상으로 나가면 그 자리에서 죽습니다. 지하에서만 지내세요.', 'big'); } // 바꾸면 시작 지점에서 다시 나온다. 체력은 그대로
     this.emit('c', { n: '', m: `${c.n} 님이 ${josa(JOBS[j].n, '이')} 되었습니다.`, ch: 'sys' }); return true;
   }
