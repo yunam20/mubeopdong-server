@@ -1,0 +1,79 @@
+// 같이 하기. 방에서 한 명의 브라우저가 방장으로 게임을 돌리고, 나머지는 자기 위치와 행동만 보낸다.
+// 통로는 네 가지: 아티팩트 room / 직접 연결(room-direct.js, Firebase 는 서로를 찾을 때만) / server.mjs 의 WebSocket / 같은 브라우저 탭(BroadcastChannel, 시험용)
+import { pubR, takeR } from './rite.js'; import { pubS, takeS } from './seab.js'; import { crawl } from './medic.js'; import { detach, attach, drop, hash, stay } from './hostrec.js'; import { PROPS } from './data.js'; import { ACT } from './sim.js'; import './play3.js';
+const enc = new TextEncoder(), dec = new TextDecoder();
+async function zip(s, un) { const C = un ? DecompressionStream : CompressionStream, r = new Response(new Blob([s]).stream().pipeThrough(new C('deflate-raw'))); return new Uint8Array(await r.arrayBuffer()); }
+const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }, u8 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+function bcRoom(code) { // 탭끼리
+  const bc = new BroadcastChannel('mubeop-' + code), me = Math.random().toString(36).slice(2, 10), P = new Map([[me, { peer: me, sameTab: true, presence: {} }]]), seen = new Map(); let mine = {}, dirty = 0;
+  bc.onmessage = ({ data: d }) => { if (d.bye) { P.delete(d.peer); return; } if (!P.has(d.peer)) dirty = 1; P.set(d.peer, { peer: d.peer, sameTab: false, presence: d.p }); seen.set(d.peer, performance.now()); };
+  const iv = setInterval(() => { bc.postMessage({ peer: me, p: mine }); for (const [k, t] of seen) if (performance.now() - t > 4000) { P.delete(k); seen.delete(k); } }, 40); const bye = () => bc.postMessage({ peer: me, bye: 1 }); addEventListener('pagehide', bye);
+  return { peers: () => [...P.values()], presence: p => { mine = { ...mine, ...p }; P.get(me).presence = mine; }, connected: () => true, leave() { clearInterval(iv); bye(); bc.close(); } };
+}
+function wsRoom(url, code) {
+  return new Promise((ok, no) => {
+    const ws = new WebSocket(url), P = new Map(); let me = '', mine = {}, dirty = false, open = false, R = null; const t = setTimeout(() => { ws.close(); no(new Error('timeout')); }, 5000);
+    ws.onopen = () => ws.send(JSON.stringify({ join: code })); ws.onerror = () => { clearTimeout(t); no(new Error('connect')); };
+    ws.onmessage = e => { const d = JSON.parse(e.data); if (d.you) { me = d.you; open = true; clearTimeout(t); P.set(me, { peer: me, sameTab: true, presence: mine }); for (const [k, p] of d.peers) P.set(k, { peer: k, sameTab: false, presence: p }); const iv = setInterval(() => { if (!open) return clearInterval(iv); if (dirty) { dirty = false; ws.send(JSON.stringify({ p: mine })); } }, 40); ok(R = { peers: () => [...P.values()], presence: p => { mine = { ...mine, ...p }; P.get(me).presence = mine; dirty = true; }, connected: () => open, leave: () => ws.close() }); } else if (d.left) P.delete(d.left); else if (d.m) { P.set(d.peer, { peer: d.peer, sameTab: false, presence: { ...P.get(d.peer)?.presence, ...d.m } }); R?.tap?.(d.m); } else if (d.peer) P.set(d.peer, { peer: d.peer, sameTab: false, presence: d.p }); };
+    ws.onclose = () => { open = false; };
+  });
+}
+export const available = async () => { if (location.search.includes('tabs')) return 'tabs'; if (window.claude?.use) { const r = await Promise.race([window.claude.use('room').catch(() => null), new Promise(f => setTimeout(() => f(null), 8000))]); if (r) return r; } if (/^http/.test(location.protocol)) { try { const r = await fetch('mubeop-relay'); if (r.ok && (await r.text()) === 'ok') return 'ws'; } catch { } try { const r = await fetch('firebase-room.json'); if (r.ok) { const c = await r.json(); if (c.databaseURL) { const { fbRoom } = await import('./room-firebase.js'), { directRoom, warm } = await import('./room-direct.js'); return { join: async code => { code = code.replace('mb-', ''); const f = fbRoom(c, code); setTimeout(warm); return directRoom(await f, code); } }; } } } catch { } } return null; };
+export async function join(how, code) { if (how === 'tabs') return bcRoom(code); if (how === 'ws') return wsRoom(location.origin.replace(/^http/, 'ws') + '/mubeop-relay', code); return how.join('mb-' + code); }
+
+const r2 = v => Math.round(v * 100) / 100;
+export function takePos(w, c, q) { // 손님이 보낸 자리
+  if (Array.isArray(q) && q.every(Number.isFinite) && q[6] === c.tp && !c.ko && !c.st) { c.x = Math.max(-94.8, Math.min(94.8, q[0])); c.y = Math.max(-40, Math.min(95, q[1])); c.z = Math.max(-94.8, Math.min(405, q[2])); c.yw = q[3]; c.pt = q[4]; c.fl = q[5]; } else if (Array.isArray(q) && q.length > 5 && q.every(Number.isFinite) && q[6] === c.tp && crawl(w, c, q[0], q[2])) { c.x = q[0]; c.y = Math.max(c.y - 1, Math.min(c.y + 1, q[1])); c.z = q[2]; c.yw = q[3]; } else if (Array.isArray(q) && Number.isFinite(q[3])) c.yw = q[3];
+}
+export const spotOf = c => [c.id, Math.round(c.x * 20), Math.round(c.y * 20), Math.round(c.z * 20), Math.round((c.yw % 6.2832) * 50), c.fl | 0, Math.round(c.hp)], doorsOf = w => w.dr.map(d => d.o + d.l * 2).join('');
+export const bossOf = w => '|' + JSON.stringify([r2(w.t), w.mb && { ...w.mb, dm: undefined }, [...w.ents.values()].filter(e => e.k === 'mbw').flatMap(e => [e.id, r2(e.x), r2(e.y), r2(e.z)]), pubR(w), pubS(w)]);
+{ const o = ACT.prof; ACT.prof = (w, c, p) => { o(w, c, p); if (typeof p?.rk === 'string' && c.pe) c.rk = p.rk.slice(0, 16); }; }
+const KEEP = 600; // 끊긴 사람의 집과 물건을 맡아 두는 시간(초)
+export class Net {
+  constructor(room, world, me) { this.room = room; this.w = world; this.me = me; this.host = false; this.q = []; this.seq = 1; this.born = Date.now(); this.sq = new Map(); this.pages = {}; this.pv = -1; this.pg = null; this.t = 0; this.pt = 0; this.lastHost = performance.now(); this.ready = false; this.lastV = 0; this.busy = false; this.bySeq = 0; this.out = new Map(); this.dead = new Set(); }
+  id() { return this.room.peers().find(p => p.sameTab)?.peer || ''; }
+  hostPeer() { let b = null; for (const p of this.room.peers()) if (p.presence?.h && (!b || p.presence.h < b.presence.h || p.presence.h === b.presence.h && p.peer < b.peer)) b = p; return b; }
+  act(...a) { if (a[0] === 'prof') this.pfS = this.seq; (this.sent ||= new Map).set(this.seq, performance.now()); if (this.sent.size > 40) this.sent.delete(this.sent.keys().next().value); this.q.push([this.seq++, ...a]); if (this.q.length > 24) this.q.shift(); this.sendMe(); }
+  sendMe(b, extra = {}) { if (b) this.pos = [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2), +(b.lie ?? b.yw).toFixed(2), +b.pt.toFixed(2), b.fl, b.tp]; this.room.presence({ n: this.me.n, c: this.me.cl, b: this.born, p: this.pos, a: this.q, ...extra })?.catch?.(() => { }); }
+  profOk() { return this.pfV !== undefined && this.ld >= this.pfV; } // 내 기록이 방에 들어간 뒤인가. 그 전에 저장하면 빈 기록이 옛 기록을 덮는다
+  // ---- 방장 ----
+  // 다시 온 사람: 지난번에 정해 둔 말(rj)을 대면 맡아 둔 것을 돌려준다. 말은 한 번 쓰고 새것(rk)으로 바꾼다
+  run(c, a, pe) {
+    const w = this.w, p = a[0] === 'prof' && a[1] && typeof a[1] === 'object' ? a[1] : null; if (p) {
+      const k = typeof p.rj === 'string' && !c.pfd ? hash(p.rj.slice(0, 64)).slice(0, 16) : '', l = k && [...w.chars.values()].find(q => q !== c && !q.bot && q.rk === k), o = k && !l && [...this.out].find(([, r]) => r.rk === k);
+      if (l) { this.dead.add(l.pe); w.removeChar(c); l.pe = pe; l.goneT = 0; c = l; } else if (o) { w.removeChar(c); this.out.delete(o[0]); this.sq.delete(o[0]); c = attach(w, o[1], pe); } if (l || o) w.note(c, '하던 데서 이어집니다. 집과 물건도 그대로입니다.', 'good');
+    } c._rmt = 1; w.act(c.id, ...a); return c;
+  }
+  back(pe) { const r = this.out.get(pe); if (!r) return null; this.out.delete(pe); const c = attach(this.w, r, pe); c.rk = r.rk; return c; }
+  tidy(live) {
+    const w = this.w; if (!this.swp) { this.swp = 1; for (const p of PROPS) if (w.pr[p.id].o && !w.chars.has(w.pr[p.id].o)) w.free(p.id); } // 방장을 이어받았을 때 앞 방장이 맡아 둔 집은 비운다
+    for (const [k, r] of this.out) if (w.t > r.u) { drop(w, r); this.out.delete(k); } if (this.sq.size > 24) for (const k of this.sq.keys()) if (!live.has(k) && !this.out.has(k) && ![...w.chars.values()].some(c => c.pe === k)) this.sq.delete(k); for (const k of this.dead) if (!live.has(k)) this.dead.delete(k);
+  }
+  hostTick(dt, spawn) {
+    { const t = performance.now(); if (t - (this.beatT ?? t) > 8000 && this.room.beam) this.born = Date.now(); this.beatT = t; } // 휴대폰이 잠들었다 깨는 등 한참 멈춰 있었다. 그 사이 이어받은 사람이 있으면 그쪽이 방장이다
+    { const o = this.hostPeer(), f = o && !o.sameTab && (o.presence.f ?? o.presence.k); if (!f) this.two = 0; else { if (f !== this.of) { this.of = f; this.two = (this.two || 0) + 1; } if (this.two > (o.presence.f ? 30 : 1)) return this.yield(); } }
+    const ps = this.room.peers(), live = new Set(), w = this.w;
+    for (const p of ps) { if (p.sameTab || p.far || p.kind === 'agent' || !p.presence?.n) continue; live.add(p.peer); if (this.dead.has(p.peer)) continue; let c = [...w.chars.values()].find(c => c.pe === p.peer); if (!c && !(c = this.back(p.peer))) { c = spawn(String(p.presence.n).slice(0, 12), p.presence.c | 0, p.peer); this.sq.set(p.peer, 0); } takePos(w, c, p.presence.p);
+      const s = this.sq.get(p.peer) || 0; if (Array.isArray(p.presence.a)) for (const a of p.presence.a) if (Array.isArray(a) && a[0] > (this.sq.get(p.peer) || 0)) { this.sq.set(p.peer, a[0]); c = this.run(c, a.slice(1), p.peer); this.hot = 1; } }
+    for (const c of [...w.chars.values()]) if (c.pe && c.pe !== this.id() && !live.has(c.pe)) { c.goneT = (c.goneT || 0) + dt; if (c.goneT > 12) { const rk = c.rk; this.out.set(c.pe, { ...detach(w, c), rk, u: w.t + KEEP }); } } else c.goneT = 0; this.tidy(live);
+    if (this.room.beam) { this.room.beam(this, dt); return void this.room.presence({ n: this.me.n, c: this.me.cl, b: this.born, h: this.born }); } // 직접 연결은 여기까지. 아래는 가까운 망과 시험용 통로다
+    if ((this.t -= dt) <= 0) { this.t = .06; const f = []; for (const c of w.chars.values()) f.push(...spotOf(c)); const pub = { h: this.born, f: f.join(','), dr: doorsOf(w), k: [...this.sq].map(([k, v]) => [k, v]) }; if (this.pg) { pub.g = [this.pg.v, this.pi, this.pg.p.length, this.pg.p[this.pi]]; if ((this.hold = (this.hold || 0) + 1) >= 2) { this.hold = 0; if (++this.pi >= this.pg.p.length) this.pg = null; } } if (w.mb || w.rit || w.sb || this.mbs > 0) { this.mbs = w.mb ? 30 : w.rit || w.sb ? 66 : this.mbs - 1; pub.f += bossOf(w); } this.room.presence({ n: this.me.n, c: this.me.cl, b: this.born, ...pub })?.catch?.(() => { }); }
+    if (!this.pg && !this.busy) { this.busy = true; const s = w.save(); for (const o of s.ch) if (o.bot) { delete o.am; delete o.inv; delete o.hu; delete o.m; } zip(enc.encode(JSON.stringify(s))).then(u => { const t = b64(u), p = []; const z = w.mb || w.rit || w.sb ? 1100 : 2300; for (let i = 0; i < t.length; i += z) p.push(t.slice(i, i + z)); this.pg = { v: ++this.pv, p }; this.pi = 0; this.busy = false; }).catch(() => { this.busy = false; }); }
+  }
+  yield() { Object.assign(this, { host: false, two: 0, pg: null, lastHost: performance.now(), gv: undefined, done: undefined }); this.sq.clear(); this.out.clear(); this.room.presence({ n: this.me.n, c: this.me.cl, b: this.born, h: null, f: null, dr: null, k: null, g: null }); } // 먼저 방장이던 사람이 돌아와 있으면 그쪽 손님이 된다
+  // ---- 손님 ----
+  guestTick(dt, onWorld) {
+    const h = this.hostPeer(), w = this.w; if (!h) return performance.now() - this.lastHost > 1800; this.lastHost = performance.now(); const P = h.presence, my = this.id(); { const d = this.room.news?.(); if (d) this.near(d, my, onWorld); }
+    if (P.k?.find) { const a = P.k.find(k => k[0] === my); if (a) this.acked(a[1]); if (a && this.pfS && a[1] >= this.pfS) this.pfV ??= (P.g?.[0] ?? this.gv ?? 0) + 2; }
+    if (this.pull) this.pull(P, my, onWorld); else if (P.g && P !== this.lp) { this.lp = P; const [v, i, n, s] = P.g; if (v !== this.gv) { this.gv = v; this.pages = {}; } this.pages[i] = s; if (Object.keys(this.pages).length === n && this.done !== v) { this.done = v; zip(u8(Array.from({ length: n }, (_, k) => this.pages[k]).join('')), 1).then(u => { const s = JSON.parse(dec.decode(u)); w.load(s, my); this.ready = true; this.ld = v; onWorld?.(s); }).catch(e => console.warn('sync', e)); } }
+    // 깨어난 달의 예고는 늦으면 안 되니까 따로 자주 받고, 시계도 매 프레임 흘려보낸다
+    const bar = P.f?.indexOf('|') ?? -1; if (bar > 0 && P.f !== this.lf && this.ready) { this.lf = P.f; this.lb = JSON.parse(P.f.slice(bar + 1)); this.lbT = performance.now(); } if (this.lb && this.ready) { const [t, m, e, rt, sb] = this.lb, T = t + (performance.now() - this.lbT) / 1000, dm = w.mb?.dm; if (m && w.mb !== m) { w.mb = m; m.dm ||= dm || {}; for (let i = 0; i + 3 < e.length; i += 4) { const q = w.ents.get(e[i]); if (q) { q.x = e[i + 1]; q.y = e[i + 2]; q.z = e[i + 3]; } } } else if (!m && w.mb && w.t <= t) w.mb = null; if (rt !== undefined && performance.now() - this.lbT < 900) takeR(w, rt); if (sb !== undefined && performance.now() - this.lbT < 900) takeS(w, sb); if ((m || rt?.R || sb?.S) && performance.now() - this.lbT < 2500) { this.gc = !(Math.abs(this.gc - T) < .6) ? T : this.gc + dt + (T - this.gc - dt) * .08; w.t = this.gc; } }
+    if (P.f && this.ready) { const f = (bar > 0 ? P.f.slice(0, bar) : P.f).split(',').map(Number); for (let i = 0; i + 6 < f.length; i += 7) { const c = w.chars.get(f[i]); if (!c) continue; c.hp = f[i + 6]; if (c.pe === my) continue; c.x = f[i + 1] / 20; c.y = f[i + 2] / 20; c.z = f[i + 3] / 20; c.yw = f[i + 4] / 50; c.fl = f[i + 5]; } if (P.dr) for (let i = 0; i < w.dr.length; i++) { const v = +P.dr[i] || 0; w.dr[i].o = v & 1; w.dr[i].l = v >> 1; } }
+    return false;
+  }
+  // 직접 온 세상(room-direct.js): 바뀐 것만 받아 맞춰 둔 것을 통째로 읽는다. 자리는 따로 자주 오므로 지금 화면의 것을 쓴다
+  near({ s, ack }, my, onWorld) { const w = this.w; this.acked(ack); if (this.ready) stay(s, i => w.chars.get(i)); w.load(s, my); this.ready = true; this.gv = this.done = undefined; if (this.pfS && ack >= this.pfS) { this.pfV = 0; this.ld ??= 0; } onWorld?.(s); }
+  acked(n) { const t = this.sent?.get(n); if (t) { this.ms = this.ms ? this.ms * .7 + (performance.now() - t) * .3 : performance.now() - t; for (const k of this.sent.keys()) if (k <= n) this.sent.delete(k); } this.q = this.q.filter(q => q[0] > n); }
+  shouldHost() { let b = null; for (const p of this.room.peers()) { if (p.kind === 'agent' || !p.presence?.b) continue; if (!b || p.presence.b < b.presence.b || p.presence.b === b.presence.b && p.peer < b.peer) b = p; } return !b || b.sameTab; }
+}
