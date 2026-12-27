@@ -102,7 +102,7 @@ export const jailRec = c => c?.ja > 1 ? { ja: Math.round(c.ja), jl: c.jl || 1, j
 export function escape(w, c, how) {
   const i = c.jd?.c ?? 1, lv = (c.jl || 1) > 1 ? 2 : 1, o = c.jd?.tr && w.chars.get(c.jd.tr); if (c.jd?.k) { J(w).gk = 0; J(w).kT = 0; } if (o) o.jd = null; c.ja = 0; c.pg = null; c.tg = null; c._je = null; c.jd = null; if (c.em) c.em = '';
   if (c.j === 'addict') { const b = pick(DEN); w.teleport(c, b[0], b[1]); } else if (how === 'dig') w.teleport(c, ...SEWER); else if (how === 'vent') { w.teleport(c, ROOF[0] + rnd(-.3, .3), ROOF[1] + rnd(-.4, .4), ROOF[2]); c.nfT = w.t + 8; } else if (how === 'wall') w.teleport(c, WX[i] + rnd(-.3, .3), -26);
-  c._esc = w.t; if (!c.zb) w.later(.1, () => HOOK.sig?.(w, 'esc', { c, how })); if (how === 'dig') HOOK.found(w, c, 1); ach(w, c, 'escape'); w.crime(c, '탈옥', 120, 1, lv); w.all(`${c.n} 님이 유치장에서 탈옥했습니다!`, 'bad'); if (c.ai) { c.ai.reset(); c.ai.flee?.(); }
+  c._en = w.t - (c._enT ?? -9999) < 1200 ? (c._en || 0) + 1 : 1; c._enT = c._esc = w.t; c._il0 = null; if (!c.zb) w.later(.1, () => HOOK.sig?.(w, 'esc', { c, how })); if (how === 'dig') HOOK.found(w, c, 1); ach(w, c, 'escape'); w.crime(c, '탈옥', 120, 1, lv); w.all(`${c.n} 님이 유치장에서 탈옥했습니다!`, 'bad'); if (c.ai) { c.ai.reset(); c.ai.flee?.(); }
   siren(w, `${c.n} 님 탈옥. ${{ dig: '하수구로 빠져나갔습니다', vent: '경찰서 옆 지붕으로 나갔습니다', wall: '뒷벽을 뚫고 나갔습니다', door: '정문 쪽으로 달아났습니다', run: '이송 중에 달아났습니다' }[how]}.${c.zb ? '' : ' 잡으면 수당이 더 나옵니다.'}`, c); if (c.zb) c._by = w.t + 2;
 }
 // 땅굴: 포스터 뒤를 열두 번 긁는다. 간수가 가까우면 들린다. 같은 방 사람과 함께 긁으면 그만큼 빠르다

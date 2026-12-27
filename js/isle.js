@@ -18,7 +18,13 @@ export const pris = w => [...w.chars.values()].filter(c => c.il), men = w => [..
 export const flees = c => !!(c.il || c._vp || c.ifk); // 경비정이 쫓는 사람: 죄수, 빼내는 거물, 가짜 교도관
 export const set = (c, o) => { c.il = { ...c.il, ...o }; return c.il; };
 const no = (w, c, m) => { w.note(c, m, 'bad'); }, ok = (w, c, m) => { w.note(c, m, 'good'); }, DN = n => doors.findIndex(d => d.n === n && isz(d.z)), DNS = n => doors.flatMap((d, i) => d.n === n && isz(d.z) ? [i] : []);
-export const DR = { gate: [DN('교도소 정문'), DN('정문 안문')], visi: DN('면회실 안문'), hall: [DN('감방동 북문'), DN('감방동 남문')], cell: CELLN.map((_, i) => DN(`감방 ${i + 1}`)), mess: [DN('식당 왼쪽 문'), DN('식당 오른쪽 문')], kit: DN('주방 문'), solo: [DN('독방동'), DN('독방 1'), DN('독방 2'), DN('독방 3')], ware: [DN('압수품 창고')], cargo: DNS('화물문'), wash: DN('세탁실'), saw: DN('목공소') };
+export const DR = { gate: [DN('교도소 정문'), DN('정문 안문')], visi: DN('면회실 안문'), hall: [DN('감방동 북문'), DN('감방동 남문')], cell: CELLN.map((_, i) => DN(`감방 ${i + 1}`)), mess: [DN('식당 왼쪽 문'), DN('식당 오른쪽 문')], kit: DN('주방 문'), solo: [DN('독방동'), DN('독방 1'), DN('독방 2'), DN('독방 3')], ware: [DN('압수품 창고')], med: DN('의무실'), cargo: DNS('화물문'), wash: DN('세탁실'), saw: DN('목공소') };
+// 문이 딸린 방 [문, 방, 열려 있는 때(없으면 -1)]. 사람이 안에 있으면 때가 지나도 안 잠그고, 잠긴 뒤에도 안에서는 열린다
+const RM = [[DR.kit, [-12, 613, -1, 625], 1], [DR.wash, [22, 586, 35, 597], 1], [DR.saw, [22, 599, 35, 610], 1], ...DR.mess.map(i => [i, [-35, 613, -12, 625], 2]), [DR.visi, [-12, 578, -3, 582], -1], [DR.ware[0], [27, 613, 35, 625], -1], [DR.solo[0], [15, 613, 18, 625], -1], [DR.med, [2, 613, 12, 625], -1]];
+export const NLOCK = 24; // 소등 뒤 문이 잠기기까지. 모두 제 방에 있으면 12초
+// 갇힌 사람이 지금 이 문을 열 수 있나. 안에서 나가거나, 소등에 늦어 제 방으로 들어갈 때다
+export const canOut = (w, c, i) => { const q = c.il, S = w.isl, d = w.dr[i]; if (!q || q.so || !S || !d || d.o) return 0; if (!d.l || RM.some(r => r[0] === i && inI(r[1], c.x, c.z, .5))) return 1; return S.p === 4 && !q.gr && (DR.hall.includes(i) && !inI(HALLR, c.x, c.z) || i === DR.cell[q.c] && cellIn(c.x, c.z) !== q.c) ? 1 : 0; };
+ACT.idoor = (w, c, i) => { const D = doors[i], d = w.dr[i]; if (!D || !d || !c.il || c.ib || c.ko > 0 || !isz(D.z) || D2(c, D.x, D.z) > 3.6 || d.o) return; if (!canOut(w, c, i)) { w.snd('locked', D.x, D.z); return no(w, c, '잠겨 있습니다.'); } d.o = 1; d.t = w.t + (d.l ? 5 : 7); d.l = 0; w.snd('door', D.x, D.z); };
 const LOCKED = new Set([...DR.gate, DR.visi, ...DR.solo, ...DR.ware, ...DR.cargo]);
 export const wtOf = c => 60 + (c.id * 7 + (c.cl | 0) * 3) % 27; // 몸무게(kg). 상자에서 그만큼 덜어야 저울이 맞는다
 export const LIM = c => c.il.n / 2, left = c => Math.max(c.il.n - c.il.sv - c.il.ct, LIM(c) - c.il.sv); // 남은 형기: 아무리 줄여도 절반은 산다
@@ -30,28 +36,31 @@ export const gateOpen = (w, s = 9) => { for (const i of DR.gate) { w.dr[i].l = 0
 export const start = w => w.isl ||= { d: 1, p: 0, u: r2(w.t + 9999), al: 0, bx: [null, null, null], w8: 1, lo: 0, rp: 0, sr: SRCH, fd: X.food?.(w) ?? 45, rk: 0, rm: [], tw: null, xr: 0, bo: 0, rt: null };
 function close(w) { const h = H(w); for (const c of [...w.chars.values()]) if (c.lk && c.bot === 3 && !c.ferry && !(c._vp && !isz(c.z))) w.removeChar(c); for (const e of [...w.ents.values()]) if (ENTS[e.k].isv && e.k !== 'ifer' && !(e.k === 'ivan')) w.kill(e); w._is = null; w.isl = null; void h; }
 export function phase(w, p, s) { // 다음 때로
-  const S = w.isl, h = H(w); if (p === 0) { if (!S.w8) S.d++; S.sr = SRCH; S.rp = 0; S.xr = 0; S.fd = R$(S.fd + ((X.food?.(w) ?? 45) - S.fd) * .35); } S.w8 = 0; S.p = p; S.u = r2(w.t + (s || DAY[p].s)); h.pt = w.t; h.rung = 0; h.cnt = 0; w.snd('ibuzz', 0, 598);
+  const S = w.isl, h = H(w); if (p === 0) { if (!S.w8) S.d++; S.sr = SRCH; S.rp = 0; S.xr = 0; S.fd = R$(S.fd + ((X.food?.(w) ?? 45) - S.fd) * .35); } S.w8 = 0; S.p = p; S.u = r2(w.t + (s || DAY[p].s)); h.pp = h.pt ? h.op : -1; h.op = p; h.nl = 0; h.pt = w.t; h.rung = 0; h.cnt = 0; w.snd('ibuzz', 0, 598);
   if (p === 0) { h.ln = Math.random() < .5 ? [1, 3] : [3, 1]; h.bt = S.u + DAY[1].s + DAY[2].s + rnd(16, 32); h.cg = 0; for (const c of pris(w)) { set(c, { wk: 0, wp: '', kb: 0 }); c._icg = 0; } }
   for (const c of pris(w)) if (!c.il.es && !c.il.so) w.note(c, [`점호. ${c.il.c + 1}번 방 앞에 서세요.`, '작업 시간. 세탁실, 목공소, 주방, 하역장 중 하나로 가세요.', '식사 시간. 식당 문 앞에서 몸수색을 받고 들어갑니다.', '운동장 시간.', '소등. 방으로 돌아가세요.'][p], 'big');
   if (p === 0) call(w, ['점호! 전원 방 앞으로!', '기상! 방 앞에 서!']); if (p === 4) call(w, ['소등이다. 방으로!', '전원 방으로!']);
 }
 const call = (w, l) => { const g = role(w, 0); if (g) w.say(g, pick(l), 'yell'); };
 // 문: 때마다 열리고 잠기는 것이 정해져 있다. 교도관은 다 열 수 있다
+const want2 = (d, o) => { if (o) { if (!d.o || d.t) { d.o = 1; d.t = 0; } } else if (d.o && !d.t) d.t = .01; }; // 의무실: 낮에는 열어 두고 밤에는 닫기만 한다
 function gates(w) {
-  const S = w.isl, h = H(w), T = S.rt, night = S.p === 4 && w.t - h.pt > 12 && !T, want = (i, o) => { const d = w.dr[i]; if (o) { if (!d.o || d.l) { d.o = 1; d.l = 0; } d.t = 0; } else if (d.o ? !(d.t > w.t) : !d.l) { if (d.o) w.snd('doorc', doors[i].x, doors[i].z); d.o = 0; d.l = 1; d.t = 0; } };
-  for (const i of LOCKED) if (!(DR.gate.includes(i) && h.gt > w.t) && !(i === DR.visi && visitors(w).length)) want(i, DR.gate.includes(i) && T?.g >= 100 || DR.ware.includes(i) && (h.wo > w.t || T?.q >= 100) ? 1 : 0); if (visitors(w).length) want(DR.visi, 1);
-  for (const i of [...DR.hall, ...DR.cell]) want(i, !night); for (const i of DR.mess) want(i, S.p === 2 || !!T); for (const i of [DR.kit, DR.wash, DR.saw]) want(i, S.p === 1 || !!T);
+  const S = w.isl, h = H(w), T = S.rt, late = h.pl?.some(c => c.il && !c.il.so && !c.il.gr && cellIn(c.x, c.z) !== c.il.c), night = S.p === 4 && !T && (!!h.nl || w.t - h.pt > (late ? NLOCK : 12)), IN = pris(w).filter(c => !c.il.so && !c.ib && c.ko <= 0), has = i => RM.some(r => r[0] === i && IN.some(c => inI(r[1], c.x, c.z, .3))), want = (i, o) => { const d = w.dr[i]; if (o) { if (!d.o || d.l) { d.o = 1; d.l = 0; } d.t = 0; } else if (d.o ? !(d.t > w.t) : !d.l) { if (d.o) w.snd('doorc', doors[i].x, doors[i].z); d.o = 0; d.l = 1; d.t = 0; } };
+  if (night && !h.nl) h.nl = w.t; if (IN.some(c => c.il.nw > w.t && !c._iin && c.z < 584)) h.gt = Math.max(h.gt || 0, w.t + 2); // 걸어 들어오는 사람 앞에서 정문을 닫지 않는다
+  for (const i of LOCKED) if (!(DR.gate.includes(i) && h.gt > w.t) && !(i === DR.visi && (visitors(w).length || has(i)))) want(i, DR.gate.includes(i) && T?.g >= 100 || DR.ware.includes(i) && (h.wo > w.t || T?.q >= 100) ? 1 : 0); if (visitors(w).length || has(DR.visi)) want(DR.visi, 1); want2(w.dr[DR.med], !night || has(DR.med));
+  for (const i of [...DR.hall, ...DR.cell]) want(i, !night); for (const i of DR.mess) want(i, S.p === 2 || !!T || has(i)); for (const i of [DR.kit, DR.wash, DR.saw]) want(i, S.p === 1 || !!T || has(i));
 }
 export const visitors = w => [...w.chars.values()].filter(c => c.ivs && c.ko <= 0);
 
 // ---------- 들어오기 ---------- 유치장 대신 섬으로 보낸다. 봇과 중독자는 동네 유치장에 남는다
 HOOK.isle = (w, c, by, esc) => {
-  if (c.bot || c.zb || c.j === 'addict' || w.noIsle || !(c.jl >= 3 || esc || c.il)) return 0; const old = c.il || (c._esc && w.t - c._esc < 240 ? c._il0 : null), n = old?.n || (c.jl >= 3 ? SEC : 360); const used = new Set([...pris(w).map(o => o.il?.c), w.vip?.c]), cell = [0, 5, 1, 6, 2, 7, 3, 8, 4, 9].find(i => !used.has(i)) ?? 0;
+  // 섬에 가는 사람: 은행, 금고, 대금고, 시장 암살 같은 큰일로 별 셋, 유치장에서 두 번 달아남, 섬에서 달아남. 경찰이나 경비원과 싸우다 별 셋이 된 것(_gdk)은 동네 유치장이다
+  const big = c.jl >= 3 && !c._gdk, back = c._esc && w.t - c._esc < 240 && c._il0, twice = esc && (esc === 1 || c._en >= 2); c._gdk = 0; if (c.bot || c.zb || c.j === 'addict' || w.noIsle || !(big || back || twice || c.il)) return 0; if (twice) c._en = 0; const old = c.il || (c._esc && w.t - c._esc < 240 ? c._il0 : null), n = old?.n || (c.jl >= 3 ? SEC : 360); const used = new Set([...pris(w).map(o => o.il?.c), w.vip?.c]), cell = [0, 5, 1, 6, 2, 7, 3, 8, 4, 9].find(i => !used.has(i)) ?? 0;
   c.il = old ? { ...old, es: 0, so: 0, wr: 0, gr: 0, rt: 0, rj: 0, ...(c.il ? {} : { it: '', sh: '', pt: 0, dm: 0 }) } : { c: cell, n, sv: 0, ct: 0, it: '', sh: '', hd: 0, cg: 0, kb: 0, so: 0, wr: 0, es: 0, cl: 0, bz: '', wk: 0, wp: '', wn: 0, ck: 0, et: 0, dm: 0, un: 0, hs: 0, pt: 0, gr: 0, rt: 0, str: 0, rj: 0, cf: 0, cb: 0 }; c.ig = null; X.seize?.(w, c, !!old); c._isv = c.il.sv; c.jd = null; c.ja = left(c); c.w = 'hand'; c.ivs = null; start(w); w.snd('cuff', c.x, c.z);
   if (by && c._esc) { fee(w, by, 150, '탈옥범을 잡았습니다.'); } c._esc = 0; w.all(`${c.n} 님이 교도소 섬으로 보내집니다.`, ''); w.note(c, `교도소 섬 ${R$(n / 60)}분. 점호와 작업을 지키면 ${R$(n / 120)}분까지 줄어듭니다.`, 'big'); X.haul(w, [c]); for (const o of men(w)) if (o !== c && !o.ig && !o.il && ['police', 'chief', 'guard'].includes(o.j)) w.note(o, `${josa(c.n, '이')} 섬에 갇힙니다. 항구 뱃사공에게 가면 교도관 근무를 섭니다.`); return 1;
 };
 export function arrive(w, c) { // 섬 부두에 내렸다
-  const S = start(w); c.ib = null; w.teleport(c, ARR[0] + rnd(-.8, .8), ARR[1]); c.yw = Math.PI; set(c, { nw: r2(w.t + 28) }); gateOpen(w, 24); if (S.w8) phase(w, 0, 36); w.note(c, `${c.il.c + 1}번 방입니다. 정문으로 들어가 서쪽 감방동으로 가세요.`, 'big');
+  const S = start(w); c.ib = null; c._iin = 0; w.teleport(c, ARR[0] + rnd(-.8, .8), ARR[1]); c.yw = Math.PI; set(c, { nw: r2(w.t + 28) }); gateOpen(w, 24); if (S.w8) phase(w, 0, 36); w.note(c, `${c.il.c + 1}번 방입니다. 정문으로 들어가 서쪽 감방동으로 가세요.`, 'big');
 }
 export function seat(w, c) { // 지금 때에 있어야 할 자리로 데려다 놓는다
   const S = w.isl, i = c.il.c; if (!S) return; const P = S.p === 0 ? lineP(i) : S.p === 1 ? [20, 594.6] : S.p === 2 ? [LANES[0][0], 611] : S.p === 3 ? [0, 596] : [...cellP(i)]; w.teleport(c, P[0] + rnd(-.3, .3), P[1] + rnd(-.3, .3)); if (P[2] !== undefined) c.yw = P[2]; set(c, { wr: 0, bz: '' }); c._ich = 0; h$(w).ab[c.id] = 0;
@@ -119,13 +128,14 @@ export const FORBID = (S, x, z) => { // 지금 있으면 안 되는 곳인가. �
   if (inI([11, 578, 35, 585.4], x, z)) return S.p !== 1; if (inI([22, 586, 35, 597], x, z) || inI([22, 599, 35, 610], x, z)) return S.p !== 1; if (inI([-12, 613, -1, 625], x, z)) return S.p !== 1; if (inI(MESS, x, z)) return S.p !== 2; if (inI([27, 613, 35, 625], x, z) || inI([15, 613, 24, 625], x, z) || inI([-3, 574, 8, 582], x, z) || inI([24.1, 613.7, 26.9, 626.9], x, z)) return 1; return 0;
 };
 export function bad(w, c) { // 'see' 하던 짓, 'out' 들어가면 안 되는 곳, 'miss' 있어야 할 자리에 없음
-  const q = c.il, S = w.isl; if (!q || !S || q.es || q.so > w.t || q.nw > w.t || c.ib || S.w8 || S.rt) return ''; if (S.p === 4 && (q.dm || q.gr)) return cellIn(c.x, c.z) === q.c || w.t - H(w).pt < 5 ? '' : 'night'; if (c.pg && SNEAK.has(c.pg.k) && !(c.pg.k === 'iwt' && S.p === 1 && 0)) return 'see'; if (FORBID(S, c.x, c.z)) return 'out'; return q.wr && w.t > q.wr ? 'miss' : '';
+  const q = c.il, S = w.isl; if (!q || !S || q.es || q.so > w.t || q.nw > w.t || c.ib || S.w8 || S.rt) return ''; const h = H(w); if (S.p === 4 && (q.gr || q.dm && h.nl)) return cellIn(c.x, c.z) === q.c || w.t - h.pt < 5 ? '' : 'night'; if (c.pg && SNEAK.has(c.pg.k) && !(c.pg.k === 'iwt' && S.p === 1 && 0)) return 'see'; if (FORBID(S, c.x, c.z)) return w.t - h.pt < LEAVE && !FORBID({ p: h.pp }, c.x, c.z) ? '' : 'out'; return q.wr && w.t > q.wr ? 'miss' : '';
 }
+const LEAVE = 12, LATE = [14, 24, 26, 0, NLOCK]; // 때가 바뀐 뒤 방에서 나올 시간, 다음 자리까지 갈 시간(가장 먼 곳에서 걸어도 되게)
 function place(w, c) { // 있어야 할 자리에 있나
-  const q = c.il, S = w.isl, vs = visitors(w).some(o => o.ivs.u) && (inI(YARD, c.x, c.z, 1) || inI(VISIT, c.x, c.z, 1)); if (vs || S.rt) return 1; if (S.xr > w.t) return D2(c, ...lineP(q.c)) < 2.6; if (S.p === 4 && (q.dm || q.gr)) return 1; if (S.p === 0) return D2(c, ...lineP(q.c)) < 2.6; if (S.p === 1) return Object.values(WORKS).some(W => inI(W.r, c.x, c.z, 1.2)); if (S.p === 2) return inI(MESS, c.x, c.z, .5) || inI([-34, 609.6, -13, 613.5], c.x, c.z); if (S.p === 3) return 1; return cellIn(c.x, c.z) === q.c;
+  const q = c.il, S = w.isl, vs = visitors(w).some(o => o.ivs.u) && (inI(YARD, c.x, c.z, 1) || inI(VISIT, c.x, c.z, 1)); if (vs || S.rt) return 1; if (S.xr > w.t) return D2(c, ...lineP(q.c)) < 2.6; if (S.p === 4 && (q.gr || q.dm && H(w).nl)) return 1; if (S.p === 0) return D2(c, ...lineP(q.c)) < 2.6; if (S.p === 1) return Object.values(WORKS).some(W => inI(W.r, c.x, c.z, 1.2)); if (S.p === 2) return inI(MESS, c.x, c.z, .5) || inI([-34, 609.6, -13, 613.5], c.x, c.z); if (S.p === 3) return 1; return cellIn(c.x, c.z) === q.c;
 }
 export function grab(w, c, why, g) {
-  if (!c.il || c.il.so > w.t) return; const q = c.il; c.pg = null; if (q.it === 'grease') { set(c, { it: '', wr: 0 }); c._ich = 0; if (g) { g.stg = w.t + 3; w.say(g, '으악, 미끄러워!', 'yell'); } h$(w).ab[c.id] = 0; w.snd('squeak', c.x, c.z); return ok(w, c, '기름을 발라 둔 덕에 손에서 빠져나왔습니다. 자리로 돌아가세요.'); }
+  if (!c.il || c.il.so > w.t) return; const q = c.il; c.pg = null; if ((why === 'miss' || why === 'out') && c._idl > w.t - 15 && (c._idn = (c._idn || 0) + 1) < 4) { if (g) w.say(g, '문이 잠겼었나? 이번은 봐준다. 따라와.', 'say'); seat(w, c); return ok(w, c, '문이 잠겨 늦은 것이라 경고는 없습니다.'); } if (q.it === 'grease') { set(c, { it: '', wr: 0 }); c._ich = 0; if (g) { g.stg = w.t + 3; w.say(g, '으악, 미끄러워!', 'yell'); } h$(w).ab[c.id] = 0; w.snd('squeak', c.x, c.z); return ok(w, c, '기름을 발라 둔 덕에 손에서 빠져나왔습니다. 자리로 돌아가세요.'); }
   const RK = { box: [1, '상자를 건드리다 들켰습니다.'], fire: [4, '불을 지르려다 들켰습니다.'], mk: [2, '방에서 만들던 것을 들켰습니다.'] }; if (g) w.say(g, pick(LN.got), 'yell'); w.snd('cuff', c.x, c.z); if (why === 'night') { set(c, { rt: 2 }); return retake(w, c, '소등 뒤에 돌아다니다 붙잡혔습니다.'); } if (why === 'see') { const k = c._isk; c._isk = ''; if (RK[k]) { set(c, { rt: RK[k][0] }); if (k === 'fire') { w.isl.rk = 0; w.isl.rm = []; } return retake(w, c, RK[k][1]); } set(c, { it: '' }); return solo(w, c, '몰래 챙기다 들켰습니다.'); }
   if (q.it && Math.random() < .5) { const n = ITEMS[q.it].n; set(c, { it: '' }); return solo(w, c, `주머니에서 ${n}이(가) 나왔습니다.`.replace('이(가)', josa(n, '이').slice(n.length))); } const wn = (q.wn || 0) + 1; if (wn >= 3) return solo(w, c, '세 번째 경고입니다.'); set(c, { wn }); seat(w, c); no(w, c, `자리로 끌려왔습니다. 경고 ${wn}번. 세 번이면 독방입니다.`);
 }
@@ -150,7 +160,7 @@ function dayTick(w, dt) {
   h.near = o => { let b = null, bd = 1e9; for (const r of [0, 1, 2, 3, 5]) { const g = role(w, r); if (!g || g.ai?.ch) continue; const d = w.dist(g, o); if (d < bd) { bd = d; b = g; } } return b; };
   for (const c of P) one(w, S, h, c, dt); for (const c of H1) if (c.ivs) visTick(w, c);
   X.cliff?.(w, dt); if (S.rt) X.riot?.(w, dt); if ((h.fr -= dt) <= 0) { h.fr = .5; if (H1.length) { people(w); gates(w); } } if (S.w8) return;
-  if (S.p === 0 && !h.cnt && w.t > S.u - 2) { h.cnt = 1; head(w, S, h); } if (S.p === 4 && !h.cnt && w.t - h.pt > 13) { h.cnt = 1; night(w, S, h); }
+  if (S.p === 0 && !h.cnt && w.t > S.u - 2) { h.cnt = 1; head(w, S, h); } if (S.p === 4 && !h.cnt && h.nl && w.t > h.nl + 1) { h.cnt = 1; night(w, S, h); }
   if (S.p === 4 && w.t - h.pt > 14 && S.u - w.t > 4) { const B = h.pl.filter(c => !(c.il.so > w.t)); if (B.length && B.every(c => cellIn(c.x, c.z) === c.il.c && (c.em === 'lie' || c.em === 'sit' && 0))) S.u = r2(w.t + 3); } // 모두 누우면 밤이 금방 간다
   if (S.rt) S.u = r2(Math.max(S.u, w.t + 6)); if (w.t >= S.u) { if (S.p === 4) for (const c of h.pl) if (cellIn(c.x, c.z) === c.il.c) cut(w, c, CUT.night, '조용히 잤습니다.'); phase(w, (S.p + 1) % DAY.length); }
 }
@@ -164,8 +174,8 @@ function one(w, S, h, c, dt) { // 갇힌 사람 하나
   if (q.es) { c.ja = Math.max(1, left(c)); c._isk = ''; } else { c._isv = (c._isv ?? q.sv) + dt; if (Math.floor(c._isv) !== q.sv) set(c, { sv: Math.floor(c._isv) }); c.ja = left(c); if (c.ja <= 0) { if (c.ib) c.ja = .5; else return letgo(w, c); } } if (c.ja <= 0) c.ja = .5; if (tied(c)) c.w = 'hand'; if (c.vh) c.vh = '';
   if (c.pg) { const p = c.pg; if (Math.hypot(c.x - p.x, c.z - p.z) > 1.3) { c.pg = null; set(c, { bz: '' }); w.note(c, '중단되었습니다.'); } else if (p.h ? HOOK.hand(w, c, p) : (p.e = Math.round((p.e + dt) * 1e4) / 1e4) >= p.d) { if (!p.h) c.hq = undefined; c.pg = null; if (c.il) set(c, { bz: '' }); DONE[p.k]?.(w, c, p.a); if (!c.il) return; } }
   if (c.ib || c.il.es) return; if (c.il.so) { if (w.t > c.il.so) { set(c, { so: 0 }); w.dr[DR.solo[1 + (c._iso || 0)]].l = 0; seat(w, c); ok(w, c, '독방에서 나왔습니다.'); } else if (D2(c, ...SOLOP[c._iso || 0]) > 4) w.teleport(c, ...SOLOP[c._iso || 0]); return; }
-  if (!inI(INNER, c.x, c.z, .8) && !(c.il.nw > w.t && c.z > 550 && c.z < 583)) { if (c.il.nw && !c._iin) { c._iin = 1; w.teleport(c, 1, 584); set(c, { nw: r2(w.t + 12) }); w.note(c, '교도관이 안으로 떠밀었습니다.'); } else seat(w, c); return; } if (inI(INNER, c.x, c.z) && c.z > 583) c._iin = 1;
-  if (S.w8 || c.il.nw > w.t || S.rt) return; const good = place(w, c); if (good) { if (c.il.wr) set(c, { wr: 0 }); } else if (!c.il.wr) set(c, { wr: r2(Math.max(w.t + 8, h.pt + [13, 17, 17, 0, 13][S.p])) });
+  if ((!inI(INNER, c.x, c.z, .8) || !c._iin && inI([-3, 574, 8, 582], c.x, c.z)) && !(c.il.nw > w.t && c.z > 550 && c.z < 583)) { if (c.il.nw && !c._iin) { c._iin = 1; w.teleport(c, 1, 584); set(c, { nw: r2(w.t + 12) }); w.note(c, '교도관이 안으로 떠밀었습니다.'); } else seat(w, c); return; } if (inI(INNER, c.x, c.z) && c.z > 583) c._iin = 1;
+  if (S.w8 || c.il.nw > w.t || S.rt) return; const good = place(w, c); if (good && inI(VISIT, c.x, c.z, 1)) c._ivt = w.t; if (!good && doors.some((D, i) => w.dr[i].l && !w.dr[i].o && D2(c, D.x, D.z) < 2.4 && canOut(w, c, i))) c._idl = w.t; if (good) { if (c.il.wr) set(c, { wr: 0 }); } else if (!c.il.wr) set(c, { wr: r2(Math.max(w.t + 8, (c._ivt || 0) + 18, h.pt + LATE[S.p])) });
   if (S.p === 2 && inI([-34.6, 613.8, -12.6, 624.6], c.x, c.z) && c.il.ck !== S.d && !c.pg) { w.teleport(c, c.x < -25 ? LANES[0][0] : LANES[1][0], 611.2); no(w, c, '몸수색을 먼저 받으세요.'); }
 }
 { const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); X.town?.(w, dt); if (w.isl) dayTick(w, dt); else if ((w._istt = (w._istt || 0) - dt) <= 0) { w._istt = .5; for (const c of w.chars.values()) if (c.il && !c.bot) start(w); else if (c.lk && c.bot === 3 && !c.ib && !c._vp) w.removeChar(c); } if (w.isl) X.sea(w, dt); }; }
@@ -244,11 +254,11 @@ export function visTick(w, c) { // 면회 온 사람
 
 // ---------- 나갔다 들어와도 ---------- 형기는 나가 있는 동안 줄지 않는다
 { const o = HOOK.lastx; HOOK.lastx = (w, c) => ({ ...o?.(w, c), ...(c.il ? { ils: { n: c.il.n, sv: c.il.sv, ct: R$(c.il.ct), cl: c.il.cl, pt: c.il.pt, dm: c.il.dm ? 1 : 0, str: c.il.str } } : {}) }); }
-{ const o = ACT.prof; ACT.prof = (w, c, p) => { const was = c.pfd, l = p?.lh, s = l?.ils; if (s && typeof s === 'object') p = { ...p, lh: { ...l, ja: 0, jl: 0 } }; o(w, c, p); if (was || !s || typeof s !== 'object' || c.ja > 0 || c.il) return; const n = num(s.n, 60, SEC, SEC); w.unwant(c); c.jl = 3; c.ja = 1; HOOK.isle(w, c, null, 1); if (c.il) { set(c, { n, sv: Math.round(num(s.sv, 0, n, 0)), ct: num(s.ct, 0, n / 2, 0), cl: num(s.cl, 0, 7, 0) | 0, pt: num(s.pt, 0, 3, 0) | 0, dm: s.dm ? 1 : 0, str: num(s.str, 0, 3, 0) | 0 }); c._isv = c.il.sv; w.note(c, '나가 있어도 형기는 줄지 않습니다.', 'bad'); } }; }
+{ const o = ACT.prof; ACT.prof = (w, c, p) => { const was = c.pfd, l = p?.lh, s = l?.ils; if (s && typeof s === 'object') p = { ...p, lh: { ...l, ja: 0, jl: 0 } }; o(w, c, p); if (!was && c.wl > 2 && /^(경찰|경비) 살해$/.test(c.wr)) c._gdk = 1; if (was || !s || typeof s !== 'object' || c.ja > 0 || c.il) return; const n = num(s.n, 60, SEC, SEC); w.unwant(c); c.jl = 3; c.ja = 1; HOOK.isle(w, c, null, 1); if (c.il) { set(c, { n, sv: Math.round(num(s.sv, 0, n, 0)), ct: num(s.ct, 0, n / 2, 0), cl: num(s.cl, 0, 7, 0) | 0, pt: num(s.pt, 0, 3, 0) | 0, dm: s.dm ? 1 : 0, str: num(s.str, 0, 3, 0) | 0 }); c._isv = c.il.sv; w.note(c, '나가 있어도 형기는 줄지 않습니다.', 'bad'); } }; }
 // ---------- 섬에서는 안 되는 것 ----------
 const free = (w, c) => c.ig ? !!w.isl?.rt && (w.isl.rt.s === 2 || !WEAPONS[c.w]?.gun) : w.isl?.rt ? !tied(c) : !!c.il?.es && c.il.rt > 1; // 폭동이 났거나 담을 넘은 뒤에는 무기를 쓴다
 const stopI = (k, m) => { const o = ACT[k]; if (o) ACT[k] = (w, c, ...a) => isz(c.z) && !c.bot && !(k === 'fire' && free(w, c)) ? void (w.t - (c._iwT ?? -9) > 3 && (c._iwT = w.t, w.note(c, m, 'bad'))) : o(w, c, ...a); };
 stopI('fire', '섬에서는 무기를 쓸 수 없습니다.'); stopI('buy', '섬에서는 살 수 없습니다.'); stopI('mv', '섬에서는 옮길 수 없습니다.');
-Object.assign(HOOK.jailAct, Object.fromEntries(['ibail', 'iwork', 'itake', 'isearch', 'ieat', 'istash', 'idummy', 'iwear', 'ibed', 'iledger', 'ifit', 'iweigh', 'ibox', 'italk', 'imate', 'iout', 'idinghy', 'ijump', 'ijoin', 'em', 'fire', 'weap', 'fallen'].map(k => [k, 1])));
+Object.assign(HOOK.jailAct, Object.fromEntries(['idoor', 'ibail', 'iwork', 'itake', 'isearch', 'ieat', 'istash', 'idummy', 'iwear', 'ibed', 'iledger', 'ifit', 'iweigh', 'ibox', 'italk', 'imate', 'iout', 'idinghy', 'ijump', 'ijoin', 'em', 'fire', 'weap', 'fallen'].map(k => [k, 1])));
 { const o = ACT.fire; ACT.fire = (w, c, ...a) => tied(c) ? undefined : o(w, c, ...a); const e = ACT.weap; ACT.weap = (w, c, ...a) => tied(c) ? undefined : e(w, c, ...a); }
 void HOLE; void DAYS; void HALLR; void BEDS; void WALL; void WEAPONS;

@@ -204,8 +204,8 @@ export class World {
   crime(c, why, sec = 90, force, lv = sec >= 220 ? 3 : sec >= 120 ? 2 : 1) {
     if (!c || this.gov(c) || c.ja > 0 || c.pf || c.zb || mnz(c.z) || c.j === 'addict' && !/강도|절도|장물|탈옥|소매치기/.test(why)) return; let seen = force; if (ugz(c.z) && !force) return;
     if (!seen) for (const w of this.chars.values()) if (w !== c && w.ko <= 0 && (this.cop(w) || armed(w)) && this.dist(w, c) < 16 && this.sees(w, c)) { seen = 1; break; }
-    if (!seen) return HOOK.witness?.(this, c, why, sec, lv); const was = stars(c), L = Math.max(was, lv); if (lv >= was) c.wr = why; c.wl = L; c.wt = Math.max(was ? c.wt : 0, WSEC[lv]);
-    if (L > was) { this.emit('c', { n: '', m: `[수배 ${L}단계] ${c.n}: ${why}`, ch: 'want' }); this.note(c, `수배 ${L}단계: ${why}`, 'bad'); this.snd('siren', c.x, c.z); }
+    if (!seen) return HOOK.witness?.(this, c, why, sec, lv); const was = stars(c), L = Math.max(was, lv); if (!was) c._gdk = 0; if (lv > 2) c._gdk = !/^(경찰|경비) 살해$/.test(why) || was > 2 && !c._gdk ? 0 : 1; if (lv >= was) c.wr = why; c.wl = L; c.wt = Math.max(was ? c.wt : 0, WSEC[lv]);
+    if (L > was) { this.emit('c', { n: '', m: `[수배 ${L}단계] ${c.n}: ${why}`, ch: 'want' }); this.note(c, `수배 ${L}단계: ${why}${L > 2 && !c._gdk && !c.bot && HOOK.isle ? '. 잡히면 교도소 섬으로 갑니다' : ''}`, 'bad'); this.snd('siren', c.x, c.z); }
   }
   unwant(c) { c.wt = 0; c.wl = 0; c.wr = ''; c.ws = 0; }
   eyed(c) { for (const o of this.chars.values()) if (o !== c && o.ko <= 0 && o.ja <= 0 && (this.cop(o) || armed(o)) && this.dist(o, c) < 45 && this.sees(o, c)) return 1; return 0; } // 경찰이나 경비가 지금 보고 있나
