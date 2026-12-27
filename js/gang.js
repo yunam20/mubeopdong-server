@@ -1,6 +1,6 @@
 // 갱단: 갱단원과 갱 두목만 든다. 깃발을 뺏고 지키고, 경찰은 깃발을 내린다
 import { AREAS, GANGS, GANGK, GJ, JOBS, PROPS, money, josa } from './data.js';
-import { ACT, HOOK, jobStop, rnd, pick, r2, inRect } from './sim.js';
+import { ACT, HOOK, jobStop, rnd, pick, r2, inRect, propAt } from './sim.js';
 import { flagAt } from './play4.js';
 import { ping } from './play3.js';
 import { BJOB, Brain } from './ai.js';
@@ -34,8 +34,9 @@ const tidy = w => { for (const c of w.chars.values()) if (c.gg && !GJ(c.j)) c.gg
 
 // ---------- 사리기 ----------  광장, 시청과 경찰서와 은행 앞, 경찰이 보고 있는 데서는 갱 봇이 먼저 총을 안 뽑는다. 맞았을 때와 구역 싸움이 붙은 깃발 옆은 다르다
 const PUB = [[-30, -30, 30, 13], [34, -28, 58, -6]];
-export const hush = (w, c, f) => { // 1 이면 지금은 참는다
-  if (c.bot !== 1 || !c.gg || c.z > 50 || w.t - (c.hxT ?? -99) < 10 && c.hxb === f?.id || c._am?.i === f?.id && w.t - c._am.t < 4) return 0; const i = AREAS.findIndex(a => inRect(a.r, c.x, c.z, 3)); if (i >= 0 && w.ar[AREAS[i].id]?.f) return 0;
+const ours = (w, c, f) => { const p = f && propAt(f.x, f.z); return !!p && w.chars.get(w.pr[p.id]?.o)?.gg === c.gg; }; // 우리 식구 집에 들어온 사람
+export const hush = (w, c, f) => { // 1 이면 지금은 참는다. 집을 털러 온 사람 앞에서는 참지 않는다
+  if (c.bot !== 1 || !c.gg || c.z > 50 || c.ai?.job === 'def' || ours(w, c, f) || w.t - (c.hxT ?? -99) < 10 && c.hxb === f?.id || c._am?.i === f?.id && w.t - c._am.t < 4) return 0; const i = AREAS.findIndex(a => inRect(a.r, c.x, c.z, 3)); if (i >= 0 && w.ar[AREAS[i].id]?.f) return 0;
   if (PUB.some(r => inRect(r, c.x, c.z))) return 1; for (const o of w.chars.values()) if (w.cop(o) && alive(o) && w.dist(o, c) < 20 && w.sees(o, c)) return 1; return 0;
 };
 { const o = Brain.prototype.fight; Brain.prototype.fight = function (f, ...r) {

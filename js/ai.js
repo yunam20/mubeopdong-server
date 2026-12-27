@@ -1,7 +1,7 @@
 // AI 주민. 진짜 서버처럼 떠들고, 장사하고, 털고, 쫓긴다.
 import { DEN, PROPS, PROP, SPOTS, WEAPONS, ENTS, WARE, LINES, ADS, BOTS, SHIRTS, DANCE, SILLY_LAWS, LAWS, JOBS, ORES, PIT, landAt, ugz, zone, mnz, moonY, canUse } from './data.js';
 import { doors, findPath, near, clearWalk } from './world.js'; import { footY } from './shipdata.js';
-import { ACT, HOOK, stars, World, rnd, pick, fresh, EYE, propAt, inRect, dims, giveWare } from './sim.js';
+import { ACT, HOOK, stars, World, rnd, pick, fresh, EYE, propAt, inRect, dims, giveWare, inside } from './sim.js';
 import { bag, mine } from './play.js';
 import './play2.js'; import { MORE, HURT } from './talk.js'; for (const k in MORE) LINES[k] = [...(LINES[k] || []), ...MORE[k]];
 import { gain } from './play3.js';
@@ -23,8 +23,8 @@ export class Brain {
     return this.leg(s.x + rnd(-.5, .5), s.z + (ugz(s.z) ? 1 : .8), () => { w.snd('hatch', s.x, s.z); w.teleport(c, s.to[0] + rnd(-.6, .6), s.to[1] + rnd(.4)); if (!this.leg(x, z, on, run, opt)) this.wait = 1; }, run, opt);
   }
   leg(x, z, on, run = 0, opt) {
-    const { w, c } = this; opt = opt || {}; const door = i => { const d = w.dr[i]; return d.o || !d.l || w.canKey(c, doors[i]) ? .5 : opt.pick ? 4 : Infinity; };
-    const p = findPath(c.x, c.z, x, z, w.dyn, { door, ent: opt.breach ? id => { const e = w.ents.get(id); return !e || e.o === c.id && e.k === 'kdoor' ? .5 : e.k === 'kdoor' && c.inv.crack ? 6 : 14; } : id => { const e = w.ents.get(id); return e && e.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e)) ? .5 : Infinity; } });
+    const { w, c } = this; opt = opt || {}; const door = i => { const d = w.dr[i]; return d.o || !d.l || w.canKey(c, doors[i]) || inside(w, c, i) ? .5 : opt.pick ? 4 : Infinity; };
+    const p = findPath(c.x, c.z, x, z, w.dyn, { door, near: !opt.breach, ent: opt.breach ? id => { const e = w.ents.get(id); return !e || e.o === c.id && e.k === 'kdoor' ? .5 : e.k === 'kdoor' && c.inv.crack ? 6 : 14; } : id => { const e = w.ents.get(id); return e && e.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e)) ? .5 : Infinity; } });
     if (!p) { this.path = null; return false; } this.path = p; this.pi = Math.min(1, p.length - 1); this.on = on || null; this.run = run; this.opt = opt; this.stuck = 0; c.st = null; if (c.em) c.em = ''; return true;
   }
   come(t) { this.job = 'come'; this.wait = 0; this.go(t.x + rnd(-1.6, 1.6), t.z + rnd(-1.6, 1.6), () => { this.job = null; this.wait = 9; this.c.em = this.c.j === 'hobo' ? 'dance' : ''; }, 1); }
@@ -52,7 +52,7 @@ export class Brain {
       if (p.door >= 0) {
         const d = w.dr[p.door], D = doors[p.door], L = Math.hypot(D.x - c.x, D.z - c.z);
         if (!d.o && L < 1.5) {
-          if (!d.l || w.canKey(c, D)) { d.l = 0; d.o = 1; d.t = w.t + 4; d.rl = w.canKey(c, D) && D.p ? 1 : 0; w.snd('door', D.x, D.z); }
+          if (!d.l || w.canKey(c, D) || inside(w, c, p.door)) { d.l = 0; d.o = 1; d.t = w.t + 4; d.rl = w.canKey(c, D) && D.p ? 1 : 0; w.snd('door', D.x, D.z); }
           else if (w.cop(c) && D.p && w.pr[D.p].w > w.t) { ACT.breach(w, c, p.door); return; }
           else if (this.opt.pick) { c.inv.pick = c.inv.pick || 3; ACT.pick(w, c, p.door); c.yw = Math.atan2(-(D.x - c.x), -(D.z - c.z)); if (c.pg) { c.pg.d = (c.j === 'thief' ? 6 : 9) * (D.p && [1, .7, 1, 1.6, 2.4][HOOK.grade?.(w, p.door)] || 1); } return; } else { this.path = null; this.wait = 1; return; }
         }

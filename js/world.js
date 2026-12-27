@@ -153,7 +153,7 @@ export function clearWalk(x0, z0, x1, z1, dyn) {
   return true;
 }
 export function findPath(ax, az, bx, bz, dyn, opt = {}) {
-  const s = freeCell(ax, az), e = freeCell(bx, bz, opt.ent ? null : dyn); if (s < 0 || e < 0) return null;
+  const s = freeCell(ax, az), e = freeCell(bx, bz, opt.ent && !opt.near ? null : dyn); if (s < 0 || e < 0) return null;
   run++; const ei = e % W, ej = (e / W) | 0, heap = [[0, s]]; gs[s] = 0; stamp[s] = run; from[s] = -1;
   const h = c => { const dx = Math.abs(c % W - ei), dz = Math.abs(((c / W) | 0) - ej); return Math.max(dx, dz) + .41 * Math.min(dx, dz); };
   const push = n => { let i = heap.length; heap.push(n); while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break;[heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
