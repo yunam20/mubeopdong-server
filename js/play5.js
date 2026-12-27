@@ -28,7 +28,7 @@ const siege = (w, b, n, k, sq) => { const l = near(w, b); for (let i = 0; i < n;
 
 // ---------- 은행 ----------
 ACT.bdrill = (w, c) => { if (!spot(c, 'bm', 4) || !spend(w, c, PDRILL)) return; c.inv.pdril = (c.inv.pdril || 0) + 1; ping(w, c, 'cash'); w.note(c, `휴대용 드릴 구입 -${money(PDRILL)}`, 'good'); };
-export const BANKW = { gap: 36, drill: 70, jam: [14, 22], grab: 5, more: 5, swat: 3 }; // 증원 간격, 뚫는 시간, 걸리는 간격, 한 자리 담는 시간, 한 명 늘어나는 차례, 특공대가 섞이는 차례
+export const BANKW = { gap: 36, drill: 70, jam: [14, 22], grab: 5, more: 5, swat: 3, solo: 1.18, cash: [5600, 8400] }; // 증원 간격, 뚫는 시간, 걸리는 간격, 한 자리 담는 시간, 한 명 늘어나는 차례, 특공대가 섞이는 차례, 혼자일 때 증원이 늦는 정도, 한 자리에 든 돈
 const robBank = (w, c, s) => { w.bkr = { by: c.id, s, p: s === 'open' ? 100 : 0, jam: 0, sh: 0, u: r2(w.t + (s === 'open' ? 200 : 420)), al: 0, cr: [c.id], out: [] }; w._b = { jm: rnd(11, 17), wt: 22, wv: 0, aw: 0, at: s === 'drill' && w.dark > w.t ? w.t + 45 : w.t }; if (s === 'drill') w.spawn('pdril', doors[BD].x, 1.02, doors[BD].z + .48, 0, 0, {}); if (w._b.at <= w.t) alarmB(w); };
 const alarmB = w => { const b = w.bkr; if (!b || b.al) return; b.al = 1; w.all('은행 강도입니다! 경찰은 은행으로!', 'bad'); w.snd('alarm', 49, -20); for (const c of team(w)) { w.crime(c, '은행 강도', 300, 1); for (const g of squad(w, 'bank')) g.ai?.alarm(c, 1); } };
 const joinB = (w, c) => { const b = w.bkr; if (!b) return true; if (b.out.includes(c.id)) { w.note(c, '이번 판에서는 이미 잡혔습니다. 은행이 다시 열릴 때까지 기다려야 합니다.', 'bad'); return false; } if (!b.cr.includes(c.id)) b.cr = [...b.cr, c.id]; if (b.al) w.crime(c, '은행 강도', 300, 1); return true; };
@@ -43,7 +43,7 @@ HOOK.hs2 = (w, c, s) => {
 };
 HOOK.done2 = (w, c, a) => {
   if (a.id === 'bkd') { const b = w.bkr; if (b) { if (b.jam) { b.jam = 0; w.snd('engine', c.x, c.z); } return 1; } if (!c.inv.pdril || w.bvT > w.t) return 1; if (!--c.inv.pdril) delete c.inv.pdril; robBank(w, c, 'drill'); w.snd('engine', c.x, c.z); w.note(c, '드릴이 돌아갑니다. 걸리면 고치고, 뚫릴 때까지 버티세요. 쓰러지면 끝입니다.', 'big'); return 1; }
-  if (a.id === 'bks') { const b = w.bkr; if (b?.s !== 'open' || b.sh >> a.i & 1) return 1; b.sh |= 1 << a.i; const g = 2200 + Math.floor(rnd(1500)); b._v = (b._v || 0) + g; c.bagv = (c.bagv || 0) + g; if (!ONEH.has(c.w)) c.w = c.inv.revolver ? 'revolver' : c.inv.pistol ? 'pistol' : 'hand'; c.vh = ''; w.emit('grab', { id: c.id, v: g, k: 'm', t2: c.bagv, x: r2(c.x), z: r2(c.z) }); w.note(c, `돈 자루 +${money(g)}`, 'good'); if (a.i === 3) HOOK.chip?.(w, c); w.crime(c, '은행 강도', 300, 1); if (b.sh === 31) { ach(w, c, 'bank'); gain(w, c, 200); w.note(c, '금고를 다 비웠습니다. 지하 암시장으로 도망치세요!', 'big'); b.u = Math.min(b.u, w.t + 60); } else gain(w, c, 40); return 1; }
+  if (a.id === 'bks') { const b = w.bkr; if (b?.s !== 'open' || b.sh >> a.i & 1) return 1; b.sh |= 1 << a.i; const g = BANKW.cash[0] + Math.floor(rnd(BANKW.cash[1] - BANKW.cash[0])); b._v = (b._v || 0) + g; c.bagv = (c.bagv || 0) + g; if (!ONEH.has(c.w)) c.w = c.inv.revolver ? 'revolver' : c.inv.pistol ? 'pistol' : 'hand'; c.vh = ''; w.emit('grab', { id: c.id, v: g, k: 'm', t2: c.bagv, x: r2(c.x), z: r2(c.z) }); w.note(c, `돈 자루 +${money(g)}`, 'good'); if (a.i === 3) HOOK.chip?.(w, c); w.crime(c, '은행 강도', 300, 1); if (b.sh === 31) { ach(w, c, 'bank'); gain(w, c, 200); w.note(c, '금고를 다 비웠습니다. 지하 암시장으로 도망치세요!', 'big'); b.u = Math.min(b.u, w.t + 60); } else gain(w, c, 40); return 1; }
   return 0;
 };
 function bank(w, dt) {
@@ -52,7 +52,7 @@ function bank(w, dt) {
   b.cr ||= [b.by]; b.out ||= []; const H = w._b ||= { jm: 12, wt: 16, wv: 1, aw: 0, at: w.t }, l = team(w); if (!l.length) return endB(w, '은행 강도가 끝났습니다.');
   if (!b.al && (w.t >= H.at || b.s === 'open')) alarmB(w);
   if (b.s === 'drill') { if (!b.jam) { b.p = Math.min(100, r4(b.p + dt * 100 / BANKW.drill)); if ((H.jm -= dt) <= 0) { H.jm = rnd(...BANKW.jam); b.jam = 1; for (const c of l) w.note(c, '드릴이 걸렸습니다!', 'bad'); w.snd('metalslam', 49, -20); } if (Math.random() < dt * .8) w.snd('mine', 49, -20); } if (b.p >= 100) { b.s = 'open'; b.jam = 0; b.u = r2(w.t + 170); d.l = 0; d.o = 1; d.t = 0; w.snd('breach', 49, -20); for (const c of l) w.note(c, '금고가 열렸습니다! 다섯 군데를 쓸어 담으세요.', 'big'); } }
-  if (b.al && (H.wt -= dt) <= 0) { H.wt = BANKW.gap; const n = l.length; if (near(w, [49, -17]).length) { H.wv++; if (squad(w, 'bswat').length < 2 + n * 2) { siege(w, [49, -17], n + 1 + (H.wv >= BANKW.more ? 1 : 0), H.wv >= BANKW.swat ? [4, 3, 4] : [3, 3, 4], 'bswat'); if (H.wv === 4 && n > 1) siege(w, [49, -17], 1, 5, 'bswat'); w.snd('siren', 46, -10); } } }
+  if (b.al && (H.wt -= dt) <= 0) { const n = l.length; H.wt = BANKW.gap * (n < 2 ? BANKW.solo : 1); if (near(w, [49, -17]).length) { H.wv++; if (squad(w, 'bswat').length < 2 + n * 2) { siege(w, [49, -17], n + 1 + (H.wv >= BANKW.more ? 1 : 0), H.wv >= BANKW.swat ? [4, 3, 4] : [3, 3, 4], 'bswat'); if (H.wv === 4 && n > 1) siege(w, [49, -17], 1, 5, 'bswat'); w.snd('siren', 46, -10); } } }
   H.aw = l.some(c => zone(c.z) === 0 && D(c, 49, -17) < 60) ? 0 : H.aw + dt; if (w.t > b.u || H.aw > 25) endB(w, b.sh === 31 ? '' : b.sh ? '은행 강도들이 달아났습니다.' : '은행 강도가 실패했습니다.');
 }
 // 수배 3단계인 사람이 거리에 있으면 특공대가 계속 나온다. 잡히거나 숨으면 돌아간다
