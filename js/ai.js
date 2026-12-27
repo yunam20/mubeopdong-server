@@ -65,7 +65,7 @@ export class Brain {
           }
         }
       }
-      const dx = p.x - c.x, dz = p.z - c.z, L = Math.hypot(dx, dz), sp = (this.run ? 4.6 : 2.1) * (c.zb === 5 ? .66 : 1) * (c.hy?.k === 'gcrate' ? .68 : 1) * (c.slow > w.t ? .45 : 1);
+      const dx = p.x - c.x, dz = p.z - c.z, L = Math.hypot(dx, dz), sp = (this.run ? 4.6 : 2.1) * (c.zb === 5 ? .66 : 1) * (c.hy?.k === 'gcrate' ? .68 : 1) * (c.slow > w.t ? .45 : 1) * (c._ks || 1);
       if (L < .12 + sp * dt) { c.x = p.x; c.z = p.z; this.pi++; if (this.pi >= this.path.length) this.end(); } else { c.x += dx / L * sp * dt; c.z += dz / L * sp * dt; }
       if (L > .05) { const t = Math.atan2(-dx, -dz); let a = (t - c.yw) % (Math.PI * 2); if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; c.yw += a * Math.min(1, dt * 9); }
       mv = this.run ? 2 : 1;

@@ -23,7 +23,7 @@ export const HT = { hum: 200, sv: 220, cool: 900, min: 90, tip: 60, bait: 50, hu
 // 표적이 있는 데를 이름으로 말한다 [이름, x, z]
 export const PL = [['핫도그 노점', -11, 5.6], ['배달 게시판', 2.6, -2], ['법률판', -9.5, -2], ['시청 앞', -20, -9], ['광장 체스판', 3.2, 8], ['병원 앞', 16, -9.6], ['광장 자판기', -15.2, 12], ['광장 맨홀', -3, 18.4], ['달리기 시합 안내판', 35.4, -2], ['현금 인출기', 39, -11.2], ['은행 앞', 45, -11], ['주식 전광판', 52.6, -11], ['총 꾸미는 집', 42.5, 5.8], ['옷 가게', 53.2, 5.6], ['동물 가게', 64.3, 5.6], ['사격장', 74.4, 8.5], ['떡볶이 노점', 57, 15], ['닭꼬치 노점', 65, 15], ['붕어빵 노점', 57, 19.6], ['골동품 상인', 69, 15], ['전파탑', 75, 23], ['편의점', -66.7, 5.6], ['체육관', -78.3, 2.6], ['공원 서쪽', -65, 20], ['공원 동쪽', -50, 18], ['바닷가', -40, 42]].map(([n, x, z]) => ({ n, x, z }));
 const UG = [['지하 오락실', -19.6, 80.5], ['지하 투기장', -2.6, 72], ['암시장 앞', -19.4, 73], ['승강장 서쪽', -14, 93], ['지하 피아노', -8, 85]].map(([n, x, z]) => ({ n, x, z }));
-export const placeName = (x, z) => { let b = null, d = 15; for (const p of [...PL, ...UG]) { const q = Math.hypot(p.x - x, p.z - z); if (q < d) { d = q; b = p; } } return b ? b.n : zone(z) === 1 ? '지하' : AREAS.find(a => x > a.r[0] && x < a.r[2] && z > a.r[1] && z < a.r[3])?.n || '광장 바깥 길'; };
+export const placeName = (x, z) => { let b = null, d = 15; for (const p of [...PL, ...UG]) { const q = Math.hypot(p.x - x, p.z - z); if (q < d) { d = q; b = p; } } return z > 420 ? '교도소 섬' : b ? b.n : zone(z) === 1 ? '지하' : AREAS.find(a => x > a.r[0] && x < a.r[2] && z > a.r[1] && z < a.r[3])?.n || '광장 바깥 길'; };
 
 // ---------- 조건 ----------  꼭 지킬 필요는 없다. 지키면 더 받는다
 Object.assign(COND, { acc: ['사고처럼', '사고로 보이지 않았습니다'] });
@@ -68,8 +68,9 @@ const canSee = (w, c, f, R) => zone(f.z) === zone(c.z) && Math.abs(f.y - c.y) < 
 
 // ---------- 쓰러뜨리면 바로 돈 ----------
 KIND.slay = ['습격 사건', ['blood', 'foot', 'print', 'smoke', 'dirt']];
-const scene = (w, c, o) => { if (!all(w).some(b => w.cop(b))) return; const ks = [...KIND[o.k][1]].sort(() => Math.random() - .5); w.later(1.5, () => { if (w.chars.has(c.id)) makeCase(w, c, { ...o, only: o.more ? undefined : ks.slice(0, 3) }); }); }; // 경찰은 현장에 남은 흔적으로 쫓는다
+const scene = (w, c, o) => { if (o.z > 420 || !all(w).some(b => w.cop(b))) return; const ks = [...KIND[o.k][1]].sort(() => Math.random() - .5); w.later(1.5, () => { if (w.chars.has(c.id)) makeCase(w, c, { ...o, only: o.more ? undefined : ks.slice(0, 3) }); }); }; // 경찰은 현장에 남은 흔적으로 쫓는다
 { const o = HOOK.downed2; HOOK.downed2 = (w, v, by, how, ...r) => { const x = o?.(w, v, by, how, ...r); if (!v.pf) fell(w, v, by, how); return x; }; }
+HOOK.fell = fell; // 섬에서 찔렀을 때는 islejobs.js 가 부른다
 function fell(w, v, by, how) {
   const s = v._shv, h = isH(by) ? by : s && w.t - s.t < 14 && isAcc(how) ? w.chars.get(s.by) : null, q = isH(h) && !h.bot && bounty(w, h, v); v._shv = null; if (v._hm) v._hm.end = 1; if (!q) return;
   const ok = q.cd && kept(w, h, v, how, q.cd), acc = isAcc(how), gun = by === h && WEAPONS[h.w]?.gun, p = v.z > 97 && v.z < 102 ? [v.x, 96.6] : v.y > 2.5 ? openAt(w, v.x, v.z, 6) || [v.x, v.z] : [v.x, v.z]; settle(w, q, 'done', h, ok); H(w).cd['b' + v.id] = r2(w.t + 420); mark(h, 'hitk'); gain(w, h, v.bot ? 14 : 26); skill(w, h);
@@ -90,14 +91,14 @@ export function target(w, v, h, o = 0) { // 표적이 됐다고 바로 알려 �
 }
 // 변장: 표적 눈에만 청부업자가 동네의 다른 사람 하나와 똑같이 보인다(이름, 직업, 옷, 모자). 똑같은 사람이 둘이면 하나는 가짜다
 // 갱과 공무원은 흉내 내지 않고, 가게를 지키는 사람은 달리 고를 사람이 적을 때만 흉내 낸다. 사람이 적으면 행인이 된다. 말을 걸면 대답을 안 한다(context.js)
-const DSK = ['n', 'j', 'gg', 'lk', 'hat', 'bak', 'pet', 'zb', 'tag', 'bot', 'xp'];
+const DSK = ['n', 'j', 'gg', 'lk', 'hat', 'bak', 'fit', 'pet', 'zb', 'tag', 'bot', 'xp'];
 function disguise(w, v, h) {
   const L = all(w).filter(t => t !== v && t !== h && up(t) && !t.hin && !t.tmp && (t.zb === 31 || !t.zb && !w.gov(t) && !GJ(t.j) && t.j !== 'hitman' && t.j !== 'addict' && !(t.wt > 0))), shop = t => ['gundealer', 'medic', 'cook'].includes(t.j), B = L.filter(t => t.bot === 1), S = B.filter(t => !shop(t)), far = t => zone(t.z) !== zone(v.z) || D2(t, v.x, v.z) > 16, t = pick((S.length > 2 ? S : B).filter(far)) || pick(B.filter(far)) || pick(L.filter(t => t.zb === 31)) || pick(L.filter(far)) || pick(B) || pick(L);
   const d = { i: h.id, cl: ((((t?.id || 0) + (t?.cl || 0) - h.id) % 60) + 60) % 60 }; for (const k of DSK) d[k] = t?.[k] || 0; if (!t) Object.assign(d, { n: '낯선 사람', zb: 31, tag: 'citizen', bot: 2 }); return d;
 }
 const masks = new WeakMap;
 export const seen = (me, c) => { // 내 눈에 보이는 c. 변장한 사람이 아니면 그대로다
-  const d = me?.hmk?.ds; if (!d || d.i !== c.id) return c; const o = masks.get(c); if (o && o.k === d.n + d.j) return o.p; const p = Object.create(c); for (const k of [...DSK, 'cl']) Object.defineProperty(p, k, { value: d[k], writable: true, enumerable: true }); masks.set(c, { k: d.n + d.j, p }); return p;
+  if (me?.ig && c.ifk && !c.ifk.bl) { const o = masks.get(c); if (o?.k === 'ifk') return o.p; const p = Object.create(c); for (const [k, v] of [['n', '교도관'], ['zb', 7], ['gg', '']]) Object.defineProperty(p, k, { value: v, writable: true, enumerable: true }); masks.set(c, { k: 'ifk', p }); return p; } const d = me?.hmk?.ds; if (!d || d.i !== c.id) return c; const o = masks.get(c); if (o && o.k === d.n + d.j) return o.p; const p = Object.create(c); for (const k of [...DSK, 'cl']) Object.defineProperty(p, k, { value: d[k], writable: true, enumerable: true }); masks.set(c, { k: d.n + d.j, p }); return p;
 };
 export const jobSeen = (me, c) => seen(me, c).j;
 const unmask = (w, v, h) => { if (!v.hmk?.ds) return; v.hmk = { ...v.hmk, ds: 0 }; w.note(v, `변장이 벗겨졌습니다. 당신을 노리는 사람은 ${h.n} 님입니다.`, 'bad'); if (!h.bot) w.note(h, '변장이 벗겨졌습니다. 이제 표적이 당신을 알아봅니다.', 'bad'); w.emit('snd', { n: 'cloth', to: v.id }); };
@@ -121,7 +122,7 @@ ACT.hmw = (w, v, id) => { // 수상한 사람 지목
   v.hmk = { ...v.hmk, kn: id, ds: 0 }; w.say(v, `${f.n}! 네가 청부업자지!`, 'yell'); w.crime(f, '살인 청부', 60, 1, 1); w.note(v, `찾아냈습니다: ${f.n}. 수배가 걸렸습니다.`, 'big'); ping(w, v, 'win'); if (!f.bot) w.note(f, '표적이 당신을 알아봤습니다. 수배가 걸렸습니다.', 'bad'); gain(w, v, 10);
 };
 // 버텼나: 시간이 다 됐거나, 90초를 넘겼거나, 청부업자가 쓰러지거나 잡혔다. 사람이 맡긴 의뢰면 상금은 맡긴 돈에서 나온다 (settle)
-const safe = (w, v) => { const M = v?._hm, b = M && hunter(w, v); return !!M && !M.end && (!!M.won || w.t - M.t > HT.min || !!b && (b.ko > 0 || b.ja > 0) && w.t - M.t > 20); };
+const safe = (w, v) => { const M = v?._hm, b = M && hunter(w, v); return !!M && !M.end && (!!M.won || w.t - M.t > HT.min || !!b && (b.ko > 0 || b.ja > 0 && !(b.il && v.il)) && w.t - M.t > 20); };
 function survive(w, v) { const m = v.hmk.rw, M = v._hm; if (M.od) { const q = ord(w, M.od); if (q) settle(w, q, 'safe'); } else v.m += m; v.hmk = null; v._hm = null; w.note(v, `의뢰를 버텨 냈습니다. +${money(m)}`, 'big'); ping(w, v, 'bigwin'); gain(w, v, 40); }
 
 // ---------- 사람이 맡기는 의뢰 ----------  w.ho.l 의 하나 = { i, c 맡긴 사람, t 표적, m 값, x 조건 값, cd, why 이유, st 1 봇이 하는 중, by 어느 봇, hu 사람 표적이 쪽지를 받음, u 언제까지, for 이 청부업자만, res 주민 의뢰, pl 마지막으로 본 자리 }
@@ -179,7 +180,7 @@ function settle(w, q, k, h, ok) { // 돈 정리. 여기 말고는 의뢰 돈이 
   for (const c of all(w)) {
     if (c.bot) { if (c.bot === 1 && c.ai?.job === 'hit' && c.ai.ht && !c.ai.ht.o && !c.ai.ht.ty) { const t = w.chars.get(c.ai.ht.t); if (t && !t.bot && !t._hm && !c.ai.ht.sn) { c.ai.ht.sn = 1; target(w, t, c); t.hmk = { ...t.hmk, u: r2(c.ai.ht.u) }; } } continue; }
     if (c.htr && !chased(w, c)) c.htr = 0;
-    const v = c, M = v._hm; if (v.hmk && !M) { v.hmk = null; continue; } if (!M) continue; const b = hunter(w, v); if (b && v.hxb === b.id && w.t - (v.hxT ?? -99) < 1) unmask(w, v, b); const q = M.o && ord(w, M.o), on = b && isH(b) && (b.bot ? b.ai?.ht?.t === v.id : !!q); if (b && (b.ko > 0 || b.ja > 0) && w.t - M.t > 20 || w.t > v.hmk?.u) M.won = 1;
+    const v = c, M = v._hm; if (v.hmk && !M) { v.hmk = null; continue; } if (!M) continue; const b = hunter(w, v); if (b && v.hxb === b.id && w.t - (v.hxT ?? -99) < 1) unmask(w, v, b); const q = M.o && ord(w, M.o), on = b && isH(b) && (b.bot ? b.ai?.ht?.t === v.id : !!q); if (b && (b.ko > 0 || b.ja > 0 && !(b.il && v.il)) && w.t - M.t > 20 || w.t > v.hmk?.u) M.won = 1;
     if (v.ko > 0 || M.end) { v.hmk = null; v._hm = null; } else if (M.won || !on) { if (safe(w, v)) { if (b && !b.bot) w.note(b, `${v.n} 님이 버텨 냈습니다. 의뢰가 끝났습니다.`, 'bad'); survive(w, v); } else { v.hmk = null; v._hm = null; w.note(v, '노리던 사람이 손을 뗐습니다. 이제 안전합니다.', 'good'); } }
   }
 }; }
