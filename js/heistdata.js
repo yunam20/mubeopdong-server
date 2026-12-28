@@ -7,7 +7,7 @@ export const ENTS3 = {
   hcrate: { n: '보급 상자', sp: 1, s: [1.1, .7, .7], hp: 9999, price: 0, ev: 1 }, hboom: { n: '폭발물 상자', hk: 1, s: [.8, .5, .5], hp: 9999, price: 0, ev: 1, loose: 1 }, hcard: { n: '출입증', hk: 1, s: [.3, .1, .3], hp: 9999, price: 0, ev: 1, loose: 1 }, hc4: { n: '폭약', sp: 1, s: [.4, .3, .2], hp: 9999, price: 0, ev: 1, loose: 1 },
   swtrk: { n: '경찰 특공대 차', hk: 1, sp: 1, s: [2.2, 2.6, 5.4], hp: 9999, price: 0, ev: 1 }, swbar: { n: '경찰 바리케이드', sp: 1, s: [2.3, 1.05, .5], hp: 9999, price: 0, ev: 1 }, swgen: { n: '발전기', hk: 1, sp: 1, s: [1.1, .95, .7], hp: 60, price: 0, ev: 1 }, swcar: { n: '경찰차', hk: 1, sp: 1, s: [1.9, 1.45, 4.3], hp: 9999, price: 0, ev: 1 }, swgas: { n: '가스통', hk: 1, sp: 1, s: [.3, .3, .3], hp: 9999, price: 0, ev: 1, loose: 1 },
   hchem: { n: '조제 수레', sp: 1, s: [1.1, .9, .7], hp: 9999, price: 0, ev: 1 },
-  hboat: { n: '탈출 보트', sp: 1, s: [2.2, 1.4, 6.4], hp: 9999, price: 0, ev: 1 }, htrk: { n: '폭발물 수송차', s: [2.1, 2.3, 4.8], hp: 1500, price: 0, ev: 1 }, hbag: { n: '습격 가방', hk: 1, s: [.6, .5, .5], hp: 9999, loose: 1, ev: 1 }, pdril: { n: '휴대용 드릴', sp: 1, s: [.3, .3, .5], hp: 9999, price: 0, ev: 1, loose: 1 },
+  hboat: { n: '탈출 보트', sp: 1, s: [2.2, 1.4, 6.4], hp: 9999, price: 0, ev: 1 }, htrk: { n: '폭발물 수송차', sp: 1, s: [2.1, 2.3, 4.8], hp: 1500, price: 0, ev: 1 }, hbag: { n: '습격 가방', hk: 1, s: [.6, .5, .5], hp: 9999, loose: 1, ev: 1 }, pdril: { n: '휴대용 드릴', sp: 1, s: [.3, .3, .5], hp: 9999, price: 0, ev: 1, loose: 1 },
 };
 export const HLV = 20, HFEE = 25000, HCREW = 6;
 // 준비 작업 여섯: 하나씩 끝낸다. 습격에 실패하면 드릴과 폭약은 다시 구해야 한다

@@ -44,6 +44,6 @@ for (const k of ['rob', 'dial']) { const o = DONE[k]; if (o) DONE[k] = (w, c, ..
 { const o = HOOK.jailed; HOOK.jailed = (w, c, by, ...r) => { if (by && by !== c) mark(by, 'cuff'); return o?.(w, c, by, ...r); }; }
 { const o = HOOK.track; HOOK.track = (w, c, k, ...r) => { if (k === 'heal' || k === 'zone') mark(c, k); return o?.(w, c, k, ...r); }; }
 { const o = HOOK.tick; HOOK.tick = (w, dt) => { o?.(w, dt); if ((w._ft = (w._ft || 0) - dt) > 0) return; w._ft = 1; for (const e of w.ents.values()) if (ENTS[e.k]?.pr) { const c = w.chars.get(e.o); if (c && !c.bot) { c._prT ??= w.t; if (newb(w, c) === 1) HOOK.first?.(w, c); } } }; }
-HOOK.raided = (w, c) => mark(c, 'raid');
+HOOK.raided = (w, c) => mark(c, 'raid'); HOOK.cooled = (w, c) => mark(c, 'cool'); HOOK.green = (w, c) => !!c && !c.bot && !c.gol?._cool; // 한 번도 안 식혀 본 사람의 프린터는 터지지 않고 멈춘다
 { const o = ACT.law; ACT.law = (w, c, k, ...r) => { const m = w.laws[k]; o(w, c, k, ...r); if (w.laws[k] !== m) mark(c, 'law'); }; }
 { const o = ACT.sflag; ACT.sflag = (w, c, ...r) => { const n = JSON.stringify(w.sea); o(w, c, ...r); if (JSON.stringify(w.sea) !== n) mark(c, 'flag'); }; }

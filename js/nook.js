@@ -15,7 +15,7 @@ const SAY = { bench: ['아이고 다리야', '햇볕 좋다', '여기 앉아 있
 const NO = new Set(['police', 'chief', 'mayor', 'gundealer', 'cook', 'addict', 'hitman', 'guard', 'mobboss']), inP = c => c.x > -16 && c.x < 9 && c.z > -6 && c.z < 10 && zone(c.z) === 0;
 const free = (w, n, me) => { for (const c of w.chars.values()) if (c !== me && (c.ai?.nk === n && c.ai.nkU > w.t || c.ko <= 0 && Math.abs(c.x - n[1]) < .75 && Math.abs(c.z - n[2]) < .6)) return false; return true; };
 export const crowdAt = w => { let k = 0; for (const c of w.chars.values()) if (c.ko <= 0 && c.zb !== 2 && !c.hid && (inP(c) || c.ai?.nk && c.ai.nkU > w.t)) k++; return k; };
-export const want = w => { const h = HOOK.hour ? HOOK.hour(w) : w.ck ?? 12; return w.laws?.curfew || HOOK.tense?.(w, -3, 2, 16, 25) ? 0 : h >= 9 && h < 18.5 ? 7 + Math.round(Math.sin(w.t / 47) * 1.2) : h >= 7 && h < 21 ? 4 : 2; };
+export const want = w => { const h = HOOK.hour ? HOOK.hour(w) : w.ck ?? 12; return w.laws?.curfew || HOOK.tense?.(w, -3, 2, 16, 25) ? 0 : h >= 9 && h < 18.5 ? Math.max(3, Math.min(7, Math.round((w.bots ?? 24) * .2))) + Math.round(Math.sin(w.t / 47) * 1.2) : h >= 7 && h < 21 ? 3 : 2; }; // 봇이 적으면 광장에 부르는 수도 줄인다
 function settle(B, w, c, n) { // 도착했다
   if (!free(w, n, c)) { B.nk = null; B.wait = .5; return; } const [k, x, z, f, em, h] = n; B.look = f; B.wait = k === 'wall' || k === 'lamp' ? rnd(18, 40) : rnd(26, 58); B.nkU = w.t + B.wait + 3; if (h) c.st = [x, h, z, f]; c.em = em || '';
   if (SAY[k].length && Math.random() < .3) w.later(rnd(3, 14), () => { if (B.nk === n && !B.path && !B.job && c.ko <= 0) w.say(c, pick(SAY[k])); }); if (k === 'dog' || k === 'noodle') { c.hu = Math.min(100, c.hu + 30); }

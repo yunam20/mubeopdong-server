@@ -1,5 +1,5 @@
 // 정적 지형: 벽, 문, 충돌체, 길찾기 격자
-import { SHOWV, showBox } from './ridedata.js'; import { ROOFB } from './njdata.js'; import { BODIES } from './bodies.js'; import { DECK } from './shipdata.js'; import { SDECK } from './seabdata.js'; import { RBODY } from './ritedata.js'; import { POOL, LAND, UG, MOON, CAVE, BUILDINGS, PLACED, FURN, ROOMS, SOLIDS, WALKON, FERRIS, moonY, mnz } from './data.js';
+import { SHOWV, showBox } from './ridedata.js'; import { ROOFB } from './njdata.js'; import { BODIES } from './bodies.js'; import { ROOMBOX } from './roombox.js'; import { DECK } from './shipdata.js'; import { SDECK } from './seabdata.js'; import { RBODY } from './ritedata.js'; import { POOL, LAND, UG, MOON, CAVE, BUILDINGS, PLACED, FURN, ROOMS, SOLIDS, WALKON, FERRIS, moonY, mnz } from './data.js';
 import { PARTS } from './parts.js'; import { isz, land, IBODY } from './isledata.js'; import { PBODY } from './pettydata.js';
 
 export const NX = -96, NZ = -96, W = 192, H = 736;
@@ -75,7 +75,7 @@ for (const f of PLACED) {
   const P = !f.h && PARTS[f.k], see = SEE.has(f.k), st = f.k === 'stagep' || f.k === 'ring'; if (!P) { statics.push(box(f.x, f.z, w / 2, d / 2, f.k === 'step' ? Math.max(f.y, f.y + y1 - .36) : f.y, f.y + y1, f.yaw, { furn: f.k, see: y1 < 1.3 || see })); continue; } // 계단 밑은 비어 있다
   const c = Math.cos(f.yaw), s = Math.sin(f.yaw), S = f.s || 1; for (const [x, z, a, b, y0, y2, n] of P) statics.push(box(f.x + (x * c + z * s) * S, f.z + (z * c - x * s) * S, a * S, b * S, f.y + y0 * S, f.y + y2 * S, f.yaw, { furn: n || f.k, see: see || n === 'ringp' || !n && (y2 < 1.3 || Math.max(a, b) < .2), st: st && !n })); // st: 한 걸음에 올라서는 무대와 링
 }
-for (const [k, x, z, hx, hz, y0, y1, yw] of [...BODIES, ...DECK, ...SDECK, ...RBODY, ...PBODY]) statics.push(box(x, z, hx, hz, y0, y1, yw, { furn: k, see: y1 < 1.3 })); // 쓰레기통, 드럼통, 바위처럼 그림만 있던 것들
+for (const [k, x, z, hx, hz, y0, y1, yw] of [...BODIES, ...ROOMBOX, ...DECK, ...SDECK, ...RBODY, ...PBODY]) statics.push(box(x, z, hx, hz, y0, y1, yw, { furn: k, see: y1 < 1.3 })); // 쓰레기통, 드럼통, 바위처럼 그림만 있던 것들
 const SEEI = new Set(['fence', 'plamp', 'hoop', 'stgate', 'crane', 'servg', 'mdet', 'hball']); for (const [k, x, z, hx, hz, y0, y1, yw] of IBODY) statics.push(box(x, z, hx, hz, y0, y1, yw, { furn: k, see: y1 < 1.3 || SEEI.has(k), thin: k === 'fence' || k === 'stgate' })); // 교도소 섬
 // 물건이 있는 칸만 막는다
 export function near(b, x, z, m) { // 점이 상자(+여유 m) 안에 있나

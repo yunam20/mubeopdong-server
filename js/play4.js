@@ -1,6 +1,6 @@
 // 놀거리 4: 깃발 자리, 동네 사건, 달 탐사
 import { GOALP, SPOTS, AREAS, GANGS, EVENTS, ENTS, WEAPONS, PETS, VEHS, HATS, SKINS, MOONQ, REFUEL, ALIEN, ALIENP, RACE, PAD, LANDER, BACKS, FLOORS, landAt, mnz, ugz, zone, floorAt, moonY, money, pkv } from './data.js';
-import { doors } from './world.js'; import { GSZ, GHP, gnear } from './giant.js';
+import { doors } from './world.js'; import { quiet, ROUGH } from './newb.js'; import { GSZ, GHP, gnear } from './giant.js';
 import { ACT, DONE, HOOK, rnd, pick, r2, num, inRect, outside, spend, giveWare } from './sim.js';
 import { spot, ping, sys, ach, gain, track, own, owns, fling, bump, draw, openCrate } from './play3.js';
 const people = w => [...w.chars.values()].filter(c => !c.bot), alive = c => c.ko <= 0 && c.ja <= 0 && !c.brd;
@@ -41,7 +41,7 @@ HOOK.hitEnt = (w, e, dmg, by) => {
 };
 HOOK.downed2 = (w, v, by) => {
   if (v.bot === 3 && v.zb) w.later(v.zb === 2 ? 8 : 4.5, () => w.chars.has(v.id) && w.removeChar(v)); if (v.zb === 1 && by && !by.bot) { by.m += 60; gain(w, by, 16); ping(w, by, 'coin'); w.note(by, '좀비 +$60', 'good'); }
-  if (v.zb === 2) { for (const c of w.chars.values()) if (c.gb === v.id) c.gb = 0; w.evt = null; w.evT = rnd(200, 320); w.emit('gi', { id: v.id, k: 'die', x: r2(v.x), z: r2(v.z) }); const l = Object.entries(v.dm || {}).sort((a, b) => b[1] - a[1]), s = l.reduce((n, q) => n + q[1], 0) || 1, P = 3500 + 1500 * people(w).length; HOOK.sig?.(w, 'boss', { k: 'giant', by: l.map(q => +q[0]) }); l.forEach(([id, d], i) => { const c = w.chars.get(+id); if (!c || c.bot) return; const m = Math.round(P * d / s); c.m += m; w.note(c, `거인 상금 ${money(m)} (피해 ${Math.round(d / s * 100)}%)`, 'big'); ping(w, c, 'bigwin'); gain(w, c, 80 + 200 * d / s); track(w, c, 'boss'); if (!i) { ach(w, c, 'boss'); w.later(6.5, () => w.chars.has(c.id) && openCrate(w, c, 'skin', 1)); } }); w.all('거인이 쓰러졌습니다!', 'good'); }
+  if (v.zb === 2) { for (const c of w.chars.values()) if (c.gb === v.id) c.gb = 0; w.evt = null; w.evT = rnd(200, 320); w.emit('gi', { id: v.id, k: 'die', x: r2(v.x), z: r2(v.z) }); const l = Object.entries(v.dm || {}).sort((a, b) => b[1] - a[1]), s = l.reduce((n, q) => n + q[1], 0) || 1, P = 3500 + 1500 * people(w).length; HOOK.sig?.(w, 'boss', { k: 'giant', by: l.map(q => +q[0]) }); l.forEach(([id, d], i) => { const c = w.chars.get(+id); if (!c || c.bot) return; const m = Math.round(P * d / s); c.m += m; w.note(c, `거인 상금 ${money(m)} (피해 ${Math.round(d / s * 100)}%)`, 'big'); w.emit('bres', { to: c.id, id: v.id, x: r2(v.x), z: r2(v.z), v: m, d: Math.round(d / s * 100), n: l.length, f: i ? 0 : 1, l: l.slice(0, 6).map(q => w.chars.get(+q[0])?.n).filter(Boolean) }); ping(w, c, 'bigwin'); gain(w, c, 80 + 200 * d / s); track(w, c, 'boss'); if (!i) { ach(w, c, 'boss'); w.later(6.5, () => w.chars.has(c.id) && openCrate(w, c, 'skin', 1)); } }); w.all('거인이 쓰러졌습니다!', 'good'); }
 };
 // 거인이 하는 짓
 HOOK.stomp = (w, c) => { w.emit('stomp', { x: r2(c.x), y: r2(c.y), z: r2(c.z) }); for (const v of w.chars.values()) { const d = Math.hypot(v.x - c.x, v.z - c.z); if (v === c || !alive(v) || v.zb || v.ai?.dummy || d > 7 || Math.abs(v.y - c.y) > 2 || !w.open(c.x, c.y + .9, c.z, v)) continue; const k = 1 - d / 8, L = d || 1; w.hurt(v, 34 * k, c, '거인 발 구르기'); fling(w, v, (v.x - c.x) / L * 12 * k, 6 * k + 2, (v.z - c.z) / L * 12 * k); } };
@@ -88,7 +88,7 @@ ACT.mbase = (w, c) => { if (!spot(c, 'mbase', 4)) return; if (w.t < (w.mbT || 0)
 
 // ---------- 매 틱 ----------
 { const old = HOOK.tick; HOOK.tick = (w, dt) => {
-  old(w, dt); fly(w); const e = w.evt; if (e) { TICK[e.k]?.(w, e, dt); if (w.evt === e && w.t > e.u) endEvent(w); } else if ((w.evT = (w.evT ?? 150) - dt) <= 0) { w.evT = 60; startEvent(w, w.nxE || draw(Object.keys(EVENTS).filter(k => k !== w.lsE), k => EVENTS[k].w)); w.nxE = ''; w.lsE = w.evt?.k; }
+  old(w, dt); fly(w); const e = w.evt; if (e) { TICK[e.k]?.(w, e, dt); if (w.evt === e && w.t > e.u) endEvent(w); } else if ((w.evT = (w.evT ?? 150) - dt) <= 0) { w.evT = 60; const calm = quiet(w), nx = w.nxE; startEvent(w, nx && !(calm && ROUGH.has(nx)) ? nx : draw(Object.keys(EVENTS).filter(k => k !== w.lsE && !(calm && ROUGH.has(k))), k => EVENTS[k].w)); w.nxE = ''; w.lsE = w.evt?.k; }
   if ((w.p4 = (w.p4 || 0) - dt) > 1e-6) return; w.p4 += .25;
   AREAS.forEach((a, i) => { const id = w.fgE?.[i]; if (id && w.ents.has(id)) return; let f = null; const [x, z] = flagAt(w, i); for (const q of [...w.ents.values()]) if (q.k === 'zflag' && q.d.a === i) { if (f || Math.hypot(q.x - x, q.z - z) > 1.5) w.kill(q); else f = q; } if (!f) { f = w.spawn('zflag', x, 0, z, 0, 0, { a: i }); } (w.fgE ||= [])[i] = f.id; });
   for (const q of w.ents.values()) if (q.k === 'meteor' && w.t > q.d.u) w.kill(q);

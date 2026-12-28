@@ -8,7 +8,7 @@ import { skill } from './play7.js';
 import { BJOB } from './ai.js';
 import { mine2, hush, FLR, members, bossOf, zonesOf, order, send, idle, feeOf } from './gang.js';
 import { guard, squad, dismiss, HOSTILE } from './guard.js';
-import { ROUTES } from './truck.js';
+import { ROUTES } from './truck.js'; import { mark } from './newb.js';
 const r4 = v => Math.round(v * 1e4) / 1e4; // 틱마다 조금씩 쌓는 값. r2 로 하면 틱이 잦을수록 어긋난다
 
 export const TF = { need: 2, len: 240, over: 40, rest: 240, paint: 5, gmax: 3, gall: 8, rw: 600, cd: 300, tin: 16, tinMax: 160, shoo: 9 };
@@ -60,14 +60,14 @@ export const whyNot = (w, i, g) => { // 지금 이 구역에 싸움을 못 거�
   const o = AREAS.find(a => w.ar[a.id]?.f?.g === g); return o ? `지금 ${o.n}에서 싸우고 있습니다. 거기부터 끝내세요` : '';
 };
 export function start(w, i, g, by, npc) {
-  const s = zs(w, i), A = AREAS[i], d = s.g, a = npc ? npc : able(w, g).length, D = able(w, d), few = D.length ? Math.max(0, Math.min(TF.gmax, a - D.length - (s.n || 0))) : 0, [x, z] = flagAt(w, i);
-  s.f = { g, d, t: r2(w.t), u: r2(w.t + TF.len), a, b: D.length + (s.n || 0), ...(npc ? { npc: 1 } : {}) }; H(w).z[A.id] = { who: {}, last: w.t, re: 0 }; w.snd('alarm', x, z);
+  const s = zs(w, i), A = AREAS[i], d = s.g, a = npc ? npc : able(w, g).length, D = able(w, d), nb = by && !by.bot && !by.gol?._zone && D.every(b => b.bot) ? 1 : 0, few = D.length && !nb ? Math.max(0, Math.min(TF.gmax, a - D.length - (s.n || 0))) : 0, [x, z] = flagAt(w, i); // nb 처음 뺏어 보는 사람(지키는 쪽에 진짜 사람이 없을 때만): 지키는 쪽이 몽둥이를 들고 적게 온다
+  s.f = { g, d, t: r2(w.t), u: r2(w.t + TF.len), a, b: D.length + (s.n || 0), ...(npc ? { npc: 1 } : {}), ...(nb ? { nb } : {}) }; H(w).z[A.id] = { who: {}, last: w.t, re: 0 }; w.snd('alarm', x, z);
   tell(w, members(w, g), `${josa(A.n, '을')} 치러 갑니다. 벽 표시 ${TF.need}개를 덧칠하면 깃발을 뺏을 수 있습니다.`, 'big', 'notice'); tell(w, members(w, d), `${josa(GANGS[g].n, '이')} ${A.n}에 쳐들어왔습니다! 표시를 다시 칠하고 쫓아내세요.${few ? ` 부하 ${few}명이 도우러 옵니다.` : ''}`, 'bad', 'notice');
   tell(w, cops(w), `${A.n}에서 갱단 둘이 싸웁니다. 깃발 옆에서 말릴 수 있습니다.`, 'big', 'notice'); for (const c of w.chars.values()) { if (gof(c) || w.cop(c) || !inRect(A.r, c.x, c.z, 6) || zone(c.z)) continue; if (!c.bot) w.note(c, `${A.n}에서 갱단이 싸웁니다. 휘말리기 싫으면 비키세요.`, 'bad'); else if (c.bot === 1 && c.ai && !c.ai.foe && !c.ai.job && c.ko <= 0) c.ai.flee(); }
-  for (let k = 0; k < Math.max(few, !(s.n > 0) && D.length && D.every(b => b.bot && !near(w, b, i, 45)) ? 1 : 0); k++) post(w, i, d, 'tfh', 8, 13); if (!w.ag?.[g] || w.ag[g][0] !== i) order(w, g, i, TF.len, by?.id || 0); order(w, d, i, TF.len, 0); help(w, i, s); if (w.gwT?.cop && Math.random() < .6) w.gwT.cop.t = Math.min(w.gwT.cop.t, w.t + rnd(35, 70)); // 싸움 소리를 듣고 봇 경찰이 온다
+  for (let k = 0; k < Math.max(few, !(s.n > 0) && D.length && D.every(b => b.bot && !near(w, b, i, 45)) ? 1 : 0); k++) post(w, i, d, 'tfh', 8, 13, nb ? EASY : {}); if (!w.ag?.[g] || w.ag[g][0] !== i) order(w, g, i, TF.len, by?.id || 0); order(w, d, i, TF.len, 0); help(w, i, s); if (w.gwT?.cop && Math.random() < .6) w.gwT.cop.t = Math.min(w.gwT.cop.t, w.t + rnd(35, 70)); // 싸움 소리를 듣고 봇 경찰이 온다
   if (npc) for (let k = 0; k < npc; k++) post(w, i, g, 'tfa', 19, 26);
 }
-function help(w, i, s) { const f = s.f; for (const g of [f.g, f.d]) { const L = members(w, g).filter(b => idle(b) && near(w, b, i, 150)), on = members(w, g).filter(b => b.bot && b.ai?.job === 'war' && b.ai.wi === i).length; if (L.length + on < 2) L.push(...members(w, g).filter(b => !L.includes(b) && b.bot === 1 && b.ai && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.foe && !b.ai.raidP && b.ai.job !== 'war' && !b.ai.own && !mine2(b) && near(w, b, i, 150))); send(w, L, i, Math.max(0, 3 - on), TF.len); } }
+function help(w, i, s) { const f = s.f; for (const g of [f.g, f.d]) { const L = members(w, g).filter(b => idle(b) && near(w, b, i, 150)), on = members(w, g).filter(b => b.bot && b.ai?.job === 'war' && b.ai.wi === i).length; if (L.length + on < 2) L.push(...members(w, g).filter(b => !L.includes(b) && b.bot === 1 && b.ai && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.foe && !b.ai.raidP && b.ai.job !== 'war' && !b.ai.own && !mine2(b) && near(w, b, i, 150))); send(w, L, i, Math.max(0, (f.nb && g === f.d ? 1 : 3) - on), TF.len); } }
 function end(w, i, how) { // win 뺏음, def 지킴, cop 경찰이 말림, off 물러남
   const s = zs(w, i), A = AREAS[i], f = s.f, W = H(w).z[A.id] || { who: {} }; delete s.f; s.tr = r2(w.t + TF.rest); s.x = 0; for (const g of [f.g, f.d]) if (w.ag?.[g]?.[0] === i) delete w.ag[g]; for (const k of ['tfh', 'tfa']) dismiss(w, k + i);
   for (const c of w.chars.values()) if (c.pg?.k === 'tpaint' && c.pg.a[0] === i || c.pg?.k === 'tstop') c.pg = null; for (const g of [f.g, f.d]) for (const b of members(w, g)) if (b.bot && b.ai?.job === 'war' && b.ai.wi === i) { b.ai.job = null; b.ai.wait = 1; }
@@ -100,7 +100,7 @@ export function flags(w, dt) {
     const k = Object.keys(n), rest = () => { if (s.g && s.p < 100) s.p = Math.min(100, r4(s.p + dt * 2)); else if (!s.g && s.p > 0) { s.p = Math.max(0, r4(s.p - dt * 3)); if (!s.p) s.q = ''; } }; s.x = k.length > 1 || k.length && cop.length ? 1 : 0; if (s.x) { s.hT = r2(w.t); return; } // 둘이 같이 서 있으면 아무도 못 뺏는다
     if (!k.length && !cop.length || !k.length && s.f) return rest();
     const g = k[0] || '', L = g ? n[g] : cop, v = dt * SPD(L.length, s.f);
-    if (s.g) { if (s.g === g) { s.p = Math.min(100, r2(s.p + v)); return; } if (g && !(s.f?.g === g && cnt(s, g) >= TF.need)) return rest(); if (!g && (s.p >= 100 || !(w.t - (s.hT || -99) < 20))) tell(w, members(w, s.g), `경찰이 ${A.n} 깃발을 내리고 있습니다!`, 'bad', 'notice'); s.hT = r2(w.t); if (!g && s.n > 0) return shoo(w, i, s, dt); s.p = Math.max(0, r2(s.p - v)); if (s.p > 0) return; const was = s.g; s.g = ''; s.q = ''; if (!g) down(w, A, was, L); return; }
+    if (s.g) { if (s.g === g) { s.p = Math.min(100, r2(s.p + v)); return; } if (g && !(s.f?.g === g && cnt(s, g) >= TF.need)) return rest(); if (!g && !(w.t - (H(w).cp?.[i] ?? -99) < 20)) tell(w, members(w, s.g), `경찰이 ${A.n} 깃발을 내리고 있습니다!`, 'bad', 'notice'); if (!g) (H(w).cp ||= {})[i] = w.t; s.hT = r2(w.t); if (!g && s.n > 0) return shoo(w, i, s, dt); s.p = Math.max(0, r2(s.p - v)); if (s.p > 0) return; const was = s.g; s.g = ''; s.q = ''; if (!g) down(w, A, was, L); return; }
     if (!g) { s.p = Math.max(0, r2(s.p - v)); return; } if (s.q !== g) { s.p = Math.max(0, r2(s.p - v)); if (!s.p) s.q = g; return; } s.p = Math.min(100, r2(s.p + v)); if (s.p >= 100) take(w, A, i, g, L);
   });
 }
@@ -115,7 +115,7 @@ function take(w, A, i, g, L) {
   const s = w.ar[A.id], f = s.f, [x, z] = flagAt(w, i); s.g = g; s.q = g; s.p = 100; s.hT = 0; w.snd('win', x, z); if (f && g === f.d) return tell(w, members(w, g), `${A.n} 깃발을 다시 올렸습니다.`, 'good');
   const n = zonesOf(w, g).length, O = w.ag?.[g], od = O && O[0] === i ? O[2] : 0, R = L.some(c => !c.bot) && paid(w, s), bx = AREAS[i].id === 'dock' && s.bx || 0; clear(s); HOOK.sig?.(w, 'zone', { i, g, was: f?.d || '' }); if (f) end(w, i, 'win'); if (O && O[0] === i) delete w.ag[g];
   for (const c of L) if (!c.bot) { const m = R ? 70 + (od && od !== c.id ? 60 : 0) : 0; c.m += m; if (R) { gain(w, c, 60); track(w, c, 'zone'); skill(w, c, 2); } w.note(c, `${josa(A.n, '을')} 차지했습니다.${m ? ` +$${m}` : ''} ${PERK[A.id].n}: ${bx ? `${money(bx)} 들어 있음` : PERK[A.id].d.split('. ')[0]}`, 'big'); ping(w, c, 'win'); if (n >= 6) ach(w, c, 'gangall'); }
-  for (const c of w.chars.values()) if (!c.bot && !L.includes(c)) { if (c.gg === g) w.note(c, `우리가 ${josa(A.n, '을')} 차지했습니다.`, 'good'); else if (f && c.gg === f.d) w.note(c, `${josa(A.n, '을')} 뺏겼습니다.`, 'bad'); else if (!c.gg && inRect(A.r, c.x, c.z)) w.note(c, `이제 ${josa(A.n, '은')} ${GANGS[g].n} 구역입니다.`); }
+  for (const c of w.chars.values()) if (!c.bot && !L.includes(c)) { if (c.gg === g) { w.note(c, `우리가 ${josa(A.n, '을')} 차지했습니다.`, 'good'); if (f && (H(w).z[A.id]?.who[c.id] || 0) >= 15) mark(c, 'zone'); } else if (f && c.gg === f.d) w.note(c, `${josa(A.n, '을')} 뺏겼습니다.`, 'bad'); else if (!c.gg && inRect(A.r, c.x, c.z)) w.note(c, `이제 ${josa(A.n, '은')} ${GANGS[g].n} 구역입니다.`); }
 }
 
 // ---------- 경찰: 말리기 ----------  깃발 둘레에서 갱단을 다 쫓아낸 뒤에 할 수 있다. 싸우던 사람은 수배된다
@@ -148,13 +148,14 @@ const USE = {
 
 // ---------- 지키는 부하 ----------
 function body(w, g, p, sq, o = {}) { const c = guard(w, 3, p[0], p[1], { sq, w: Math.random() < .3 ? 'smg' : 'pistol', n: `${GANGS[g].n} 부하`, hp: 75, ar: 0, pw: 1.1, tag: 'g_' + g, ...o }); c.tfg = g; return c; }
-function post(w, i, g, k, a, b) { const [x, z] = flagAt(w, i); for (let n = 0; n < 14; n++) { const q = rnd(6.28), r = rnd(a, b), p = openAt(w, x + Math.sin(q) * r, z + Math.cos(q) * r, 3, .5); if (!p || Math.hypot(p[0] - x, p[1] - z) > b + 3) continue; const l = [[x + rnd(-3, 3), z + rnd(-3, 3)], ...MARKS[AREAS[i].id].map((_, j) => front(i, j, 1.6))].map(q => openAt(w, q[0], q[1], 2.5)).filter(Boolean), c = body(w, g, p, k + i, { pat: k === 'tfa' ? null : l }); if (k === 'tfa') { c.tfa = g; c.hp = 60; } return c; } return null; }
+const EASY = { w: 'bat', hp: 50, pw: .7 };
+function post(w, i, g, k, a, b, o = {}) { const [x, z] = flagAt(w, i); for (let n = 0; n < 14; n++) { const q = rnd(6.28), r = rnd(a, b), p = openAt(w, x + Math.sin(q) * r, z + Math.cos(q) * r, 3, .5); if (!p || Math.hypot(p[0] - x, p[1] - z) > b + 3) continue; const l = [[x + rnd(-3, 3), z + rnd(-3, 3)], ...MARKS[AREAS[i].id].map((_, j) => front(i, j, 1.6))].map(q => openAt(w, q[0], q[1], 2.5)).filter(Boolean), c = body(w, g, p, k + i, { pat: k === 'tfa' ? null : l, ...o }); if (k === 'tfa') { c.tfa = g; c.hp = 60; } return c; } return null; }
 const foe = (w, i, g, o) => { const f = zs(w, i)?.f, q = gof(o); return !!f && !!q && q !== g.tfg && (q === f.g || q === f.d) && near(w, o, i, 26); };
 AREAS.forEach((_, i) => { for (const k of ['tf', 'tfh', 'tfa']) HOSTILE[k + i] = (w, g, o) => foe(w, i, g, o); });
 HOSTILE.tfe = (w, g, o) => { const c = w.chars.get(g.fol); return !!c && o !== c && (w.t - (c.hxT ?? -99) < 7 && c.hxb === o.id || w.t - (c.hyT ?? -99) < 5 && c.hya === o.id) && !(o.gg && o.gg === g.tfg); };
 function posts2(w) { // 사람이 가까이 있거나 싸울 때만 세워 둔다. 쓰러지면 줄어든다
   const men = [...w.chars.values()].filter(c => !c.bot && !zone(c.z)), G = H(w).g; AREAS.forEach((A, i) => {
-    const s = w.ar[A.id], have = squad(w, 'tf' + i), was = G[A.id] || 0; if (have.length < was) s.n = Math.max(0, (s.n || 0) - (was - have.length)); const on = s.g && s.n > 0 && (s.f || men.some(c => near(w, c, i, 62))); if (!on || have.some(g => g.tfg !== s.g)) { if (have.length) dismiss(w, 'tf' + i); G[A.id] = 0; if (!on) return; } while (G[A.id] < s.n) { if (!post(w, i, s.g, 'tf', 2.6, 7)) break; G[A.id] = (G[A.id] || 0) + 1; } G[A.id] = squad(w, 'tf' + i).length;
+    const s = w.ar[A.id], have = squad(w, 'tf' + i), was = G[A.id] || 0; if (have.length < was) s.n = Math.max(0, (s.n || 0) - (was - have.length)); const on = s.g && s.n > 0 && (s.f || men.some(c => near(w, c, i, 62))); if (!on || have.some(g => g.tfg !== s.g)) { if (have.length) dismiss(w, 'tf' + i); G[A.id] = 0; if (!on) return; } while (G[A.id] < s.n) { if (!post(w, i, s.g, 'tf', 2.6, 7, !s.f && men.some(c => gof(c) !== s.g && near(w, c, i, 62)) && !men.some(c => near(w, c, i, 62) && c.gol?._zone) ? EASY : {})) break; G[A.id] = (G[A.id] || 0) + 1; } G[A.id] = squad(w, 'tf' + i).length;
   });
   for (const g of squad(w, 'tfe')) { const c = w.chars.get(g.fol); if (!c || !(g.tfu2 > w.t) || c.gg !== g.tfg || c.ja > 0) w.removeChar(g); }
 }

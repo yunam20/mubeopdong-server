@@ -37,7 +37,7 @@ ACT.dig = (w, c) => {
 // ---------- 열차 ----------
 function train(w) {
   const x = trainAt(w.t), p = w.t % TRAIN.every; if (w.trW !== (p < 1) && p < 1) w.snd('bell2', 0, 95); w.trW = p < 1; if (x === null) return;
-  for (const c of w.chars.values()) if (c.z > 97.7 && c.z < 101.3 && c.y < 1.5 && c.x < x + .4 && c.x > x - TRAIN.len && c.ko <= 0) { w.hurt(c, 999, null, '열차', { yw: Math.PI / 2, f: 15 }); w.snd('breach', c.x, c.z); ach(w, c, 'train'); if (!c.bot) w.note(c, '선로에서는 뛰는 게 답이 아닙니다. 안 들어가는 게 답입니다.', 'bad'); }
+  for (const c of w.chars.values()) if (c.z > 97.7 && c.z < 101.3 && c.y < 1.5 && c.x < x + .4 && c.x > x - TRAIN.len && c.ko <= 0) { w.hurt(c, 999, null, '열차', { yw: Math.PI / 2, f: 15 }); w.snd('breach', c.x, c.z); ach(w, c, 'train'); if (!c.bot) w.note(c, c.hin ? '열차에 치였습니다. 종이 울리면 벽에 붙거나 승강장으로 올라가세요.' : '선로에서는 뛰는 게 답이 아닙니다. 안 들어가는 게 답입니다.', 'bad'); }
   for (const e of [...w.ents.values()]) if (e.z > 97.9 && e.z < 101.1 && e.y < 1 && e.x < x && e.x > x - TRAIN.len && !ENTS[e.k].ev) { w.emit('break', { x: r2(e.x), y: r2(e.y + .5), z: r2(e.z), k: e.k }); w.kill(e); }
 }
 ACT.fallen = (w, c, d) => { d = num(d, 0, 140); if (d > 4) w.hurt(c, d, null, '추락'); };

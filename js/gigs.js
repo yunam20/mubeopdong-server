@@ -1,9 +1,9 @@
 // 직업 일감: 의뢰한 사람과 이야기하고, 찾고, 나르고, 미행하고, 쫓고, 숨어들고, 손으로 직접 한다. 내용은 gigdata.js, 여기는 규칙
 // c.gig 는 모두에게 보이는 상태, c._g 는 방장만 아는 것(정답, 숨긴 곳). 방장이 바뀌면 하던 일감은 새로 받는다
-import { JOBS, SPOTS, WEAPONS, ENTS, zone, money, floorAt, jrank, BUILDINGS } from './data.js';
+import { JOBS, SPOTS, WEAPONS, ENTS, zone, money, floorAt, jrank, BUILDINGS, josa } from './data.js';
 import { ACT, DONE, HOOK, rnd, pick, r2, num, spend, propAt, outside } from './sim.js';
 import { ping, gain } from './play3.js';
-import { openAt } from './play4.js'; import { findPath } from './world.js';
+import { openAt } from './play4.js'; import { findPath, doors } from './world.js'; import { doorSpot } from './doorway.js';
 import { Brain, BJOB, POI, UPOI } from './ai.js';
 import { npc, finish, clear, list, up, rest, REST, evenPay } from './play6.js';
 import { TEMP, TEMPS, APPR, REACT, tempOf } from './talkdata.js';
@@ -37,8 +37,8 @@ export const near1 = (w, x, z, r = 3, pad = .4, lo = 0) => { // 그 자리에서
 export const spotAt = (w, c, at = 'poi', lo = 14, hi = 62) => {
   const zn = at === 'ug' ? 1 : 0, o = !zone(c.z) === !zn ? c : { x: 0, z: zn ? 80 : 0 };
   if (at[0] === '~') { const R = +at.slice(1); let b = null; for (let i = 0; i < 24; i++) { const a = rnd(6.28), d = R * (.45 + rnd(.55)), p = openAt(w, c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, 3, .45); if (!p || zone(p[1]) !== zone(c.z) || D2(c, p[0], p[1]) < R * .3) continue; b = [p[0], p[1], '이 근처']; if (!eyes(w, c, p[0], p[1])) return b; } if (b) return b; at = 'poi'; }
-  if (at.startsWith('s:')) { const l = SPOTS.filter(s => s.k === at.slice(2) && !s.hide).sort((a, b) => D2(o, a.x, a.z) - D2(o, b.x, b.z)); if (l[0]) { const s = l[0], p = s.a || s, q = near1(w, p.x ?? p[0], p.z ?? p[1], 3, .4, s.npc ? 1.1 : .6) || [s.x, s.z]; return [q[0], q[1], s.n]; } at = 'poi'; }
-  const all = (list[at] || list.poi)(w).map(p => [...p, D2(o, p[0], p[1])]), l = all.filter(p => p[3] > lo && p[3] < hi && p[2] !== c._lp), q = pick(l.length ? l : all); c._lp = q[2]; let [x, z, n] = q; if (at === 'poi' || at === 'beach' || at === 'area') { const p = openAt(w, x, z, 5, .45); if (p) [x, z] = p; } else if (at === 'door' || at === 'home') { const p = openAt(w, x, z, 3.2, .4); if (p) [x, z] = p; } return [x, z, n]; // 문이면 문 앞 바깥
+  if (at.startsWith('s:')) { const l = SPOTS.filter(s => s.k === at.slice(2) && !s.hide && (s.k !== 'ck' || s.st === 'cart')).sort((a, b) => D2(o, a.x, a.z) - D2(o, b.x, b.z)); if (l[0]) { const s = l[0], p = s.a || s; if (s.st) return [s.x, s.z + .9, s.n]; const q = near1(w, p.x ?? p[0], p.z ?? p[1], 3, .4, s.npc ? 1.1 : .6) || [s.x, s.z]; return [q[0], q[1], s.n]; } at = 'poi'; }
+  const all = (list[at] || list.poi)(w).map(p => [...p, D2(o, p[0], p[1])]), up1 = !zone(c.z) === !zn, l = all.filter(p => p[3] > lo && p[3] < hi && p[2] !== c._lp && (up1 || !SPOTS.some(s => s.k === 'port' && D2(s, p[0], p[1]) < 20))), /* 지하에서 받은 일이 올라오는 구멍 앞에서 벌어지면 나오자마자 들킨다 */ q = pick(l.length ? l : all); c._lp = q[2]; let [x, z, n] = q; if (at === 'poi' || at === 'beach' || at === 'area') { const p = openAt(w, x, z, 5, .45); if (p) [x, z] = p; } else if (at === 'door' || at === 'home') { const D = doors.find(d => d.x === x && d.z === z), p = D && doorSpot(w, D) || openAt(w, x, z, 3.2, .4); if (p) [x, z] = p; } return [x, z, n]; // 문이면 문 앞 바깥
 };
 const legs = (o, dx, dz, n) => { const P = []; for (let i = 0; i < n; i++) { const L = POI.filter(p => D2(o, p[0], p[1]) > 11 && !P.some(r => r[0] === p[0])).map(p => { const x = p[0] - o.x, z = p[1] - o.z, d = Math.hypot(x, z); return [(x * dx + z * dz) / (d * (Math.hypot(dx, dz) || 1)), d, p]; }), l = L.filter(q => q[0] > .1 && q[1] < 42), p = pick(l.length ? l : L.sort((a, b) => b[0] - a[0] - (b[1] - a[1]) * .01).slice(0, 3))[2]; P.push([p[0], p[1]]); dx = p[0] - o.x; dz = p[1] - o.z; o = { x: p[0], z: p[1] }; } return P; }; // 미행 길: 갑자기 되돌아오지 않게
 const street = (w, o, R) => { let b = null; for (let i = 0; i < 20; i++) { const a = rnd(6.28), p = openAt(w, o[0] + Math.sin(a) * R, o[1] + Math.cos(a) * R, 5, .45); if (!p || zone(p[1]) !== zone(o[1])) continue; b = p; if (zone(p[1]) || outside(p[0], p[1])) return p; } return b || [o[0], o[1]]; };
@@ -72,13 +72,13 @@ export const rile = (w, c, f, S, i = 0) => { // 이야기하던 그 사람이 �
 const track1 = (c, f) => { if (c.wk && Math.hypot(f.x - c.wk.x, f.z - c.wk.z) > .5) { c.wk.x = r2(f.x); c.wk.z = r2(f.z); } }; // 걸어오는 사람을 표시가 따라간다
 
 // ---------- 시작과 끝 ----------
-const AGAIN = 600;
+const AGAIN = 600, HARD = new Set(['fight', 'sneak', 'hold']), mild = g => Array.isArray(g.s) && !g.s.some(s => !s.x && HARD.has(s.k)); // 그 직업 첫 일감은 싸움이나 숨어들기가 없는 것으로 준다
 export function startGig(w, c, id) {
-  const L = GIGS[c.j]; if (!L) return false; const R = jrank(c), ok = L.filter(g => (id ? g.id === id : !g.main) && (g.lv || 1) <= R && (!g.when || g.when(w, c))), T = c._gigT ||= {}, l = ok.filter(g => g.id !== c._lg && w.t - (T[g.id] ?? -1e9) > AGAIN), G = pick(id || l.length ? id ? ok : l : ok.sort((a, b) => (T[a.id] ?? -1e9) - (T[b.id] ?? -1e9)).slice(0, 1)) || L.find(g => g.id === id); if (!G) return false; c._lg = G.id; T[G.id] = w.t; /* 방금 한 일감은 한동안 안 나온다 */
+  const L = GIGS[c.j]; if (!L) return false; const R = jrank(c), ok = L.filter(g => (id ? g.id === id : !g.main) && (g.lv || 1) <= R && (!g.when || g.when(w, c)) && (!c._kn || Array.isArray(g.who) && !g.wat)), ez = id || c.bot || c.jx?.[c.j] > 0 ? [] : ok.filter(mild), T = c._gigT ||= {}, l = (ez.length ? ez : ok).filter(g => g.id !== c._lg && w.t - (T[g.id] ?? -1e9) > AGAIN), G = pick(id || l.length ? id ? ok : l : ok.sort((a, b) => (T[a.id] ?? -1e9) - (T[b.id] ?? -1e9)).slice(0, 1)) || L.find(g => g.id === id); if (!G) return false; c._lg = G.id; T[G.id] = w.t; /* 방금 한 일감은 한동안 안 나온다 */
   const v = {}; for (const k in G.v || {}) v[k] = pick(G.v[k]); const S = [...(typeof G.s === 'function' ? G.s(v, w, c) : G.s)];
   c._g = { G, S, v, ents: [], npcs: [], cast: {}, pr: {}, pl: {}, nms: new Set, q: [], t0: w.t, p0: [c.x, c.z], j: c.j }; c.gig = { id: G.id, n: G.n, ...(G.main ? { main: 1 } : {}), i: -1, L: S.filter(s => !s.x).length, m: 0, msg: '', f: 0 };
   // 의뢰인: 가까이 있는 동네 사람이 먼저, 없으면 새 얼굴
-  if (G.who) { const b = G.who === '-' || G.own ? null : pick([...w.chars.values()].filter(b => idle(b) && zone(b.z) === 0 && outside(b.x, b.z) && !w.gov(b) && b.j !== c.j && D2(b, c.x, c.z) < 62 && D2(b, c.x, c.z) > 6)); let p = b; if (b && Math.random() < .75) { b.ai.path = null; b.ai.job = 'gig'; b.ai.gc = c.id; } else { const q = spotAt(w, c, G.wat || 'poi', 10, 45); p = arrive(w, c, c._g, { who: Array.isArray(G.who) ? G.who : ['동네 아저씨'], look: G.look }, 'me', q[0], q[1]); c._g.own = 1; } c.gig.f = p.id; c.gig.fn = p.n; c._g.tp = tempOf(p); c.gig.fa = [r2(p.x), r2(p.z)]; }
+  if (G.who) { const b = c._kn || G.who === '-' || G.own ? null : pick([...w.chars.values()].filter(b => idle(b) && zone(b.z) === 0 && outside(b.x, b.z) && !w.gov(b) && b.j !== c.j && D2(b, c.x, c.z) < 62 && D2(b, c.x, c.z) > 6)); let p = b; if (b && Math.random() < .75) { b.ai.path = null; b.ai.job = 'gig'; b.ai.gc = c.id; } else { const q = c._kn || spotAt(w, c, G.wat || 'poi', 10, 45); p = arrive(w, c, c._g, { who: Array.isArray(G.who) ? G.who : ['동네 아저씨'], look: G.look }, 'me', q[0], q[1]); c._g.own = 1; } c.gig.f = p.id; c.gig.fn = p.n; c._g.tp = tempOf(p); c.gig.fa = [r2(p.x), r2(p.z)]; }
   next(w, c); return true;
 }
 // 본업: J 로 받지 않고 그 자리에서 바로 시작한다. 쉬는 시간과 상관없다. o 는 어느 집, 어느 사건인지
@@ -107,7 +107,7 @@ const doing = (w, c, S, label) => { const o = S.h ? { h: S.h, mn: 1.5, lv: Math.
 export const K = {
   // 이야기: 말을 걸면 할 말이 나온다. o: [글, {go 어느 단계로, q 점수, m 돈, say 대답, need 돈, rel 사이}]
   talk: {
-    on(w, c, _, S) { let f = w.chars.get(c.gig.f); if (S.who || S.p) { const o = cast(w, _, S.p)[0], q = o ? [o.x, o.z, o.n] : at(w, c, _, S); f = S.p === '*' || o ? who(w, c, _, S, q[0], q[1]) : arrive(w, c, _, S, S.p, q[0], q[1]); _.cast['*'] = [f.id]; _.last = q; if (!S.em) f.em = ''; } if (!f) return fail(w, c, '의뢰한 사람이 떠났습니다.'); _.last = [f.x, f.z, f.n]; _.tk = f.id; mark(w, c, { x: f.x, z: f.z, n: f.n, v: '이야기하기', f: f.id, h: 1 }); dist(_, c, f.x, f.z); _.est += 5; say(w, c, `${f.n} 님과 이야기하세요`); },
+    on(w, c, _, S) { let f = w.chars.get(c.gig.f); if (S.who || S.p) { const o = cast(w, _, S.p)[0], q = o ? [o.x, o.z, o.n] : at(w, c, _, S); f = S.p === '*' || o ? who(w, c, _, S, q[0], q[1]) : arrive(w, c, _, S, S.p, q[0], q[1]); _.cast['*'] = [f.id]; _.last = q; if (!S.em) f.em = ''; } if (!f) return fail(w, c, '의뢰한 사람이 떠났습니다.'); _.last = [f.x, f.z, f.n]; _.tk = f.id; mark(w, c, { x: f.x, z: f.z, n: f.n, v: '이야기하기', f: f.id, h: 1 }); dist(_, c, f.x, f.z); _.est += 5; say(w, c, `${f.bot > 1 ? josa(f.n, '과') : `${f.n} 님과`} 이야기하세요`); },
     tick(w, c, _) { const f = w.chars.get(_.tk); if (!f) { c.tg = null; return fail(w, c, '이야기할 사람이 떠났습니다.'); } track1(c, f); },
     act(w, c, _, S) { const f = w.chars.get(_.tk); if (!f) return fail(w, c, '이야기할 사람이 떠났습니다.'); face(f, c); if (S.per) return persuade(w, c, f, { kind: S.per, need: S.need || 60, on: ok => { if (ok && S.ok) S.ok(w, c, _); if (!ok && S.no !== undefined) _.to = S.no; next(w, c, ok ? 1 : .35); } }); openTalk(w, c, f, sub(S.say || '...', _.v, c.gig), (S.o || [['알겠습니다', {}]]).map(([t, o]) => [sub(t, _.v, c.gig), typeof o === 'function' ? o(w, c, _.v) : o || {}])); },
   },
