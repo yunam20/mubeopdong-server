@@ -46,7 +46,8 @@ ACT.hsign = (w, c, t) => { // 팻말 글 바꾸기
 
 // ---------- 지나가는 사람 ----------
 const off = (w, p, line) => { p._hp && (p._hp.md = 'off'); p.em = ''; if (line) w.say(p, line); if (p.ai) { p.ai.path = null; p.ai.wait = 0; } p._hp && (p._hp.u = w.t + 24); };
-export class Passer extends Walker { // _hp: { c 거지, T 종류, i 첫마디, md 오는 중(to) 서 있음(at) 가는 중(off), x z 설 자리, u 그만둘 시각 }
+export class Passer extends Walker { constructor(w, c) { super(w, c); this.pace *= 1.35; } // 갈 길 바쁜 걸음. 보통 걸음(1.4)이면 26초 안에 못 닿아 손님이 끊긴다
+  // _hp: { c 거지, T 종류, i 첫마디, md 오는 중(to) 서 있음(at) 가는 중(off), x z 설 자리, u 그만둘 시각 }
   think() {
     const { w, c } = this, p = c._hp; if (c.stg > w.t || c.air) return; const t = p && w.chars.get(p.c); if (!p) { c._hp = { md: 'off', u: w.t + 15 }; return; }
     if (p.md === 'to') { if (!this.path && !this.go(p.x, p.z, () => { p.md = 'at'; p.t1 = w.t; if (t) this.face(t); })) { if ((p.no = (p.no || 0) + 1) > 3) p.md = 'off'; } return; }

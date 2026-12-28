@@ -20,7 +20,7 @@ export const gnm = c => c.zb === Z ? c.n : `${c.n} 경비원`; export const depO
 const hs = (w, p) => RP(w, p)._gj ||= { S: [], N: [], nx: w.t + 5, on: 0, aw: 0, f: 0, st: 0, ac: 0 };
 ENTS.gjs = { n: '흔적', s: [.5, .3, .5], hp: 9999, loose: 1, mdl: 1, ev: 1, gjv: 1 };
 HOOK.gmate = (w, c, p) => { const q = w.rp?.[p]?.gj; return !!q && q.g === c.id; }; { const o = HOOK.key; HOOK.key = (w, c, p) => !!o?.(w, c, p) || HOOK.gmate(w, c, p); }
-HOOK.gkd = (w, c, e) => { const p = c.zb === Z && post(w, c); return !!p && e.k === 'kdoor' && inRect(PROP[p].r, e.x, e.z, 1); }; // 회사 경비는 맡은 집 키패드 문을 열 수 있다
+HOOK.gkd = (w, c, e) => { if (c.gg && e.k === 'kdoor' && w.chars.get(e.o)?.gg === c.gg) return true; const p = c.zb === Z && post(w, c); return !!p && e.k === 'kdoor' && inRect(PROP[p].r, e.x, e.z, 1); }; // 회사 경비는 맡은 집 키패드 문을 열 수 있다. 같은 갱단은 진짜 문처럼 식구의 키패드 문도 연다
 export const boss = (w, p) => { const q = w.rp?.[p]?.gj, o = q && w.chars.get(q.o); return o && !o.bot ? o : null; };
 const tellO = (w, p, m, k = '') => { const o = boss(w, p); if (o) { w.note(o, m, k); ping(w, o, 'notice'); } }, gd = (w, p) => { const q = w.rp?.[p]?.gj; return q && w.chars.get(q.g); };
 

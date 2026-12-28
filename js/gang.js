@@ -54,7 +54,9 @@ BJOB.war = (B, w, c) => {
 
 // ---------- 지시 ----------  w.ag = { 갱단 또는 cop: [구역 번호, 끝나는 때, 시킨 사람] }
 export const order = (w, g, i, sec, by) => { (w.ag ||= {})[g] = [i, r2(w.t + sec), by || 0]; };
-export const idle = c => c.bot === 1 && c.ai && c.ko <= 0 && c.ja <= 0 && !c.pf && !c.ai.raidP && !c.ai.foe && !['war', 'raid', 'chase', 'seize', 'esc', 'mug', 'hunt', 'beat'].includes(c.ai.job) && !c.ai.own;
+// 사람에게 말을 걸러 가거나 대답을 기다리거나 사람 일을 돕는 중인 봇은 싸움터로 불려 가지 않는다
+export const mine2 = c => !!c.hir || ['esc', 'visit', 'wait', 'gig', 'call', 'mhlp', 'mhold', 'mgo', 'grab', 'gjheld', 'hcrew', 'rhands', 'jtr', 'phand', 'cas', 'ckq', 'pvgang'].includes(c.ai?.job);
+export const idle = c => c.bot === 1 && c.ai && c.ko <= 0 && c.ja <= 0 && !c.pf && !c.ai.raidP && !c.ai.foe && !['war', 'raid', 'chase', 'seize', 'mug', 'hunt', 'beat'].includes(c.ai.job) && !c.ai.own && !mine2(c);
 export const send = (w, L, i, n, sec) => { const [x, z] = flagAt(w, i); L.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, n).forEach(b => b.ai.war(i, sec)); };
 ACT.order = (w, c, i) => { // 두목은 갱단원을, 서장은 경찰을 보낸다
   const A = AREAS[i | 0], g = c.j === 'mobboss' ? c.gg : c.j === 'chief' ? 'cop' : ''; if (!A || !g) return; const no = HOOK.noWar?.(w, i | 0, g); if (no) return w.note(c, no + '.', 'bad'); if (w.t - (c.orT ?? -99) < 30) return w.note(c, `${Math.ceil(30 - (w.t - c.orT))}초 뒤에 다시 시킬 수 있습니다.`, 'bad'); c.orT = w.t; i |= 0;

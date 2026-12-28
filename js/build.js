@@ -2,9 +2,9 @@
 // 놓은 물건 e.d 에 쓰는 칸: ln 이어 둔 것의 번호, du 몇 초 동안(0 다시 누를 때까지), wt 누른 뒤 기다림, who 누가 밟으면(0 누구나, 1 우리 편, 2 모르는 사람), cx 줄이 끊김, st 켜 둔 상태
 //   이어진 쪽: lnk 이어져 있음, fl 언제까지 바뀌어 있나, no 평소에 열려 있음, on 지금 도는 중, off 꺼짐, sy·t0 회전문이 돌기 시작한 방향과 때. by 대신 놓아 준 사람
 // 사람 c.bpl = 같이 지어도 되는 사람들. 되돌리기 목록 c._bzbu 와 짓는 차례 c._bzbq 는 방장만 안다
-import { ENTS, PROPS, PROP, SPOTS, SPAWN, BUILDINGS, MAX_ENTS, money, josa, zone, floorAt } from './data.js';
-import { ACT, DONE, HOOK, World, r2, ang, num, inRect, nearEnt, spend, costOf, eyeOf, clean, calmIn } from './sim.js';
-import { doors, staticsAt, near, box } from './world.js';
+import { ENTS, PROPS, PROP, SPOTS, SPAWN, BUILDINGS, MAX_ENTS, money, josa, zone, floorAt, SECRETS } from './data.js';
+import { ACT, DONE, HOOK, World, r2, ang, num, inRect, nearEnt, spend, costOf, eyeOf, clean, calmIn, rnd } from './sim.js';
+import { doors, staticsAt, near, box, findPath } from './world.js';
 import { mate, begin, HOWN } from './rich.js'; import { METER, outOf } from './richdata.js'; import { ROUTES } from './truck.js'; 
 
 Object.assign(ENTS, {
@@ -316,3 +316,10 @@ export const mirrorX = L => L.map(q => { const X = q[6], a = q[4]; return [q[0],
 export function cheatBld(w, me) {
   const P = PROPS.filter(p => { const o = w.chars.get(w.pr[p.id].o); return o?.bot && p.r[2] - p.r[0] < 14; }), full = p => [...w.ents.values()].filter(e => homeAt(e.x, e.z) === p).length; P.sort((a, b) => full(a) - full(b)); for (const p of P) { const o = w.chars.get(w.pr[p.id].o), F = autoFit(w, o, STARTER[2].l, p); if (!F || F.Q.bad || F.Q.all || F.Q.same) continue; const b = { L: F.Q.P, ids: new Map, O: o.id, put: [], pay: 0, bad: 0 }; for (const q of F.Q.P) { const e = put(w, o, o, q, q.X); b.ids.set(q.i, e.id); b.put.push([e.id, 0]); } stop(w, o, b, ''); const [x, z] = turnAt(F.x + .7, F.z + .7, F.x, F.z, F.a); w.spawn('print1', r2(x), 0, r2(z), 0, o.id, { c: 300 }); const s = F.Q.P[3]; return [p.n, s.x + Math.sin(s.yw) * 1.4, s.z + Math.cos(s.yw) * 1.4, s.yw]; } return null;
 }
+// 어디로도 길이 없는 봇(ai.js 가 여덟 번 내리 길을 못 찾으면 부른다): 정말 갇혔으면 앞을 막은 것을 밀고 나온다. 그래도 안 되면 보는 사람이 없을 때 길로 돌아온다
+HOOK.lost = (B, w, c) => {
+  if (c.bot && !c.st && up(c) && zone(c.z) < 2) { const o = { x: c.x, y: c.y, z: c.z }; w.push(o, w.around(c.x, c.z), .3, 1.8); if (Math.hypot(o.x - c.x, o.z - c.z) > .06) for (let k = 0; k < 40; k++) { const a = k * 2.4, d = .5 + k * .05, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d, q = { x, y: c.y, z }; w.push(q, w.around(x, z), .34, 1.8); if (Math.hypot(q.x - x, q.z - z) < .03 && w.clear(c.x, 1.4, c.z, x, 1.4, z, 'wall', .1)) { w.teleport(c, x, z, c.y); B.lost = 0; return; } } } // 침대나 새로 놓인 가구 속에 끼었으면 바로 옆으로 나온다
+  if (B.lost < 8) return; B.lost = 0; if (!c.bot || c.zb || c.pf || c.hir || c.il || zone(c.z) > 1 || !up(c)) return; const g = zone(c.z) ? [-19.4, 73] : [0, 3]; w.cols(); if (findPath(c.x, c.z, g[0], g[1], w.dyn, { near: true, door: () => .5, ent: id => { const e = w.ents.get(id); return e?.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e)) ? .5 : Infinity; } })) return void (B.stk = 0);
+  const e = [...w.ents.values()].find(e => (e.k === 'vendx' || e.k === 'cabx') && D2(e, c) < 6 && SECRETS.some(s => s.r && inRect(s.r, c.x, c.z) && inRect(s.r, e.x, e.z, 1.2))) || w.ents.get(trapped(w, c)); if (e) { if (w.t - (B.lsT ?? -99) > 9) { B.lsT = w.t; openFor(w, e, 9); } return; }
+  if ((B.stk = (B.stk || 0) + 1) < 4 || [...w.chars.values()].some(o => !o.bot && w.dist(o, c) < 45 && w.sees(o, c))) return; B.stk = 0; w.teleport(c, g[0] + rnd(-1, 1), g[1] + rnd(-1, 1));
+};

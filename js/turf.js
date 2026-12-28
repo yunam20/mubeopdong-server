@@ -6,7 +6,7 @@ import { flagAt, openAt } from './play4.js';
 import { ping, ach, gain, track } from './play3.js';
 import { skill } from './play7.js';
 import { BJOB } from './ai.js';
-import { hush, FLR, members, bossOf, zonesOf, order, send, idle, feeOf } from './gang.js';
+import { mine2, hush, FLR, members, bossOf, zonesOf, order, send, idle, feeOf } from './gang.js';
 import { guard, squad, dismiss, HOSTILE } from './guard.js';
 import { ROUTES } from './truck.js';
 const r4 = v => Math.round(v * 1e4) / 1e4; // 틱마다 조금씩 쌓는 값. r2 로 하면 틱이 잦을수록 어긋난다
@@ -67,7 +67,7 @@ export function start(w, i, g, by, npc) {
   for (let k = 0; k < Math.max(few, !(s.n > 0) && D.length && D.every(b => b.bot && !near(w, b, i, 45)) ? 1 : 0); k++) post(w, i, d, 'tfh', 8, 13); if (!w.ag?.[g] || w.ag[g][0] !== i) order(w, g, i, TF.len, by?.id || 0); order(w, d, i, TF.len, 0); help(w, i, s); if (w.gwT?.cop && Math.random() < .6) w.gwT.cop.t = Math.min(w.gwT.cop.t, w.t + rnd(35, 70)); // 싸움 소리를 듣고 봇 경찰이 온다
   if (npc) for (let k = 0; k < npc; k++) post(w, i, g, 'tfa', 19, 26);
 }
-function help(w, i, s) { const f = s.f; for (const g of [f.g, f.d]) { const L = members(w, g).filter(b => idle(b) && near(w, b, i, 150)), on = members(w, g).filter(b => b.bot && b.ai?.job === 'war' && b.ai.wi === i).length; if (L.length + on < 2) L.push(...members(w, g).filter(b => !L.includes(b) && b.bot === 1 && b.ai && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.foe && !b.ai.raidP && b.ai.job !== 'war' && !b.ai.own && near(w, b, i, 150))); send(w, L, i, Math.max(0, 3 - on), TF.len); } }
+function help(w, i, s) { const f = s.f; for (const g of [f.g, f.d]) { const L = members(w, g).filter(b => idle(b) && near(w, b, i, 150)), on = members(w, g).filter(b => b.bot && b.ai?.job === 'war' && b.ai.wi === i).length; if (L.length + on < 2) L.push(...members(w, g).filter(b => !L.includes(b) && b.bot === 1 && b.ai && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.foe && !b.ai.raidP && b.ai.job !== 'war' && !b.ai.own && !mine2(b) && near(w, b, i, 150))); send(w, L, i, Math.max(0, 3 - on), TF.len); } }
 function end(w, i, how) { // win 뺏음, def 지킴, cop 경찰이 말림, off 물러남
   const s = zs(w, i), A = AREAS[i], f = s.f, W = H(w).z[A.id] || { who: {} }; delete s.f; s.tr = r2(w.t + TF.rest); s.x = 0; for (const g of [f.g, f.d]) if (w.ag?.[g]?.[0] === i) delete w.ag[g]; for (const k of ['tfh', 'tfa']) dismiss(w, k + i);
   for (const c of w.chars.values()) if (c.pg?.k === 'tpaint' && c.pg.a[0] === i || c.pg?.k === 'tstop') c.pg = null; for (const g of [f.g, f.d]) for (const b of members(w, g)) if (b.bot && b.ai?.job === 'war' && b.ai.wi === i) { b.ai.job = null; b.ai.wait = 1; }

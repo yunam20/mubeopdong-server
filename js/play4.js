@@ -19,12 +19,13 @@ const START = {
   zombie(w, e) { const ps = people(w).filter(c => alive(c) && !zone(c.z)), n = Math.min(22, 9 + ps.length * 4); e.n = 0; for (let i = 0; i < n; i++) w.later(i * .9, () => { if (w.evt?.k !== 'zombie') return; const t = pick(ps.length ? ps : [{ x: -3, z: 6 }]), p = around(w, t.x, t.z, 14, 26); if (p) { const c = mob(w, { n: '좀비', j: pick(['hobo', 'citizen', 'cook', 'medic', 'miner', 'guard']), zb: 1, x: p[0], z: p[1], cl: i % 8 }); c.hp = 60; w.emit('poof', { x: p[0], y: .4, z: p[1] }); } }); },
   rain(w, e) { e.x = -3; e.z = 4; }, meteor(w, e) { const p = e.at || spots(w); e.x = p[0]; e.z = p[1]; }, dark(w, e) { w.dark = e.u; w.emit('blk', {}); },
   boss(w, e) { const p = openAt(w, 0, -30, 6, 1.2) || [0, -30], n = people(w).length, g = gnear(...p) || p, c = mob(w, { n: '거인', j: 'boxer', zb: 2, sz: GSZ, x: g[0], z: g[1] }); c.hp = e.mx = GHP(n); c.dm = {}; e.id = c.id; w.emit('gi', { id: c.id, k: 'rise', x: c.x, z: c.z }); },
-  truck(w, e) { HOOK.tkGo(w, e); }, disco() { }, lowg() { }, duckr(w, e) { e.x = -3; e.z = 4; },
+  truck(w, e) { HOOK.tkGo(w, e); }, disco() { }, lowg() { }, duckr(w, e) { e.x = -3; e.z = 4; ducks(w); },
 };
 export function startEvent(w, k, o = {}) { const E = EVENTS[k]; if (!E) return; if (w.evt) endEvent(w); const e = w.evt = { k, u: r2(w.t + E.t), ...o }; w.all(`${E.n}! ${E.d}.`, 'ev'); w.emit('ev', { k }); START[k](w, e); w.dirty = true; }
+const ducks = w => { for (const q of [...w.ents.values()]) if (q.k === 'dk') w.kill(q); }; // 안 주운 고무 오리는 5분 뒤에 치운다. 두면 비가 올 때마다 쉰 마리씩 쌓인다
 export function endEvent(w) {
-  const e = w.evt; if (!e) return; w.evt = null; w.evT = rnd(200, 320); if (e.k === 'zombie') { const l = [...w.chars.values()].filter(c => c.zb === 1); for (const c of l) { w.emit('poof', { x: r2(c.x), y: r2(c.y + .8), z: r2(c.z) }); w.removeChar(c); } w.all('해가 떴습니다. 좀비가 사라졌습니다.'); }
-  if (e.k === 'boss') { const c = w.chars.get(e.id); if (c) { w.all('거인이 김 속으로 사라졌습니다.'); w.emit('gi', { id: c.id, k: 'gone', x: r2(c.x), z: r2(c.z) }); w.removeChar(c); } } if (e.k === 'truck') HOOK.tkEnd(w, e);
+  const e = w.evt; if (!e) return; if (e.k === 'duckr') w.later(300, () => { if (w.evt?.k !== 'duckr') ducks(w); }); w.evt = null; w.evT = rnd(200, 320); if (e.k === 'zombie') { const l = [...w.chars.values()].filter(c => c.zb === 1); for (const c of l) { w.emit('poof', { x: r2(c.x), y: r2(c.y + .8), z: r2(c.z) }); w.removeChar(c); } w.all('해가 떴습니다. 좀비가 사라졌습니다.'); }
+  if (e.k === 'boss') { const c = w.chars.get(e.id); if (c) { c.ai?.drop?.(0); w.all('거인이 김 속으로 사라졌습니다.'); w.emit('gi', { id: c.id, k: 'gone', x: r2(c.x), z: r2(c.z) }); w.removeChar(c); } } if (e.k === 'truck') HOOK.tkEnd(w, e);
 }
 const TICK = {
   rain(w, e, dt) { if ((e.a = (e.a || 0) - dt) > 0) return; e.a = .42; const a = rnd(6.28), d = Math.sqrt(Math.random()) * 11, x = r2(e.x + Math.sin(a) * d), z = r2(e.z + Math.cos(a) * d); w.spawn('cash', x, 15, z, rnd(6), 0, { v: 6 + Math.floor(rnd(18)), dp: 1, a: 1 }).vy = -2; },

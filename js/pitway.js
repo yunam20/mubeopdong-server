@@ -101,6 +101,7 @@ export function gang(w, p0) {
 BJOB.pvgang = (B, w, c) => {
   const e = w.ents.get(B.pvm), d = e?.d; if (B.path) return; if (!d || !d.s || !d.gn || c.wt > 0 || w.t > B.pvu) { B.job = null; c.w = 'hand'; return; } const x = e.x + (c.id % 2 ? .6 : -.6);
   if (d.s === 2) { const f = floorOf(w, d.i); if (!f) { B.job = null; return; } const p = d.t, R = (w._rd ||= {})[p]; if (!R || w.t - R.t > 60) { const D = DR[p].map(i => [i, outOf(i, 1.5)]); w._rd[p] = { pid: p, t: w.t, m: [], n: 0, D, mt: D[0][1], plan: 'loud', ph: 'go', g: w.t, dn: 0, got: 0, v: 0, tk: {}, at: {} }; } B.job = null; c.pvh = p; w.teleport(c, f.x, f.z, f.y); w.snd('hatch', f.x, f.z); begin(w, c, p, 'dig'); w._rd[p].t = w.t; B.raid(p); if (B.rr === 'look') B.rr = 'side'; w.say(c, pick(['올라왔다! 챙겨!', '여기다! 빨리!']), 'yell'); return; }
+  if (mayDig(w, c, d.t)) { w.say(c, pick(['에이, 벌써 털린 집이네', '오늘은 접자'])); B.job = null; c.w = 'hand'; return shut(w, d.i); } // 그새 다른 도둑이 다녀간 집이면 헛곡괭이질을 하지 않고 접는다
   if (D2(c, x, 61.4) > .9) { if (!B.go(x, 61.4, null, 1)) B.wait = 1; return; } c.w = 'pickaxe'; B.face({ x: e.x, z: e.z }); if (w.t < (B.pvT || 0)) return; B.pvT = w.t + rnd(1.5, 2.1); const k = Math.random() < .6 ? [...d.cr].sort((a, b) => KIND[a[3]].ny - KIND[b[3]].ny)[0] : pick(d.cr); c.fT = w.t; const q = Math.random() < .75 ? 3 : 2; HOOK.pvdig(w, c, e, k, q, .6);
 };
 // 폭탄을 굴 입구에 터뜨리면 땅굴이 무너진다

@@ -25,8 +25,8 @@ export class Brain {
   }
   leg(x, z, on, run = 0, opt) {
     const { w, c } = this; opt = opt || {}; const door = i => { const d = w.dr[i]; return d.o || !d.l || w.canKey(c, doors[i]) || inside(w, c, i) ? .5 : opt.pick ? 4 : Infinity; };
-    w.cols(); const p = findPath(c.x, c.z, x, z, w.dyn, { door, near: !opt.breach, av: this.av?.u > w.t ? this.av.m : null, ent: opt.breach ? id => { const e = w.ents.get(id); return !e || e.o === c.id && e.k === 'kdoor' ? .5 : e.k === 'kdoor' && c.inv.crack ? 6 : 14; } : id => { const e = w.ents.get(id); return e && e.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e)) ? .5 : Infinity; } });
-    if (!p) { this.path = null; return false; } const l = p[p.length - 1]; if (!opt.breach && !l.ent && Math.hypot(x - l.x, z - l.z) < 1.1 && clearWalk(l.x, l.z, x, z, w.dyn)) { if (l.door < 0 && p.length > 1 && clearWalk(p[p.length - 2].x, p[p.length - 2].z, x, z, w.dyn)) p.pop(); p.push({ x, z, door: -1, ent: 0 }); } // 칸 가운데가 아니라 가려던 자리에 선다
+    w.cols(); const p = findPath(c.x, c.z, x, z, w.dyn, { door, near: !opt.breach, av: this.av?.u > w.t ? this.av.m : null, ent: opt.breach ? id => { const e = w.ents.get(id); return !e || e.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e)) ? .5 : c.gg && w.chars.get(e.o)?.gg === c.gg ? Infinity : e.k === 'kdoor' && c.inv.crack ? 6 : 14; } : id => { const e = w.ents.get(id); return e && e.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e)) ? .5 : Infinity; } });
+    if (!p) { this.path = null; this.lost = (this.lost || 0) + 1; HOOK.lost?.(this, w, c); return false; } this.lost = 0; const l = p[p.length - 1]; if (!opt.breach && !l.ent && Math.hypot(x - l.x, z - l.z) < 1.1 && clearWalk(l.x, l.z, x, z, w.dyn)) { if (l.door < 0 && p.length > 1 && clearWalk(p[p.length - 2].x, p[p.length - 2].z, x, z, w.dyn)) p.pop(); p.push({ x, z, door: -1, ent: 0 }); } // 칸 가운데가 아니라 가려던 자리에 선다
     let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); this.jog = !run && this.job && L > 26 ? 1 : 0; // 일이 있어 멀리 갈 때는 뛴다
     this.path = p; this.pi = Math.min(1, p.length - 1); if (this.pi && p[1].door < 0 && !p[1].ent && Math.hypot(p[0].x - c.x, p[0].z - c.z) > .12 && !clearWalk(c.x, c.z, p[1].x, p[1].z, w.dyn)) this.pi = 0; this._v = w.dyn.v; this.on = on || null; this.run = run; this.opt = opt; this.nook = null; c.st = null; if (c.em) c.em = ''; return true;
   }
@@ -38,6 +38,7 @@ export class Brain {
     if (this.stuck === 2) { const L = Math.hypot(q.x - c.x, q.z - c.z) || 1, k = cell(c.x + (q.x - c.x) / L, c.z + (q.z - c.z) / L), m = {}; for (const d of [0, 1, -1]) if (k + d >= 0) m[k + d] = 9; this.av = { u: w.t + 14, m }; return void this.re(); }
     this.stuck = 0; this.path = null; this.on = null; if (['come', 'flee', 'watch', 'loot'].includes(this.job)) this.job = null; this.wait = rnd(.4, 1.4);
   }
+  nope() { this.path = null; this.on = null; this.wait = rnd(2, 4); if (this.raidP) this.flee(); else if (this.job === 'burg') this.job = null; } // 손을 댈 수 없는 문이다(방금 털린 집): 문 앞에서 헛손질하지 않고 돌아선다
   come(t) { this.job = 'come'; this.wait = 0; this.go(t.x + rnd(-1.6, 1.6), t.z + rnd(-1.6, 1.6), () => { this.job = null; this.wait = 9; this.c.em = this.c.j === 'hobo' ? 'dance' : ''; }, 1); }
   raid(pid) {
     const { w, c } = this; this.raidP = { pid, u: w.t + 75 }; this.job = 'raid'; c.inv.pistol = 1; c.am.pistol = 99; c.inv.pick = 9; c.w = 'pistol'; c.st = null; this.raidGo();
@@ -47,7 +48,7 @@ export class Brain {
     const t = pr.find(e => e.d.c > 20) || pr[0]; if (!t || w.t > this.raidP.u) return this.flee();
     if (!this.go(t.x, t.z, () => { if (this.w.ents.get(t.id)?.d.c > 0) { ACT.take(w, c, t.id); w.say(c, pick(['감사합니다~', '잘 먹겠습니다', 'ㅋㅋㅋㅋㅋ', '이게 다 얼마야']), 'say'); this.wait = 1; this.raidP.got = 1; if (pr.filter(e => e.d.c > 20).length) return this.raidGo(); } this.flee(); }, 1, { pick: 1, breach: 1 })) this.flee();
   }
-  flee() { if (this.c.j === 'addict') { this.job = null; return void this.hunt(); } const c = this.c, rp = this.raidP?.pid || c.sg?.p; const L = [[-1.5, 24], [20, 24], [-22, 11], [24, -10], [-14.6, 2.3], [-46, 6], [44, 2]]; this.raidP = null; this.job = 'flee'; const far = rp ? L.filter(h => { const r = PROP[rp].r; return Math.hypot(Math.max(r[0] - h[0], 0, h[0] - r[2]), Math.max(r[1] - h[1], 0, h[1] - r[3])) > 22; }).sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.z) - Math.hypot(b[0] - c.x, b[1] - c.z)).slice(0, 3) : [], h = pick(far.length ? far : L); this.go(h[0], h[1], () => { this.job = null; this.wait = 8; if (c.loot) c.loot = 0; if (c.wt <= 0) c.w = 'hand'; }, 1, rp ? { pick: 1, breach: 1 } : undefined) || (this.job = null); }
+  flee() { if (this.c.j === 'addict') { this.job = null; return void this.hunt(); } const c = this.c, rp = this.raidP?.pid || c.sg?.p; const L = [[-1.5, 24], [20, 28.4], [-22, 11], [24, -10], [-14.6, 2.3], [-46, 6], [44, 2]]; this.raidP = null; this.job = 'flee'; const far = rp ? L.filter(h => { const r = PROP[rp].r; return Math.hypot(Math.max(r[0] - h[0], 0, h[0] - r[2]), Math.max(r[1] - h[1], 0, h[1] - r[3])) > 22; }).sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.z) - Math.hypot(b[0] - c.x, b[1] - c.z)).slice(0, 3) : [], h = pick(far.length ? far : L); this.go(h[0], h[1], () => { this.job = null; this.wait = 8; if (c.loot) c.loot = 0; if (c.wt <= 0) c.w = 'hand'; }, 1, rp ? { pick: 1, breach: 1 } : undefined) || (this.job = null); }
   watchPit() { const s = pick(SEATS); this.job = 'watch'; if (!this.go(s[0] + rnd(-.5, .5), s[1] + rnd(-.3, .3), () => { this.face({ x: -8, z: 74 }); this.wait = 2; }, 1)) this.job = null; }
   loot(e) { this.job = 'loot'; this.lt = e.id; this.wait = 0; const a = rnd(6.3); if (!this.go(e.x + Math.sin(a) * 1.3, e.z + Math.cos(a) * 1.3, () => { if (this.w.ents.has(e.id)) { this.face(e); ACT.open(this.w, this.c, e.id); this.wait = 9; } this.job = null; }, 1)) this.job = null; }
   scared(by) { if (this.c.wt > 0 && this.job !== 'flee' && Math.random() < .5) this.flee(); }
@@ -67,13 +68,13 @@ export class Brain {
         if (!d.o && L < 1.5) {
           if (!d.l || w.canKey(c, D) || inside(w, c, p.door)) { d.l = 0; d.o = 1; d.t = w.t + 4; d.rl = w.canKey(c, D) && D.p ? 1 : 0; w.snd('door', D.x, D.z); }
           else if (w.cop(c) && D.p && w.pr[D.p].w > w.t) { ACT.breach(w, c, p.door); return; }
-          else if (this.opt.pick) { c.inv.pick = c.inv.pick || 3; ACT.pick(w, c, p.door); c.yw = Math.atan2(-(D.x - c.x), -(D.z - c.z)); if (c.pg) { c.pg.d = (c.j === 'thief' ? 6 : 9) * (D.p && [1, .7, 1, 1.6, 2.4][HOOK.grade?.(w, p.door)] || 1); } return; } else { this.path = null; this.wait = 1; return; }
+          else if (this.opt.pick) { c.inv.pick = c.inv.pick || 3; ACT.pick(w, c, p.door); c.yw = Math.atan2(-(D.x - c.x), -(D.z - c.z)); if (c.pg) { c.pg.d = (c.j === 'thief' ? 6 : 9) * (D.p && [1, .7, 1, 1.6, 2.4][HOOK.grade?.(w, p.door)] || 1); } else this.nope(); return; } else { this.path = null; this.wait = 1; return; }
         }
       }
       if (p.ent) {
         const e = w.ents.get(p.ent); if (e && !(e.d.op > w.t)) {
           const L = Math.hypot(e.x - c.x, e.z - c.z); if (L < 2.2) {
-            if (e.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e))) { e.d.op = w.t + 3; w.dirty = true; } else if (this.opt.breach && e.k === 'kdoor' && c.inv.crack) { ACT.hack(w, c, e.id); return; }
+            if (e.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e))) { e.d.op = w.t + 3; w.dirty = true; } else if (this.opt.breach && e.k === 'kdoor' && c.inv.crack) { ACT.hack(w, c, e.id); if (!c.pg) this.nope(); return; }
             else if (this.job === 'seize' && ENTS[e.k].pr && w.laws.printer) { ACT.seize(w, c, e.id); return; } else if (this.opt.breach) { if (this.pi === this.path.length - 1 && (ENTS[e.k].pr || ENTS[e.k].rack)) { this.end(); return; } c.yw = Math.atan2(-(e.x - c.x), -(e.z - c.z)); if (w.t - (c.fT || 0) > .4) { c.fT = w.t; w.hitEnt(e, 14, c); w.emit('f', { id: c.id, w: c.w === 'hand' ? 'hand' : c.w, h: [[e.x, e.y + 1, e.z, 1]] }); } return; } else { this.path = null; return; }
           }
         }

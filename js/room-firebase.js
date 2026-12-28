@@ -4,6 +4,7 @@ const SDK = 'https://www.gstatic.com/firebasejs/11.1.0/', GAP = 100; // 1초에 
 import { isSv, hash } from './hostrec.js';
 export const svPeer = code => hash('peer' + code).slice(0, 24); // 전용 서버가 쓰는 자리는 정해져 있다. 손님은 그 자리만 받아서 다른 손님 것까지 내려받지 않는다
 export const sigOf = code => 'r' + hash('rtc' + code); // 직접 잇기 전에 서로를 찾는 자리(room-direct.js). 방 코드를 아는 사람만 안다. 칸 모양은 방과 같아서 규칙을 바꿀 것이 없다
+export async function peekFb(cfg, code) { const r = await fetch(`${cfg.databaseURL}/rooms/${code}.json`, { signal: AbortSignal.timeout(5000) }); if (!r.ok) return null; return Object.values(await r.json() || {}).map(v => { try { return JSON.parse(v.n); } catch { return ''; } }).filter(v => typeof v === 'string' && v); } // 들어가기 전에 누가 있는지만 본다. 내용은 원래 거기에 없다
 export async function fbRoom(cfg, code) { const only = isSv(code) > 0 && svPeer(code);
   const [{ initializeApp }, D] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-database.js')]), db = D.getDatabase(initializeApp({ databaseURL: cfg.databaseURL }, 'room' + Math.random()));
   const me = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''), room = D.ref(db, 'rooms/' + code), my = D.child(room, me), P = new Map([[me, { peer: me, sameTab: true, presence: {} }]]), raw = new Map(), off = [];
