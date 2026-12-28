@@ -1,6 +1,6 @@
 // 습격: 모여서, 맡은 일을 나누고, 망보고, 돈을 챙겨 달아난다. 매번 방법이 다르다
 import { PROP, ENTS, josa, money, zone } from './data.js';
-import { doors } from './world.js';
+import { doors } from './world.js'; import './firstrule.js'; import './rich.js';
 import { ACT, HOOK, rnd, pick, inRect } from './sim.js';
 import { openAt } from './play4.js';
 import { Brain } from './ai.js';
@@ -44,3 +44,5 @@ HOOK.getaway = B => { // 훔친 돈을 들었으면 집에서 충분히 멀어�
   const { w, c } = B, r = PROP[c.sg.p]?.r; if (!r || zone(c.z)) return 0; if (B.job === 'flee' && B.path) { B.rtg = 0; HOOK.raidStep(B); if (B.path) return 1; } const g = Math.hypot(Math.max(r[0] - c.x, 0, c.x - r[2]), Math.max(r[1] - c.z, 0, c.z - r[3])); if (g > 18) return 0; if (w.t < (B.gT || 0)) return 1; B.gT = w.t + 1.5; if (B.job && B.job !== 'flee') B.job = null; B.flee(); return 1;
 };
 { const o = HOOK.downed2; HOOK.downed2 = (w, v, by, ...r) => { const R = v.ai?.raidP && w._rd?.[v.ai.raidP.pid]; if (R && R.m.includes(v.id)) { R.dn += !by && HOOK.turrOf?.(w, R.pid, v) ? 2 : 1; const l = live(w, R).filter(b => b !== v); if (l.length && R.dn >= Math.ceil(R.n / 2)) call(w, R, l[0], pick(['후퇴! 후퇴!', `${josa(v.n, '이')} 당했다! 빠져!`, '젠장, 튀어!'])); } return o?.(w, v, by, ...r); }; }
+// '문부터 부숴!' 라고 외친 습격은 정말로 문을 찬다. 걸리는 시간은 따는 것과 같다
+{ const o = ACT.pick; ACT.pick = (w, c, i) => { o(w, c, i); if (c.bot && c.pg?.k === 'pick' && w._rd?.[c.ai?.raidP?.pid]?.plan === 'loud') { c.pg.k = 'breach'; c.pg.l = '문 차는 중'; } }; }

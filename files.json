@@ -1,5 +1,5 @@
 {
- "v": 1798477796,
+ "v": 1798479087,
  "files": {
   "README.md": "8a2811ee4fe06a4df5af3026ceaba1c42ec2a94db744efd77b42ad36c8be0673",
   "js/aft.js": "5f61e13ff5c1c7afffd97f52f5f1681aa089073cb3b16afb96f1a918ce7c0243",
@@ -18,7 +18,7 @@
   "js/captain.js": "93915ba67e6fd5868957ddf9164a152fc4e6bf795f3a6bec16cdf2e1c0c7dec7",
   "js/case.js": "489a2d741091096f4443d5d7058c5f70ab32115f6f1f2fca7fb80cdfdc36edee",
   "js/casino.js": "5e10bddb82272dc0c6f489b0c328db29e79b86abc2e727e642cb3cd1854d1214",
-  "js/cheatlist.js": "60067a71d29b9d15d801a9e5118b06c135ba70f3551e6838d814c20e1c21b839",
+  "js/cheatlist.js": "94c73bc719a4f0b0600ff8b31a613cb146b5e1eeeeb1b27b84a61f8527e09a8c",
   "js/chess.js": "10a5c6b045a4fdd82556c579b935a8034ac2e9bceac7aaa486d6e9b0d8da02e0",
   "js/contract.js": "2a36d27ffbdfbc9d3025719944cfbe0799522774796fbbfc31acde827880e5ff",
   "js/ctx7.js": "03ef3dacf2f0ec096d09472db700daf8dd13f8e53ce587f1f5e7b70ecaf72bca",
@@ -29,6 +29,7 @@
   "js/dom.js": "0d42a2fbaff1291937f6561f4f313f11aac07d1925df01e31cc8a30e52cd74a8",
   "js/eclipse.js": "7875c00c2f2db280d8e89b058a2809bec352b39ceca45d18725071f6d2e0f3be",
   "js/firms.js": "57d8efe3a4f3c45a1dfd78896d2a5ad69b62d2a524dc40c4103f8a6b773c5218",
+  "js/firstrule.js": "6ff497f714985b18c378b3f71c806b2173446cabca982fd36582187142121329",
   "js/fish.js": "28c923de044f045df13e3874f9172a7146639f7535bf87e369cac7d331671f18",
   "js/gang.js": "035bba0c07867706777e16d6c45031dbdce7f8db3d7490977d942d305548f62e",
   "js/giant.js": "1e45effc0af12068d05a13d370101ee386a842a593bd39facd473cb57cbfc31c",
@@ -113,9 +114,9 @@
   "js/play3.js": "97f3ad05406cbe098ed7026b85b9789f1682c234668db594940e037c13c90cfa",
   "js/play4.js": "191088fbdc129e74fd97e9e2e536a7ababab067ee31a31c2ea149fbf880f08ea",
   "js/play5.js": "f6942157e5c18f8fb782cb686be892070b84484a0d92a1abf2d51c09ad2366fb",
-  "js/play6.js": "decb7525fb3a1dd020200ad9df2c5d4cd4a97000f61841a6f8700f8723c5cbe1",
+  "js/play6.js": "24419d12b8b1d5d6eadf386c870213edf5dd6d023f2429e30da3b7ad102bbacc",
   "js/play7.js": "7e5e6653022aca552367babaa0cce6dacb8d612700383169a26d281aff22edf3",
-  "js/raid.js": "bf23ce1ededd6b1713c19518b48b38cfefc2a920bc250c15b98ff63652fe2685",
+  "js/raid.js": "253bff2e6e23d6592e4204721c8773e29de1380aa6f6fa1f252c1552d46d6e94",
   "js/range.js": "8a91e3a3f27291836089107d58f1ef3210c68cc024ad4aa06c4bf484c7220316",
   "js/rangedata.js": "d5eb60419d3a22f3be431f992def2063d19b09d20f4e47aa5d8a95a864f198b7",
   "js/react.js": "5fbdc9869acdbd5de9e377db37c20b71a7f7cc14052e464fd3edca813b377750",
@@ -145,6 +146,7 @@
   "js/truck.js": "c37299c30ddb977efb953f360507918513f9ff0f311156d171bb9ce85550dac1",
   "js/turf.js": "f6dadf0264bd1c68ae54ba8667037427da1c6a5f98bd2d1535fca5f5b4cb35a3",
   "js/tyrant.js": "4e17b309075863c6b4ef8b5e2e2752945335c6687878619d11115a44ce0aaf46",
+  "js/weather.js": "8c31af68a0c28db0e1aace376fd677d5caa62a282bad87b3c920d6c57b77cd41",
   "js/world.js": "266a2cdc563f40940a21be79553ff447eaed91dfd9eb53caea05705306f26d3a",
   "js/yard.js": "b3719e6b90859cf02a78633242ef7626e28dd854f0fe7e27bbf8040c3176050a",
   "online.json": "b252d469e664d81085c49d0d23607ac0173603c2c0caf30f09578d9ac10046fc",
@@ -158,6 +160,6 @@
   "tools/hostrtc.mjs": "7cf238bed86215ac10028b7886c006d0a639bf988e1c702df03a4a185cb88816",
   "tools/hostup.mjs": "67c8de3dc642f6ba0d16603ac91755f4bd5a2d8f77f99a2f01a7a13c2e916752",
   "tools/hostwire.mjs": "dc13be5ed8f436c593e5bbd82d49baa164092a93b17a794dc6260c84f0e74fec",
-  "tools/rules.mjs": "c986cc88ef1eade2dc96d52f5bb0db6dffc357f5d8b71be1add769a817b7ec1c"
+  "tools/rules.mjs": "0a30279ecff403cdaba729b0b40ac9b632b5b47f7c7591d8e8885fcad03bff6d"
  }
 }

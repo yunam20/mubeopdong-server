@@ -46,7 +46,7 @@ export const REST = { ok: 180, bad: 60 }; export const rest = (w, c, s = REST.ok
 const waitT = s => s >= 60 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}` : `${s}초`;
 export function finish(w, c, k = 1) {
   if (HOOK.gigwin?.(w, c, k)) return;
-  const J = JOBW[c.j], q = c.wk; if (!q) return; const m = Math.round(workPay(c, q.m) * k); c.m += m; if (!q.main) c.wn = Math.min(99, (c.wn || 0) + 1); c.wk = null; if (!q.main) rest(w, c); ping(w, c, 'cash'); w.note(c, `${q.v} +${money(m)}${!q.main && c.wn > 1 ? ` (${c.wn}번 연속)` : ''}`, 'good'); if (!q.main && c.wo && !J.ore) w.note(c, `다음 일감은 ${waitT(REST.ok)} 뒤에 들어옵니다.`); gain(w, c, 14); track(w, c, 'work'); HOOK.work?.(w, c);
+  const J = JOBW[c.j], q = c.wk; if (!q) return; const m = Math.round(workPay(c, q.m) * k); c.m += m; if (!q.main) c.wn = Math.min(99, (c.wn || 0) + 1); c.wk = null; if (!q.main) rest(w, c); ping(w, c, 'cash'); w.note(c, `${q.v} +${money(m)}${!q.main && c.wn > 1 ? ` (${c.wn}번 연속)` : ''}`, 'good'); if (!q.main && c.wo && !J.ore && c.jx?.[c.j] > 0) w.note(c, `다음 일감은 ${waitT(REST.ok)} 뒤에 들어옵니다.`); gain(w, c, 14); track(w, c, 'work'); HOOK.work?.(w, c);
   if (J.cr && !q.f) w.crime(c, J.cr, 60); const R = Math.random();
   if (c.j === 'mayor') w.tr = Math.min(9000, w.tr + 80); if (c.j === 'scient') c.coin = Math.round(((c.coin || 0) + .012) * 1e4) / 1e4; if (c.j === 'addict' && !(c.hot > w.t)) c.hp = Math.min(100, c.hp + 25);
   if ((c.j === 'hobo' || c.j === 'hoboking') && R < .1) { const g = pick(['med', 'pick']); giveWare(c, g); w.note(c, `${{ med: '구급상자', pick: '락픽' }[g]}도 주웠습니다.`, 'good'); }
@@ -56,7 +56,7 @@ export function finish(w, c, k = 1) {
 ACT.work = (w, c, f) => { // f 게시판에서 누름. 하는 중이거나 쉬는 중에 J 를 잘못 눌러 날리지 않게 두 번 눌러야 그만둔다
   const J = JOBW[c.j]; if (!J) return; const cd = Math.ceil((c.wcd || 0) - w.t), on = c.gig || c.wk; if (!f && !(c._wo2 > w.t) && (on || c.wo && cd > 0 && !J.ore)) { c._wo2 = w.t + 4; return w.note(c, on ? `${c.gig?.n || c.wk.v}: 그만두려면 한 번 더 누르세요.` : `다음 일감은 ${waitT(cd)} 뒤에 들어옵니다. 일감을 그만 받으려면 한 번 더 누르세요.`); } c._wo2 = 0;
   if (c._g?.G.main) { const n = c.gig.n; clear(w, c); return w.note(c, `${n}: 그만뒀습니다.`); } if (c.wo) { if (c.gig || c.wk) rest(w, c, REST.bad); clear(w, c); c.wo = 0; c.wn = 0; return w.note(c, '일감을 그만 받습니다.'); } if (busyBig(w, c)) return w.note(c, '지금은 받을 수 없습니다.', 'bad');
-  c.wo = 1; c.wj = c.j; c.wn = 0; c.wkT = c.wcd || 0; ping(w, c, 'notice'); w.note(c, J.s, 'big'); if (c.wkT > w.t && !J.ore) return w.note(c, `다음 일감은 ${waitT(Math.ceil(c.wkT - w.t))} 뒤에 들어옵니다.`); if (!J.ore) assign(w, c);
+  c.wo = 1; c.wj = c.j; c.wn = 0; c.wkT = c.wcd || 0; ping(w, c, 'notice'); if (J.ore || c.wkT > w.t) w.note(c, J.s, 'big'); if (c.wkT > w.t && !J.ore) return w.note(c, `다음 일감은 ${waitT(Math.ceil(c.wkT - w.t))} 뒤에 들어옵니다.`); if (!J.ore) assign(w, c);
 };
 ACT.wdo = (w, c) => { const q = c.wk, J = JOBW[c.j]; if (!q || q.f && !q.h || c.pg || !J || Math.hypot(q.x - c.x, q.z - c.z) > 3.6 || c.y > 3) return; w.progress(c, 'work', J.d, 0, `${q.v} 중`); if (c.j === 'pirate') w.snd('mine', c.x, c.z); };
 DONE.work = (w, c) => { const q = c.wk; if (!q || Math.hypot(q.x - c.x, q.z - c.z) > 3.8) return; if (q.h) { const f = w.chars.get(q.f); if (f) { f.dn = 0; f.em = 'cheer'; f.hp = 100; w.say(f, pick(['살았다!', '고맙습니다 선생님!', '이제 걸을 수 있어요!'])); w.later(4, () => w.chars.has(f.id) && w.removeChar(f)); } } finish(w, c); };
