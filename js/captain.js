@@ -68,6 +68,7 @@ const tip = (w, c, k, m) => { const q = c._swt ||= {}; if (q[k] > w.t) return; q
 const cool = (w, id) => { const q = st(w).bk[id] ||= [170, w.t]; q[0] = Math.min(170, q[0] + (w.t - q[1]) * 65); q[1] = w.t; return q; }; // 한 사람이 한꺼번에 줄 수 있는 피해에 한도가 있다
 const guarded = (S, c, by, t) => S.p === 1 && !(S.open > t) && facing(c, by.x, by.z) > .3;
 { const o = HOOK.guard; HOOK.guard = (w, v, d, by, q = {}) => {
+  if (v.hin && by && !by.hin && st(w)?.intro > w.t) return 0; // 특공대장이 나서거나 무너지는 장면 동안은 다치지 않는다
   if (v.zb !== ZB) return o(w, v, d, by, q); const S = st(w); if (!S || S.c !== v.id || S.p > 3 || by?.zb || !(d > 0) || S.inv > w.t && S.p) return 0; if (by ? by === v : !q.boom) return 0;
   if (by && !by.hin) { tip(w, by, 'not', '대금고를 턴 사람들만 특공대장과 싸울 수 있습니다.'); return 0; } if (S.q) { w.later(0, () => mode(w.hst) && loud(w, '특공대장을 건드렸습니다.')); return 0; }
   const dist = by ? w.dist(by, v) : 0; if (dist > 26) { d *= Math.max(.1, 1 - (dist - 26) / 13); if (dist > 31) tip(w, by, 'far', '너무 멀어서 거의 안 먹힙니다. 더 가까이 가야 합니다.'); }
@@ -89,7 +90,7 @@ function next(w, by) { // 다음 모습으로
   if (p === 2) { for (const g of wallOf(w)) drop(w, g, 2.4); for (let i = men(w).length; i < Math.min(3, 1 + Math.ceil(S.n / 2)); i++) (wallOf(w).length < 2 ? shieldMan : trooper)(w, S.A.in[i % 3]); S.wn = ranks(w); } if (p === 3) w.later(3.2, () => { if (fighting(w) && S.p === 3 && S.n > 1) { say(w, L(w, 'last')); for (let i = men(w).length; i < Math.min(3, 1 + (S.n >> 1)); i++) trooper(w, S.A.in[i % 3]); } });
 }
 function fall(w, by) {
-  const S = st(w), c = cap(w); S.p = 4; S.won = 1; S.mv = null; { const h = w.hst; if (h.bk > 0) h.lv0 = r2(w.t + (crew(w).some(q => up(q) && !h.dn.includes(q.id)) ? 60 : 6)); } c.hp = 999; c.em = 'sit'; c.fl = 0; c.ai.path = null; c.w = 'hand'; sync(w, { p: 4, v: 0, mk: '', am: 0, st: 0 }); w.emit('swph', { p: 4, x: r2(c.x), y: r2(c.y), z: r2(c.z), yw: r2(c.yw) }); w.snd('metalslam', c.x, c.z); w.later(1.3, () => cap(w) && say(w, L(w, 'fall'), 0)); w._h.ow = Math.max(w._h.ow || 0, 42);
+  const S = st(w), c = cap(w); S.p = 4; S.won = 1; S.mv = null; S.intro = w.t + 2.6; { const h = w.hst; if (h.bk > 0) h.lv0 = r2(w.t + (crew(w).some(q => up(q) && !h.dn.includes(q.id)) ? 60 : 6)); } c.hp = 999; c.em = 'sit'; c.fl = 0; c.ai.path = null; c.w = 'hand'; sync(w, { p: 4, v: 0, mk: '', am: 0, st: 0 }); w.emit('swph', { p: 4, x: r2(c.x), y: r2(c.y), z: r2(c.z), yw: r2(c.yw) }); w.snd('metalslam', c.x, c.z); w.later(1.3, () => cap(w) && say(w, L(w, 'fall'), 0)); w._h.ow = Math.max(w._h.ow || 0, 42);
   for (const g of men(w)) { g.sq = 'swx'; g.hunt = 0; g.stg = w.t + .8; if (g.ai) { g.ai.al = 0; g.ai.foe = 0; g.ai.bu = 0; g.ai.last = null; g.ai.path = null; g.home = [...S.A.out]; g.ai.wait = 0; } } w.later(1, () => { for (const g of squad(w, 'swx')) g.ai?.go(...S.A.out, () => w.removeChar(g), 1); }); w.later(14, () => dismiss(w, 'swx'));
   tell(w, `특공대장을 쓰러뜨리고 열쇠를 되찾았습니다! 몫을 15% 더 받습니다. ${w.hst.sw.e === 'van' ? '트럭' : '보트'}에 타세요!`, 'big', 'bigwin'); for (const q of crew(w)) gain(w, q, 600); void by;
 }

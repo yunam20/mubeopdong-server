@@ -126,7 +126,7 @@ function finish(w, ok) {
   if (!ok) { for (const c of l) w.note(c, '달이 다시 눈을 감았습니다. 월석을 처음부터 다시 모아야 합니다.', 'bad'); return; }
   const tot = Object.values(b.dm).reduce((s, v) => s + v, 0) || 1; w.mbW = (w.mbW || 0) + 1;
   l.forEach((c, i) => {
-    const r = { d: Math.round((b.dm[c.id] || 0) / tot * 100), n: b.n, l: b.lv, s: Math.round(w.t - b.u) }; if ((b.dm[c.id] || 0) < tot / b.n * .12) return w.emit('mbres', { to: c.id, no: Math.ceil(12 / b.n), ...r });
+    const r = { d: Math.round((b.dm[c.id] || 0) / tot * 100), n: b.n, l: b.lv, tm: Math.round(w.t - b.u) }; if ((b.dm[c.id] || 0) < tot / b.n * .12) return w.emit('mbres', { to: c.id, no: Math.ceil(12 / b.n), ...r });
     ach(w, c, 'moonboss');    c.mbr = (c.mbr || 0) + 1; boxAt(w, c, X(i), Z + 3.6, 3.14, r); w.note(c, '보상 상자가 솟았습니다. 다가가서 여세요.', 'big');
   });
   w.all(`${l.map(c => c.n).join(', ')} 님이 깨어난 달을 다시 재웠습니다!`, 'ev'); HOOK.sig?.(w, 'boss', { k: 'moon', by: l.map(c => c.id) });
