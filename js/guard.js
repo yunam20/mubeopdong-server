@@ -34,7 +34,7 @@ export class Guard extends Brain {
   }
   move(dt) {
     super.move(dt); const { w, c } = this; if (c.zb === 5 && this.path && !c.pg) { /* 무거워서 느리다 */ }
-    const f = this.foe && w.chars.get(this.foe); if (!f || w.t - this.seen > .8) return; const yw = Math.atan2(-(f.x - c.x), -(f.z - c.z)); c.yw = yw; this.look = yw; if (this.path) c.fl = c.fl & 2 ? 1 : c.fl;
+    const f = this.foe && w.chars.get(this.foe); if (!f || w.t - this.seen > .8) return; const yw = Math.atan2(-(f.x - c.x), -(f.z - c.z)); c.yw = yw; this.look = yw; if (this.path) c.fl = c.fl & 2 ? 1 | c.fl & 256 : c.fl; c.fl |= 256;
     if (this.bu > 0 && w.t >= this.nx && !(c.stg > w.t)) {
       const g = WEAPONS[c.w], d = w.dist(c, f), e = this.K.er * (1 + (f.fl & 2 ? .8 : f.fl & 1 ? .3 : 0)) * (f.fl & 8 ? 1.15 : 1) + .12 / (d + 3); this.nx = w.t + g.cd * (g.cd > .5 ? 1.5 : 1.05); this.bu--; c.am[c.w] = 50; c.fqs = null; c.fqw = c.w;
       ACT.fire(w, c, yw + rnd(-e, e), Math.atan2(f.y + (f.fl & 8 ? .7 : 1.1) - c.y - EYE, d) + rnd(-e, e) * .7); if (!this.bu) { this.nx = w.t + rnd(...this.K.re); delete w.tok?.[c.id]; }

@@ -12,11 +12,11 @@ import { mad } from './tyrant.js';
 const BLADE = new Set(['machete', 'hatchet', 'dagger', 'katana', 'estoc', 'hammer', 'mace', 'saber', 'beam', 'crowbar']);
 export const danger = k => { const g = Object.hasOwn(WEAPONS, k) && WEAPONS[k]; return !!g && !g.toy && !g.use && (!!g.gun || !!g.pj || BLADE.has(k)); };
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), up = c => c.ko <= 0 && !(c.ja > 0), person = c => !c.bot && up(c) && !c.pf && !c.hin && !c.brd && !c.zb && !(c.gh > 0);
-const SOFT = new Set(['come', 'watch', 'loot', 'grab', 'visit', 'wait', 'rrun']), MINE = new Set(['grab', 'call', 'rhands', 'rstare', 'rwarn', 'rrun']);
-const able = b => b.bot === 1 && b.ai?.c === b && up(b) && !b.pf && !b.zb && !b.tmp && !b.hir && !b.hdb && !b.pg && !b.vh && !b.rd && !b.ai.foe && !b.ai.raidP && !b.sg && !b.ai.own && !(b.wt > 0) && b.em !== 'lie' && (!b.ai.job || SOFT.has(b.ai.job));
-const mate = (w, b, p) => !!(b.gg && b.gg === p.gg) || b.hir?.[0] === p.id || (HOOK.trust?.(w, p, b) || 0) > 70, set = (B, j, x) => { B.path = null; B.on = null; B.job = j; B.wait = 0; B.c.st = null; B.c.em = ''; Object.assign(B, x); }, done = (B, t = 1) => { B.job = null; B.wait = t; B.c.em = ''; };
+const SOFT = new Set(['come', 'watch', 'loot', 'grab', 'visit', 'wait', 'rrun', 'pgo', 'pduck', 'phand', 'plook', 'psee', 'nook']), MINE = new Set(['grab', 'call', 'rhands', 'rstare', 'rwarn', 'rrun', 'pgo', 'pduck', 'phand', 'plook', 'pgrd', 'psee', 'pfix', 'nook']);
+export const able = b => b.bot === 1 && b.ai?.c === b && up(b) && !b.pf && !b.zb && !b.tmp && !b.hir && !b.hdb && !b.pg && !b.vh && !b.rd && !b.ai.foe && !b.ai.raidP && !b.sg && !b.ai.own && !(b.wt > 0) && b.em !== 'lie' && (!b.ai.job || SOFT.has(b.ai.job));
+export const mate = (w, b, p) => !!(b.gg && b.gg === p.gg) || b.hir?.[0] === p.id || (HOOK.trust?.(w, p, b) || 0) > 70; export const set = (B, j, x) => { B.path = null; B.on = null; B.job = j; B.wait = 0; B.c.st = null; B.c.em = ''; Object.assign(B, x); }, done = (B, t = 1) => { B.job = null; B.wait = t; B.c.em = ''; };
 const talk = (w, b, L, ch) => { if (w.t - (w._rtT ?? -9) < .9) return; w._rtT = w.t; w.say(b, pick(L), ch); };
-function away(w, B, p, d = 13) { // 그 사람에게서 먼 쪽으로, 되도록 안 보이는 데로 달아난다
+export function away(w, B, p, d = 13) { // 그 사람에게서 먼 쪽으로, 되도록 안 보이는 데로 달아난다
   const c = B.c, a0 = Math.atan2(c.x - p.x, c.z - p.z); let best = null, bv = -9; for (let i = 0; i < 9; i++) { const a = a0 + (i - 4) * .33, q = openAt(w, c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, 4, .4); if (!q) continue; const v = Math.hypot(q[0] - p.x, q[1] - p.z) / d + (w.clear(p.x, 1.6, p.z, q[0], 1.4, q[1], 'wall', .4) ? 0 : .7) - Math.abs(i - 4) * .06 + rnd(.2); if (v > bv) { bv = v; best = q; } }
   return !!best && B.go(best[0], best[1], null, 1);
 }
@@ -68,7 +68,7 @@ ACT.rep = (w, c) => { if (!up(c) || w.gov(c)) return; HOOK.cmd(w, c, '신고', '
 const TOUGH = { hitman: .9, ninja: .6, boxer: .5, pirate: .6, gundealer: .6, guard: .9, thief: .25, hoboking: .35 }, YELP = ['으악!', '총이다!!', '살려 주세요!', '나 아무 짓도 안 했어요!', '튀어!!'], YELPB = ['으악!', '칼 치워요!', '사람 살려!', '튀어!!'];
 const HUSH = { gundealer: ['총은 넣고 얘기하시죠', '여기서 산 거 아니면 넣어 두세요'], gangster: ['뭐야, 해보자는 거야?', '그거 안 넣어?', '눈 깔아'], mobboss: ['어린애 장난감 치워라', '내 앞에서 그걸 꺼내?'], hobo: ['그거 팔면 얼마예요?', '줄 돈 없어요. 저 노숙자예요'], medic: ['다칠 사람 있으면 미리 말해요', '저 오늘 바빠요. 쏘지 마요'], cook: ['라면 드시러 온 거죠? 그렇죠?', '그거 넣어요. 면 불어요'] };
 const COOL = ['그거... 진짜예요?', '어 저 그냥 지나가던 길인데', '저기요, 그거 좀 넣으시죠', '아 깜짝이야', '왜, 왜 꺼내요?', '저 아무것도 못 봤어요'];
-const armOf = (w, b) => { const k = Object.keys(b.inv).find(k => WEAPONS[k]?.gun && (b.am[k] || 0) > 0); if (k) return k; if (GJ(b.j) || ['hitman', 'gundealer', 'pirate'].includes(b.j)) { b.inv.pistol = 1; b.am.pistol = 24; return 'pistol'; } return Object.keys(b.inv).find(k => BLADE.has(k)) || ''; };
+export const armOf = (w, b) => { const k = Object.keys(b.inv).find(k => WEAPONS[k]?.gun && (b.am[k] || 0) > 0); if (k) return k; if (GJ(b.j) || ['hitman', 'gundealer', 'pirate'].includes(b.j)) { b.inv.pistol = 1; b.am.pistol = 24; return 'pistol'; } return Object.keys(b.inv).find(k => BLADE.has(k)) || ''; };
 function scare(w, b, p) {
   const B = b.ai; if (B.job === 'call' && !mate(w, b, p) && !w.cop(b)) { hang(w, B, 1); b._rx = 0; } if (b._rx > w.t || !able(b) || mate(w, b, p)) return; b._rx = w.t + rnd(12, 18); if (w.cop(b)) return warn(w, b, p); const gun = !BLADE.has(p.w);
   if (w.cop(p)) { talk(w, b, ['왜, 왜요?', '저 아니에요!', '쏘지 마세요!']); return set(B, 'rhands', { rp: p.id, ru: w.t + 12 }); }

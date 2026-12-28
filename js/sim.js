@@ -1,6 +1,6 @@
 // 게임 규칙. 방장(호스트)의 브라우저에서만 돌고, 다른 사람은 결과를 받아 그린다.
 import { josa, ONEH, zone, DEN, BUILDINGS, landAt, SPAWN, ROOMS, SECRETS, floorAt, PROPS, PROP, SPOTS, JOBS, WEAPONS, ENTS, MAX_ENTS, GEAR, WARES, WARE, LAWS, SILLY_LAWS, CELLS, CLINIC_BEDS, JAIL_OUT, LINES, mnz, moonY, DAY_SECONDS, TRACKS, EMOTES, FURN, ORES, money, ugz, pkv, rbk, canUse, cantUse, needXp, STOCKS, jrank } from './data.js';
-import { statics, staticsAt, rayStatics, doors, doorCol, box, near, rayBox, cell, NX, NZ, W, H } from './world.js';
+import { statics, staticsAt, rayStatics, doors, doorCol, box, near, rayBox, dynNew, dynFill } from './world.js';
 const r4 = v => Math.round(v * 1e4) / 1e4; // 틱마다 조금씩 쌓는 값. r2 로 하면 틱이 잦을수록 어긋난다
 
 export const EYE = 1.62, EYEL = 1.0, R = 0.3, TALL = 1.8, LOW = 1.2, LOWT = 1.1, GRAV = 17.5, JUMP = 5.9;
@@ -56,7 +56,7 @@ export class World {
     this.t = 0; this.nj = null; this.ck = 12; this.chars = new Map(); this.ents = new Map();
     this.dr = doors.map(() => ({ o: 0, l: 0, t: 0 })); this.pr = {}; for (const p of PROPS) this.pr[p.id] = { o: 0, w: 0 };
     this.laws = { printer: 1, gun: 1, jump: 0, run: 0, dance: 0, moon: 1, curfew: 0 }; { const l = [...SILLY_LAWS].sort(() => Math.random() - .5); this.text = l.slice(0, 2); } this.tax = 10; this.tr = 1800; this.gv = { b: { pay: 0, gear: 0, guard: 0, hosp: 0, dole: 0, isle: 1 }, on: { pay: 0, gear: 0, guard: 0, hosp: 0, dole: 0, isle: 1 }, iu: 0, id: 0, pr: '', ap: 55, dp: 0, since: 0, end: 0, low: 0, saf: 0, bad: 0, ru: 0, odd: 0, per: '', od: null, wr: [], wn: 0, led: [], lt: 10 };
-    this.ev = []; this.es = 1; this.ni = 1; this.vote = null; this.lotto = null; this.tk = 0; this.pay = 60; this.vaultT = 0; this.raidT = 150; this.score = 0; this.dirty = true; this._cols = []; this.dyn = new Uint16Array(W * H); this.or = ORES.map(() => 6); this.px = 1; this.pit = null; this.bd = [null, null]; this.tkT = 0; this.whN = 0; this.tm = []; this.bots = 0; this.mp = 28; this.cin = null; this.mx = null; this.cas = null; this.brw = { dm: 1, od: null }; this.hs = [[], [], [], []]; this.stash = [0, 0, 0, 0, 0, 0]; this.bm = { u: 0, l: [] }; this.smk = [];
+    this.ev = []; this.es = 1; this.ni = 1; this.vote = null; this.lotto = null; this.tk = 0; this.pay = 60; this.vaultT = 0; this.raidT = 150; this.score = 0; this.dirty = true; this._cols = []; this.dyn = dynNew(); this.or = ORES.map(() => 6); this.px = 1; this.pit = null; this.bd = [null, null]; this.tkT = 0; this.whN = 0; this.tm = []; this.bots = 0; this.mp = 28; this.cin = null; this.mx = null; this.cas = null; this.brw = { dm: 1, od: null }; this.hs = [[], [], [], []]; this.stash = [0, 0, 0, 0, 0, 0]; this.bm = { u: 0, l: [] }; this.smk = [];
     this.lnk = null; this.ar = {}; this.sp = STOCKS.map(s => s[1]); this.sh = STOCKS.map(s => [s[1]]); this.evt = null; this.dark = 0; this.ecl = null; this.fly = null; this.dj = null; this.wrk = []; this.mor = []; this.rcb = []; this.tgt = []; this.bvT = 0; this.mfl = []; this.hst = null; this.hcT = 0; this.ho = null; this.bkr = null; this.ctr = null; this.mb = null; this.mbs = 0; this.mbZ = 0; this.mbW = 0; this.pj = []; this.bh = []; this.cs = []; this.hm = {}; this.fc = null; this.yd = null; this.sea = null; this.rit = null; this.sb = null; this.sbc = null; this.rta = null; this.amu = null; this.nws = null; this.kch = null; this.fsh = null; this.aft = []; this.arn = null; this.gg2 = {}; this.shf = {}; this.pcb = { l: [], n: 0 }; this.rp = {}; this.skm = null; this.lab = null; this.hob = null; this.gsh = null; this.isl = null; this.vip = null; this.vipT = 0; this.iod = []; this.esb = null; this.gnm = {};
   }
   // ---------- 저장/동기화 ----------
@@ -120,11 +120,11 @@ export class World {
   // ---------- 충돌 ----------
   cols() {
     if (this.dirty) {
-      this.dirty = false; this._cols = []; this.dyn.fill(0);
+      this.dirty = false; this._cols = []; const L = [];
       for (const e of this.ents.values()) {
         if (ENTS[e.k].loose || e.d.op > this.t) continue; const s = dims(e), b = box(e.x, e.z, s[0] / 2, s[2] / 2, e.y, e.y + s[1], e.yw, { ent: e.id, see: !!ENTS[e.k].see || s[1] < 1.2 }); this._cols.push(b);
-        if (e.y < 1.5 && e.y + s[1] > .5) for (let i = Math.floor(e.x - b.r - .4); i <= e.x + b.r + .4; i++) for (let j = Math.floor(e.z - b.r - .4); j <= e.z + b.r + .4; j++) if (near(b, i + .5, j + .5, .3)) { const k = cell(i + .5, j + .5); if (k >= 0) this.dyn[k] = e.id; }
-      }
+        if (e.y < 1.5 && e.y + s[1] > .5) L.push(b);
+      } dynFill(this.dyn, L);
     }
     return this._cols;
   }

@@ -73,7 +73,7 @@ DONE.stash = (w, c, i) => {
 
 // ---------- 프린터 개조, 팝콘, 수정, 피아노 ----------
 ACT.upg = (w, c, id) => { const e = nearEnt(w, c, id); if (!e || e.o !== c.id || !ENTS[e.k].pr) return; const u = e.d.u || 0, U = UPG[u]; if (!U || !spend(w, c, U.c * ENTS[e.k].pr)) return; e.d.u = u + 1; w.snd('hammer', e.x, e.z); w.note(c, `${U.n} 달았습니다. ${U.d}`, 'good'); };
-ACT.pop = (w, c) => { if (!spot(c, 'pop', 3) || !spend(w, c, 4)) return; c.hu = Math.min(100, c.hu + 26); w.snd('eat', c.x, c.z); w.note(c, '팝콘을 받았습니다. 배고픔 +26', 'good'); };
+ACT.pop = (w, c) => { if (!spot(c, 'pop', 3) || !spend(w, c, 4)) return; c.hu = Math.min(100, c.hu + 26); w.snd('eat', c.x, c.z); w.note(c, '팝콘을 받았습니다. 배부름 +26', 'good'); };
 ACT.crys = (w, c, i) => { const s = spot(c, 'crys', 2.4); if (!s || s.i !== i || w.t - (c.cyT || -9) < .12) return; c.cyT = w.t; w.emit('crys', { x: s.x, y: .9, z: s.z, i }); };
 ACT.note = (w, c, k) => { k = Math.round(num(k, 36, 96, 60)); if (!spot(c, 'piano', 4)) return; if (w.t - (c.ntT || 0) > 1) { c.ntT = w.t; c.ntN = 0; } if (++c.ntN > 18) return; w.emit('nt', { id: c.id, k, x: -11.6, z: 90.5 }); };
 
@@ -93,7 +93,7 @@ const cineTick = w => { const v = w.cin; if (!v) { if (seats(w).length) next(w);
 // ---------- 오락실 ----------
 ACT.coin = (w, c, i) => { if (idx(i, 4) && spot(c, 'arc', 2.6) && spend(w, c, 5)) w.snd('coin', c.x, c.z); };
 ACT.score = (w, c, i, s) => {
-  if (!idx(i, 4) || !spot(c, 'arc', 3) || w.t - (c.acT || -9) < 5) return; c.acT = w.t; s = Math.round(num(s, 0, 999999)); const l = w.hs[i], top = l[0]?.[1] || 0, old = l.find(q => q[0] === c.n); if (!old) l.push([c.n, s]); else old[1] = Math.max(old[1], s); l.sort((a, b) => b[1] - a[1]); l.splice(5);
+  if (!idx(i, 4) || !spot(c, 'arc', 3) || w.t - (c.acT || -9) < 5) return; c.acT = w.t; s = Math.round(num(s, 0, 999999)); if (!s) return; const l = w.hs[i], top = l[0]?.[1] || 0, old = l.find(q => q[0] === c.n); if (!old) l.push([c.n, s]); else old[1] = Math.max(old[1], s); l.sort((a, b) => b[1] - a[1]); l.splice(5);
   const p = s >= 6000 ? 60 : s >= 3000 ? 30 : s >= 1000 ? 12 : 0; if (p) { c.m += p; w.note(c, `상품권 ${money(p)}`, 'good'); } if (s > top && s >= 1000) { ach(w, c, 'arcade'); if (top) { c.m += 100; w.note(c, '새 1등! +$100', 'big'); } sys(w, `[오락실] ${c.n} 님이 ${s.toLocaleString()}점으로 1등을 했습니다.`, 'ad'); }
   if (s >= 3000) for (const e of w.ents.values()) if (e.k === 'cabx' && !(e.d.op > w.t)) { slide(w, e, 120); w.note(c, '오락실 구석에서 철컥 소리가 났습니다.', 'big'); }
 };

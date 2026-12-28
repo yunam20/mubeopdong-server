@@ -1,7 +1,7 @@
 // 사고팔기: F4 상점은 직업마다 다르고, 다른 직업 물건은 그 직업 사람에게서 산다. 쓰러지면 산 무기를 모두 흘린다
-import { ENTS, GEAR, WEAPONS, WARES, SHOPJ, BUYALL, BUYM, JOBS, JOB_IDS, GJ, canUse, cantUse, jrank, zone, pkv, money, josa } from './data.js';
+import { ENTS, GEAR, WEAPONS, WARES, SHOPJ, BUYALL, BUYM, JOBS, JOB_IDS, GJ, canUse, cantUse, jrank, zone, pkv, money, josa, FOODS, VEND, WARE } from './data.js';
 import { ACT, HOOK, World, costOf, spend, giveWare, nearEnt, wear, rnd, pick, r2, VESTCD } from './sim.js';
-import { ping, gain } from './play3.js';
+import { ping, gain, spot } from './play3.js'; import './play.js'; import './play2.js';
 import { skill } from './play7.js';
 import { priceK } from './memo.js';
 import { DEAL, ask } from './deal.js';
@@ -92,3 +92,12 @@ const lose = (c, k) => D0(WEAPONS, k) && !['hand', 'mover', 'trash'].includes(k)
 
 // ---------- 매 초 ----------
 { const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); if ((w.trT = (w.trT || 0) - dt) > 0) return; w.trT = 1; for (const c of w.chars.values()) { const q = c.odr; if (c.bot || !q) continue; const b = w.chars.get(q.f); if (!b || b.j !== 'gundealer' && b.j !== 'scient') { back(w, c, `${q.n} 님이 장사를 접었습니다.`); continue; } if (!q.r && w.t >= q.u) { c.odr = { ...q, r: 1 }; ping(w, c, 'notice'); w.note(c, `${q.n}: ${nameOf(q.k)} 들어왔습니다. 찾으러 오세요.`, 'big'); } } }; }
+// ---------- 먹을거리 ----------  배가 부르면 안 판다. 편의점은 [이름, 배고픔을 채우는 만큼] 이 있으면 그 자리에서 먹는다
+export const FULL = 95, CONV = [['cup', '컵라면', 24, 45], ['bun', '빵', 18, 40], ['snack', '과자', 14, 34], ['cola', '콜라', 8, 18], ['energy'], ['cool'], ['ammo'], ['rod'], ['pickaxe']];
+export const fed = (w, c, i) => { if (c.bot || c.hu < FULL) return false; const F = FOODS[i]; if (!F) return true; const [, , , k, v] = F; return k === 'hp' ? c.hp >= 100 : k === 'ar' ? c.ar >= 40 : k === 'sp' ? c.sp > w.t + v / 2 : c.bf?.[k] > w.t + v / 2; }; // 길거리 음식은 힘이 나는 것이면 배가 불러도 먹는다
+export const FEDT = '배가 불러서 더는 못 먹습니다';
+{ const no = (w, c) => { w.note(c, `${FEDT}.`, 'bad'); }, G = { eat: () => 1, pop: () => 1, vend: (w, c, k) => !D0(VEND, k)?.sp, food: (w, c, i) => fed(w, c, i), buys: (w, c, id) => { const e = nearEnt(w, c, id); return e?.k === 'stall' && !!D0(WARE, e.d.it)?.food; } }; for (const k in G) { const o = ACT[k]; ACT[k] = (w, c, ...a) => !c.bot && c.hu >= FULL && G[k](w, c, ...a) ? no(w, c) : o(w, c, ...a); } }
+ACT.cvbuy = (w, c, k) => { const I = CONV.find(q => q[0] === k); if (!I?.[3] || !spot(c, 'conv', 5)) return; if (c.hu >= FULL) return w.note(c, `${FEDT}.`, 'bad'); if (!spend(w, c, I[2])) return; c.hu = Math.min(100, c.hu + I[3]); ping(w, c, 'cash'); w.snd(k === 'cola' ? 'drink' : 'eat', c.x, c.z); };
+
+// 오락기 순위표가 처음부터 비어 있지 않게: 동네 사람 셋이 이미 해 봤다
+{ const o = HOOK.tick, P = [5200, 3100, 1400]; HOOK.tick = (w, dt) => { o(w, dt); if (w._hsd || !w.hs) return; const l = [...w.chars.values()].filter(c => c.bot === 1 && !c.zb).map(c => c.n); if (l.length < 6) return; w._hsd = 1; w.hs.forEach((q, i) => { if (!q.length) P.forEach((p, k) => q.push([l[(i * 3 + k) % l.length], p - i * 130 - k * 40])); }); }; }

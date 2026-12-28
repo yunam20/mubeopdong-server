@@ -39,7 +39,7 @@ ACT.chess = (w, c, op, a, b, x) => {
 };
 
 // ---------- 자판기, 맨홀 ----------
-ACT.vend = (w, c, k) => { const I = VEND[k], s = spot(c, 'vend', 3.5); if (!I || !s || !spend(w, c, I.price)) return; if (Math.random() < .1) { w.vj = [s.x, s.z]; w.snd('beepno', s.x, s.z); return w.note(c, '자판기가 돈만 먹었습니다. 때려 보세요.', 'bad'); } w.snd('vend', s.x, s.z); c.hu = Math.min(100, c.hu + I.hu); if (I.sp) c.sp = r2(w.t + I.sp); w.note(c, I.sp ? `${I.n}: ${I.sp}초 동안 발이 빨라집니다.` : `${I.n}. 배고픔 +${I.hu}`, 'good'); };
+ACT.vend = (w, c, k) => { const I = VEND[k], s = spot(c, 'vend', 3.5); if (!I || !s || !spend(w, c, I.price)) return; if (Math.random() < .1) { w.vj = [s.x, s.z]; w.snd('beepno', s.x, s.z); return w.note(c, '자판기가 돈만 먹었습니다. 때려 보세요.', 'bad'); } w.snd('vend', s.x, s.z); c.hu = Math.min(100, c.hu + I.hu); if (I.sp) c.sp = r2(w.t + I.sp); w.note(c, I.sp ? `${I.n}: ${I.sp}초 동안 발이 빨라집니다.` : `${I.n}. 배부름 +${I.hu}`, 'good'); };
 ACT.port = (w, c) => { const s = spot(c, 'port', 3); if (!s || c.pf || w.t - (c.poT || -9) < .8) return; c.poT = w.t; if (s.sec !== undefined) HOOK.found?.(w, c, s.sec); w.snd('hatch', s.x, s.z); w.teleport(c, s.to[0] + rnd(-.3, .3), s.to[1]); w.snd('hatch', s.to[0], s.to[1]); };
 ACT.pry = (w, c, i) => { const d = doors[i]; if (!nearDoor(w, c, i) || !w.dr[i].l || c.pg || !c.inv.crowbar) return; w.progress(c, 'pry', d.k === 'vault' ? 24 : c.j === 'thief' ? 8 : 12, i, '문 뜯는 중'); if (d.p) { w.raidCall(c, d.p); w.alarm(w.pr[d.p].o, `누가 ${PROP[d.p].n} 문을 뜯고 있습니다!`); } if (d.k === 'vault') w.all('시청 금고실 문을 누가 뜯고 있습니다!', 'bad'); w.crime(c, '문 뜯기', 90, d.k === 'vault'); };
 DONE.pry = (w, c, i) => DONE.breach(w, c, i);

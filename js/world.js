@@ -90,6 +90,24 @@ for (const b of statics) {
   for (let j = Math.floor(b.z - b.r - .3) - NZ; j <= Math.floor(b.z + b.r + .3) - NZ; j++) for (let i = Math.floor(b.x - b.r - .3) - NX; i <= Math.floor(b.x + b.r + .3) - NX; i++) if (i >= 0 && j >= 0 && i < W && j < H && near(b, NX + i + .5, NZ + j + .5, .28)) solid[i + j * W] = 1;
 }
 for (let z = POOL[1]; z < POOL[3]; z++) for (let x = POOL[0]; x < POOL[2]; x++) solid[cell(x + .5, z + .5)] = 1; // 봇은 물에 안 들어간다
+// 선분이 상자(+여유 m)를 지나가나. 물건 모양 그대로 재므로 얇은 판자도 놓치지 않는다
+export function segBox(b, x0, z0, x1, z1, m) {
+  const ax = x0 - b.x, az = z0 - b.z, dx = x1 - x0, dz = z1 - z0, lx = ax * b.c - az * b.s, lz = ax * b.s + az * b.c, vx = dx * b.c - dz * b.s, vz = dx * b.s + dz * b.c, X = b.hx + m, Z = b.hz + m; let t0 = 0, t1 = 1;
+  for (let k = 0; k < 2; k++) { const o = k ? lz : lx, d = k ? vz : vx, e = k ? Z : X; if (Math.abs(d) < 1e-9) { if (o < -e || o > e) return false; continue; } let p = (-e - o) / d, q = (e - o) / d; if (p > q) { const r = p; p = q; q = r; } if (p > t0) t0 = p; if (q < t1) t1 = q; if (t0 > t1) return false; }
+  return true;
+}
+// 칸 가운데에 닿지 않는 얇은 것(울타리, 기둥)은 칸이 아니라 칸과 칸 사이를 막는다
+const SAT = new Map(), putAt = (M, b, m) => { for (let j = Math.floor(b.z - b.r - m) - NZ; j <= Math.floor(b.z + b.r + m) - NZ; j++) for (let i = Math.floor(b.x - b.r - m) - NX; i <= Math.floor(b.x + b.r + m) - NX; i++) { if (i < 0 || j < 0 || i >= W || j >= H || !near(b, NX + i + .5, NZ + j + .5, .5 + m)) continue; const k = i + j * W, l = M.get(k); if (l) l.push(b); else M.set(k, [b]); } };
+const cuts = (b, k, f, m = .06) => { const x = NX + k % W + .5, z = NZ + ((k / W) | 0) + .5; if (k % W < W - 1 && segBox(b, x, z, x + 1, z, m)) f(k, 0); if (k + W < W * H && segBox(b, x, z, x, z + 1, m)) f(k, 1); };
+for (const b of statics) { if (!b.furn || b.furn === 'goal' || WALKON.has(b.furn) || b.y0 >= 1.5 || b.y1 <= .5) continue; putAt(SAT, b, .3); for (let j = Math.floor(b.z - b.r - 1) - NZ; j <= Math.floor(b.z + b.r) - NZ; j++) for (let i = Math.floor(b.x - b.r - 1) - NX; i <= Math.floor(b.x + b.r) - NX; i++) if (i >= 0 && j >= 0 && i < W && j < H) cuts(b, i + j * W, (k, s) => { const n = k + (s ? W : 1); if (solid[k] || solid[n]) return; if (s) edgeS[k] ||= 255; else edgeE[k] ||= 255; }, -.03); }
+// 세운 물건의 길 자료: 칸(dyn), 칸 사이(dyn.e 동쪽, dyn.s 남쪽), 칸마다 걸리는 상자(dyn.at). 바뀌면 dyn.v 가 하나 오른다
+export function dynNew() { const d = new Uint32Array(W * H); d.e = new Uint32Array(W * H); d.s = new Uint32Array(W * H); d.at = new Map(); d.t = []; d.v = 0; d.h = 0; return d; }
+export function dynFill(d, list) { // list: 길을 막는 상자들
+  let h = list.length; for (const b of list) h = (h * 31 + b.ent * 7 + Math.round(b.x * 50) * 3 + Math.round(b.z * 50) * 5 + Math.round(b.s * 90) + Math.round(b.hz * 40)) | 0; if (h === d.h) return; d.h = h; d.v++; for (const k of d.t) { d[k] = 0; d.e[k] = 0; d.s[k] = 0; } d.t.length = 0; d.at.clear();
+  for (const b of list) { const thin = Math.min(b.hx, b.hz) < .2; putAt(d.at, b, .3); for (let j = Math.floor(b.z - b.r - 1.1) - NZ; j <= Math.floor(b.z + b.r + .4) - NZ; j++) for (let i = Math.floor(b.x - b.r - 1.1) - NX; i <= Math.floor(b.x + b.r + .4) - NX; i++) { if (i < 0 || j < 0 || i >= W || j >= H) continue; const k = i + j * W; if (near(b, NX + i + .5, NZ + j + .5, thin ? .16 : .3)) { d[k] = b.ent; d.t.push(k); } cuts(b, k, (q, s) => { (s ? d.s : d.e)[q] = b.ent; d.t.push(q); }); } }
+}
+const hits = (M, x0, z0, x1, z1, m) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .5) || 1; let p = -1, q = null; for (let i = 0; i <= n; i++) { const c = cell(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n); if (c === p) continue; p = c; const l = M.get(c); if (!l || l === q) continue; q = l; for (const b of l) if (segBox(b, x0, z0, x1, z1, m)) return b; } return null; };
+export const cutBy = (dyn, x0, z0, x1, z1, m = .05) => dyn?.at?.size ? hits(dyn.at, x0, z0, x1, z1, m) : null; // 이 곧은 길을 막는 세운 물건
 export const doorCol = doors.map(d => box(d.x, d.z, d.ax === 'x' ? 1 : .07, d.ax === 'x' ? .07 : 1, 0, DOOR_H, 0, { see: !!d.bars }));
 
 // 충돌체 공간 분할
@@ -150,7 +168,7 @@ export function clearWalk(x0, z0, x1, z1, dyn) {
     let p = cell(x0 + px * s, z0 + pz * s);
     for (let i = 0; i <= n; i++) { const q = cell(x0 + (x1 - x0) * i / n + px * s, z0 + (z1 - z0) * i / n + pz * s); if (q < 0 || solid[q] || dyn[q]) return false; if (q !== p) { if (wallBetween(p, q)) return false; p = q; } }
   }
-  return true;
+  return !cutBy(dyn, x0, z0, x1, z1, .24) && !hits(SAT, x0, z0, x1, z1, .2);
 }
 export function findPath(ax, az, bx, bz, dyn, opt = {}) {
   const s = freeCell(ax, az), e = freeCell(bx, bz, opt.ent && !opt.near ? null : dyn); if (s < 0 || e < 0) return null;
@@ -161,7 +179,7 @@ export function findPath(ax, az, bx, bz, dyn, opt = {}) {
   const cost = (c, dir, n) => {
     if (solid[n]) return Infinity; let k = 1; const w = crossing(c, dir);
     if (w === 255) return Infinity; if (w) k += opt.door ? opt.door(w - 1) : 0;
-    if (dyn[n] && n !== s) k += opt.ent ? opt.ent(dyn[n]) : Infinity; return k;
+    const g = dyn.e && (dir === 0 ? dyn.e[c] : dir === 1 ? dyn.e[n] : dir === 2 ? dyn.s[c] : dyn.s[n]); if (g) k += opt.ent ? opt.ent(g) : Infinity; else if (dyn[n] && n !== s) k += opt.ent ? opt.ent(dyn[n]) : Infinity; if (opt.av && opt.av[n]) k += opt.av[n]; return k;
   };
   const D = [1, -1, W, -W];
   while (heap.length) {
@@ -177,7 +195,7 @@ export function findPath(ax, az, bx, bz, dyn, opt = {}) {
   }
   if (shut[e] !== run) return null;
   const cells = []; for (let c = e; c >= 0; c = from[c]) cells.push(c); cells.reverse();
-  const pts = cells.map((c, i) => { let door = -1; if (i) { const d = D.indexOf(c - cells[i - 1]); if (d >= 0) { const w = crossing(cells[i - 1], d); if (w && w < 255) door = w - 1; } } return { x: NX + c % W + .5, z: NZ + ((c / W) | 0) + .5, door, ent: i ? dyn[c] : 0 }; });
+  const pts = cells.map((c, i) => { let door = -1, g = 0; if (i) { const q = cells[i - 1], d = D.indexOf(c - q); if (d >= 0) { const w = crossing(q, d); if (w && w < 255) door = w - 1; if (dyn.e) g = d === 0 ? dyn.e[q] : d === 1 ? dyn.e[c] : d === 2 ? dyn.s[q] : dyn.s[c]; } } return { x: NX + c % W + .5, z: NZ + ((c / W) | 0) + .5, door, ent: i ? g || dyn[c] : 0 }; });
   const out = [pts[0]]; // 직선으로 갈 수 있는 구간은 이어 붙인다
   for (let i = 1; i < pts.length;) {
     let j = i; const p = out[out.length - 1];
