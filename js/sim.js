@@ -51,6 +51,8 @@ export const HOOK = {}; // 놀거리(play.js)가 끼어드는 곳
 const SYNC = ['isl', 'vip', 'vipT', 'iod', 'esb', 'gsh', 'sb', 'sbc', 'lnk', 'gnm', 'kch', 'lab', 'nj', 'fsh', 'amu', 'vtp', 'skm', 'pcb', 'or', 'px', 'pit', 'bd', 'tkT', 'whN', 'bots', 'mp', 'cin', 'hs', 'mx', 'cas', 'brw', 'stash', 'bm', 'ar', 'sp', 'sh', 'evt', 'dark', 'ecl', 'fly', 'dj', 'wrk', 'mor', 'rcb', 'tgt', 'bvT', 'mfl', 'hst', 'hcT', 'bkr', 'ho', 'ctr', 'vaultT', 'ag', 'mb', 'mbs', 'mbT', 'mbZ', 'mbW', 'gv', 'cs', 'hm', 'fc', 'pty', 'yd', 'sea', 'rit', 'rta', 'nws', 'aft', 'arn', 'gg2', 'shf', 'rp', 'hob'];
 
 export const TICK = .025 + 1e-12; // 동네는 1초에 40번 돈다. 0.1초, 0.25초, 0.5초마다 하는 일이 딱 맞게 돌아오는 간격이고, 아주 조금 더한 것은 소수 셈의 나머지 때문에 한 틱 밀리지 않게 하려는 것
+// 구멍 난 벽: 둘레 네 조각은 다 막고, 가운데 조각은 총알과 눈길만 지나간다
+const holed = (e, s, [w, y0, y1]) => { const c = Math.cos(e.yw), n = Math.sin(e.yw), P = (x, hx, a, b, o) => box(e.x + c * x, e.z - n * x, hx, s[2] / 2, e.y + a, e.y + b, e.yw, { ent: e.id, see: false, ...o }), h = s[0] / 2; return [P(0, h, 0, y0), P(0, h, y1, s[1]), P(-(h + w) / 2, (h - w) / 2, y0, y1), P((h + w) / 2, (h - w) / 2, y0, y1), P(0, w, y0, y1, { see: true, thin: 1 })]; };
 export class World {
   constructor() {
     this.t = 0; this.nj = null; this.ck = 12; this.chars = new Map(); this.ents = new Map();
@@ -122,8 +124,7 @@ export class World {
     if (this.dirty) {
       this.dirty = false; this._cols = []; const L = [];
       for (const e of this.ents.values()) {
-        if (ENTS[e.k].loose || e.d.op > this.t) continue; const s = dims(e), b = box(e.x, e.z, s[0] / 2, s[2] / 2, e.y, e.y + s[1], e.yw, { ent: e.id, see: !!ENTS[e.k].see || s[1] < 1.2 }); this._cols.push(b);
-        if (e.y < 1.5 && e.y + s[1] > .5) L.push(b);
+        if (ENTS[e.k].loose || e.d.op > this.t) continue; const s = dims(e), b = box(e.x, e.z, s[0] / 2, s[2] / 2, e.y, e.y + s[1], e.yw, { ent: e.id, see: !!ENTS[e.k].see || s[1] < 1.2 }); const H = !e.d.f && ENTS[e.k].hol; for (const q of H ? holed(e, s, H) : [b]) { this._cols.push(q); if (q.y0 < 1.5 && q.y1 > .5) L.push(q); }
       } dynFill(this.dyn, L);
     }
     return this._cols;
@@ -188,7 +189,7 @@ export class World {
     if (dy < 0) { let k = -oy / dy; const f = k < t && floorAt(ox + dx * k, oz + dz * k); if (f < 0) k = (f - oy) / dy; if (k > 0 && k < t) { t = k; hit = { k: 'floor' }; } }
     for (let i = 0; i < doorCol.length; i++) if (!this.dr[i].o && !(doorCol[i].see && mode !== 'look' && mode !== 'hit')) test(doorCol[i], { k: 'door', i });
     if (mode === 'look') for (let i = 0; i < doorCol.length; i++) if (this.dr[i].o) { const b = doorCol[i]; test(box(b.x, b.z, b.hx * 1.02, b.hz * 1.02, 0, 2.4), { k: 'door', i, open: 1 }); }
-    if (mode !== 'wall') for (const b of this.cols()) if (b.ent !== skip2 && !(b.see && (mode === 'los' || mode === 'blast')) && !(sup.length && bed(b))) test(b, { k: 'ent', id: b.ent });
+    if (mode !== 'wall') for (const b of this.cols()) if (b.ent !== skip2 && !(b.see && (mode === 'los' || mode === 'blast')) && !(b.thin && mode === 'shot') && !(sup.length && bed(b))) test(b, { k: 'ent', id: b.ent });
     let nk = 0, nt = max; if (mode === 'look') for (const e of this.ents.values()) if (ENTS[e.k].loose || e.d.op > this.t) { const s = dims(e); if (e.k.startsWith('nk_')) { const k = rayBox(box(e.x, e.z, s[0] / 2, s[2] / 2, e.y, e.y + s[1], e.yw), ox, oy, oz, dx, dy, dz, nt); if (k < nt) { nt = k; nk = e.id; } continue; } test(box(e.x, e.z, s[0] / 2 + .15, s[2] / 2 + .15, e.y, e.y + s[1] + .1, e.yw), { k: 'ent', id: e.id }); }
     for (const [k, id] of men) if (k < t) { t = k; hit = { k: 'char', id }; }
     if (this.mb || this.sb) { const q = HOOK.mbray?.(this, ox, oy, oz, dx, dy, dz, t, mode); if (q) { t = q.t; hit = q.hit; } }
@@ -393,7 +394,7 @@ export const ACT = {
   fall(w, c, id) { const e = w.ents.get(id); if (e?.o === c.id) { e.d.dp = 1; e.vy = 0; } },
   del(w, c, id) { const e = w.ents.get(id); if (!e || e.o !== c.id) return; w.kill(e); if (e.k === 'spray' || e.k === 'stkw') return w.note(c, e.k === 'spray' ? '낙서를 지웠습니다.' : '벽지를 뜯었습니다.'); const b = Math.round((ENTS[e.k].price || 0) * .5) + (e.d.c || 0); c.m += b; w.note(c, `${ENTS[e.k].n} 철거 +${money(b)}`); },
   undo(w, c) { // 마지막에 놓은 것부터 되돌린다. 30초 안이면 전액 환불
-    while (c.und?.length) { const [id, t] = c.und.pop(), e = w.ents.get(id); if (e?.o !== c.id) continue; const p = ENTS[e.k].price || 0, b = Math.round(p * (w.t - t < 30 ? 1 : .5)) + (e.d.c || 0); w.kill(e); c.m += b; w.snd('cool', e.x, e.z); return w.note(c, `${ENTS[e.k].n} 되돌림 +${money(b)}`); } w.note(c, '되돌릴 물건이 없습니다.'); },
+    while (c.und?.length) { const [id, t] = c.und.pop(), e = w.ents.get(id); if (e?.o !== c.id) continue; const p = ENTS[e.k].price || 0, b = Math.round(p * (w.t - t < 30 ? 1 : .5)) + (e.d.c || 0); w.kill(e); c.m += b; w.snd('placem', e.x, e.z); return w.note(c, `${ENTS[e.k].n} 되돌림 +${money(b)}`); } w.note(c, '되돌릴 물건이 없습니다.'); },
   text(w, c, id, t) { const e = w.ents.get(id); if (e?.o === c.id && ENTS[e.k].text) e.d.tx = clean(t, 24) || '간판'; },
   take(w, c, id) { // 떨어진 돈, 프린터의 현금
     const e = nearEnt(w, c, id); if (!e) return; if (e.k === 'cash') { c.m += e.d.v; w.note(c, `${money(e.d.v)} 주움`, 'good'); w.emit('snd', { n: 'cash', to: c.id }); w.kill(e); return; }

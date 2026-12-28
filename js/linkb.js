@@ -7,7 +7,7 @@ import { ping, gain } from './play3.js'; import { flagAt, openAt } from './play4
 import { on, offer, freeL, onceL, setL, getL, upL, people, idleB, dropTip } from './links.js';
 import { DEV, ACC, ACX, TK, BTO } from './labdata.js'; import { Lb, isSci, bag, capOf, stockV } from './lab.js'; import { whyNot as noDev, use as putDev, roomAt } from './labdev.js';
 import { PARTS, PMAX, PAIR, HEAVY } from './yard.js'; import { canFe, feLeft, FEPAY } from './pit.js'; import { MOUTH, mouths, floorOf, mayDig, nameP, start as digAt, need as digN } from './pitway.js';
-import { mate, begin } from './rich.js'; import { outOf } from './richdata.js'; import { fights } from './turf.js'; import { post } from './guardjob.js'; import { collapse } from './medic.js'; import { callCops } from './home.js';
+import { mate, begin } from './rich.js'; import { newb } from './newb.js'; import { outOf } from './richdata.js'; import { fights } from './turf.js'; import { post } from './guardjob.js'; import { collapse } from './medic.js'; import { callCops } from './home.js';
 
 export const BL = { ask: 1.1, want: 260, job: 420, ore: 1.15, on: 2, omax: 6, owait: 300, hv: 1.2, bar: 4, cure: 40, fee: 60, cut: .2, hire: 600, share: 700 };
 export const WHYB = { raid: '방금 집이 털렸습니다', war: '구역 싸움이 났습니다', guard: '남의 집을 지키고 있습니다', hit: '' };
@@ -157,7 +157,7 @@ on('sec', w => {
   for (const g of P) if (g.j === 'miner' && !isSci(g) && upL(g)) { const o = oreOf(g), S = o && by([sciH(w, g), sciB(w, g)].filter(s => s && sciWant(w, s)).slice(0, 1), g); if (S && (o[0] === 'o3' ? o[1] > 1 : 1)) tip(w, g, { k: 'bore', x: S.x, z: S.z, t: `과학자가 ${josa(ORE[o[0]].n, '을')} 찾습니다`, s: `제련소보다 비싸게 삽니다. ${o[1]}개에 ${money(oreV(w, ...o))}`, n: '과학자', cool: 600 }); }
   for (const b of w.chars.values()) if (b.bot === 1 && b.j === 'miner' && idleB(b)) { // 봇 광부가 먼저 찾아온다
     const o = oreOf(b), s = o && by(P.filter(s => isSci(s) && sciWant(w, s) && s.m > 300 && canV(w, b, s)), b); if (s && onceL(w, 'blo' + s.id, 420)) { const v = oreV(w, ...o); visit(w, b, s, () => { if (ask(w, b, s, 'blore', 14, { o: o[0], i: o[1], m: v, t: `${b.n} (광부): ${ORE[o[0]].n} ${o[1]}개 사세요`, s: '장치를 만들 때 넣으면 더 좋은 것이 나옵니다', a: `사기 ${money(v)}`, b: '됐어요' })) w.say(b, '방금 캔 거예요'); }); continue; }
-    const c = by(P.filter(c => ['thief', 'gangster', 'mobboss'].includes(c.j) && c.m > BL.hire * 1.5 && zone(b.z) === zone(c.z) && canV(w, b, c, 60)), b), L = c ? digTo(w, c, b) : []; if (c && L.length && onceL(w, 'blt' + c.id, 900)) { const p = pick(L); visit(w, b, c, () => { if (ask(w, b, c, 'blofr', 18, { p, m: BL.hire, t: `${b.n} (광부): ${nameP(p)} 밑으로 땅굴을 파 줄까요?`, s: `주인은 ${w.chars.get(w.pr[p].o)?.n || '없음'}. 5분쯤 걸립니다`, a: `맡기기 ${money(BL.hire)}`, b: '안 하기' })) w.say(b, '잠깐 조용히 얘기 좀'); }); }
+    const c = by(P.filter(c => ['thief', 'gangster', 'mobboss'].includes(c.j) && !newb(w, c) && c.m > BL.hire * 1.5 && zone(b.z) === zone(c.z) && canV(w, b, c, 60)), b), L = c ? digTo(w, c, b) : []; if (c && L.length && onceL(w, 'blt' + c.id, 900)) { const p = pick(L); visit(w, b, c, () => { if (ask(w, b, c, 'blofr', 18, { p, m: BL.hire, t: `${b.n} (광부): ${nameP(p)} 밑으로 땅굴을 파 줄까요?`, s: `주인은 ${w.chars.get(w.pr[p].o)?.n || '없음'}. 5분쯤 걸립니다`, a: `맡기기 ${money(BL.hire)}`, b: '안 하기' })) w.say(b, '잠깐 조용히 얘기 좀'); }); }
   }
 });
 

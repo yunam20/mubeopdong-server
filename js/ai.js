@@ -165,7 +165,7 @@ export class Brain {
     }
     if (this.job === 'chase') { this.job = null; c.w = 'hand'; } if (this.job === 'seize') { if (!this.path) this.job = null; else return true; }
     if (w.laws.printer && w.t - (w.srT || -30) > 45 && Math.random() < .03) for (const e of w.ents.values()) { // 프린터 소리를 듣고 영장
-      const o = w.chars.get(e.o); if (!ENTS[e.k].pr || !o || w.gov(o) || o.bot && Math.random() < .8) continue; if (Math.hypot(e.x - c.x, e.z - c.z) > 6 + ENTS[e.k].pr * 2) continue; if (!o.bot && (w.t - (o.szT ?? -999) < 540 || w.t - (o.jnT ?? w.t) < 240)) continue;
+      const o = w.chars.get(e.o); if (!ENTS[e.k].pr || !o || w.gov(o) || o.bot && Math.random() < .8) continue; if (Math.hypot(e.x - c.x, e.z - c.z) > 6 + ENTS[e.k].pr * 2) continue; if (!o.bot && (w.t - (o.szT ?? -999) < 540 || w.t - (o.jnT ?? w.t) < 240 || HOOK.nosz?.(w, o, e))) continue;
       w.srT = w.t; const p = propAt(e.x, e.z), bust = () => { this.job = 'seize'; c.w = 'baton'; w.say(c, '안에서 이상한 소리가 나는데요', 'yell'); this.go(e.x, e.z, () => { this.job = null; if (w.ents.has(e.id) && Math.hypot(e.x - c.x, e.z - c.z) < 3.5) ACT.seize(w, c, e.id); c.w = 'hand'; }, 1, { breach: 1, pick: 1 }) || (this.job = null); };
       if (!p || !w.pr[p.id].o) { o.szT = w.t; bust(); return true; } this.wait = 8; this.path = null; // 영장이 나와야 들어간다
       (HOOK.askw || ((w, c, q, f) => { w.pr[q].w = w.t + 100; f(); }))(w, c, p.id, () => { if (c.ko > 0 || c.ja > 0 || !w.cop(c) || !w.ents.has(e.id) || !w.chars.has(o.id)) return; o.szT = w.t; w.alarm(e.o, `경찰이 ${p.n}에 들이닥칩니다! 프린터를 숨기세요.`); HOOK.wofr?.(w, c, o, e, p); if (this.job !== 'chase' && !this.foe) bust(); });

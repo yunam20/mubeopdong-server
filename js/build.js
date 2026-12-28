@@ -8,12 +8,14 @@ import { doors, staticsAt, near, box, findPath } from './world.js';
 import { mate, begin, HOWN } from './rich.js'; import { METER, outOf } from './richdata.js'; import { ROUTES } from './truck.js'; 
 
 Object.assign(ENTS, {
+  // hol: 가운데 뚫린 자리 [가로 절반, 아래, 위]. 총알과 눈길만 지나고 손과 몸은 못 지난다(js/sim.js cols)
+  port: { n: '총구멍 철판', s: [2, 2.4, .12], hp: 360, price: 55, build: 1, hol: [.38, 1.32, 1.7], d: '서 있으면 눈높이 구멍으로 내다보고 쏠 수 있습니다. 앉으면 몸이 다 가려집니다.' },
   bswt: { n: '단추', s: [.2, .3, .1], hp: 60, price: 40, build: 1, max: 8, wallh: 1.2, d: '벽에 붙이고 문이나 벽에 이으면, 눌러서 여닫습니다. 부서지면 이어진 벽이 열린 채로 멈춥니다.' },
   bstp: { n: '밟는 발판', s: [1, .06, 1], hp: 80, price: 60, build: 1, max: 6, d: '올라서면 이어 둔 것이 움직입니다. 누가 밟을 때 움직일지 고를 수 있습니다.' },
 });
 export const BPN = 8, BPL = 60, LNMAX = 6, PALS = 4, STEP = .22, LINK = 24, OUTT = 6, CUTT = 8, DEEP = 2400;
 export const DUS = [[3, '3초'], [6, '6초'], [15, '15초'], [0, '다시 누를 때까지']], WTS = [[0, '바로'], [1, '1초 뒤'], [3, '3초 뒤']], WHO = [[0, '누구나'], [1, '우리 편만'], [2, '모르는 사람만']];
-export const WALLK = new Set(['kdoor', 'ply', 'plate', 'big', 'fence', 'blast', 'bouncer']), SLIDE = new Set(['kdoor', 'ply', 'plate', 'big', 'fence']), SRC = new Set(['bswt', 'bstp', 'kdoor']), TGT = new Set([...SLIDE, 'bouncer', 'light', 'launchp', 'horn']);
+export const WALLK = new Set(['kdoor', 'ply', 'plate', 'port', 'big', 'fence', 'blast', 'bouncer']), SLIDE = new Set(['kdoor', 'ply', 'plate', 'port', 'big', 'fence']), SRC = new Set(['bswt', 'bstp', 'kdoor']), TGT = new Set([...SLIDE, 'bouncer', 'light', 'launchp', 'horn']);
 HOWN.wire = '장치 줄을 끊고';
 export const isB = E => !!E && !!(E.build || E.sec) && !E.loose && !E.ev, inSheet = k => { const E = Object.hasOwn(ENTS, k) && ENTS[k]; return isB(E) && !E.pr && !E.rack && !E.il && !E.cn && E.price > 0; };
 const up = c => c && !(c.ko > 0) && !(c.ja > 0), sz = q => { const s = ENTS[q.k].s; return (q.d ? q.d.f : q.f) ? [s[0], s[2], s[1]] : s; }, D2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), upright = q => !(q.d ? q.d.f : q.f);
@@ -213,7 +215,7 @@ const rec = e => { const q = { k: e.k, x: e.x, y: e.y, z: e.z, yw: e.yw, id: e.i
     if (u.a === 'put') {
       const L = u.l.map(([i, v]) => [w.ents.get(i), v]).filter(([e]) => e && (e.o === c.id || e.d.by === c.id && w.t - u.t < 30 && canEdit(w, c, e))); if (!L.length) continue; if (L.some(([e]) => raided(w, e.x, e.z, e.k))) { U.push(u); return say(w, c, '습격 중에는 되돌릴 수 없습니다'); }
       if (L.length === 1 && L[0][0].d.mk) { const e = L[0][0]; (c.und ||= []).push([e.id, u.t]); return o(w, c); } let b = 0; const S = new Set(L.map(([e]) => e.id)); for (const [e] of L) if (e.d.ln && stuckBy(w, S, linksOf(w, e).filter(t => !S.has(t.id)))) { U.push(u); return say(w, c, '이것이 없으면 들어갈 길이 없어집니다. 벽부터 치우세요'); }
-      for (const [e, v] of L) { b += Math.round(w.t - u.t < 30 ? v : Math.min(v, (ENTS[e.k].price || 0) * .5)); if (e.o === c.id) b += Math.round(e.d.c || 0); w.kill(e); cleanLn(w, e); w.snd('cool', e.x, e.z); } for (const [e] of L) if (e.d.ln) for (const i of e.d.ln) { const t = w.ents.get(i); if (t && !srcOf(w, i).length) unlink(w, t); } c.m += b; return w.note(c, `${L.length > 1 ? `${L.length}개를` : josa(ENTS[L[0][0].k].n, '을')} 되돌렸습니다. +${money(b)}`);
+      for (const [e, v] of L) { b += Math.round(w.t - u.t < 30 ? v : Math.min(v, (ENTS[e.k].price || 0) * .5)); if (e.o === c.id) b += Math.round(e.d.c || 0); w.kill(e); cleanLn(w, e); w.snd('placem', e.x, e.z); } for (const [e] of L) if (e.d.ln) for (const i of e.d.ln) { const t = w.ents.get(i); if (t && !srcOf(w, i).length) unlink(w, t); } c.m += b; return w.note(c, `${L.length > 1 ? `${L.length}개를` : josa(ENTS[L[0][0].k].n, '을')} 되돌렸습니다. +${money(b)}`);
     }
     if (u.a === 'mv') { const L = u.l.map(q => [w.ents.get(q[0]), q]).filter(([e]) => e && canEdit(w, c, e)); if (!L.length) continue; if (L.some(([e]) => raided(w, e.x, e.z, e.k))) { U.push(u); return say(w, c, '습격 중에는 되돌릴 수 없습니다'); } const y = place(w, c, L.map(([e, q]) => [e, q[1], q[2], q[3], q[4]])); if (y) return say(w, c, `${y}. 제자리로 돌릴 수 없습니다`); w.snd('place', c.x, c.z); return w.note(c, '옮긴 것을 제자리로 돌렸습니다.'); }
     if (u.a === 'del') { const q = u.q; if (w.t - u.t > 120) continue; if (raided(w, q.x, q.z, q.k)) { U.push(u); return say(w, c, '습격 중에는 되돌릴 수 없습니다'); } const y = why(w, c, q, c) || (w.mine(c) >= MAX_ENTS ? '너무 많이 놓았습니다' : '') || (ENTS[q.k].max && w.mine(c, q.k) >= ENTS[q.k].max ? '더 놓을 수 없습니다' : '') || flood(w, [{ ...q, lk: q.lnk }]); if (y) return say(w, c, y); if (!spend(w, c, u.v)) { U.push(u); return; } const e = put(w, c, c, q, q); for (const k of ['code', ...KEEP]) if (q[k] !== undefined) e.d[k] = q[k]; remap(w, c.id, new Map([[q.id, e.id]])); for (const p of U) if (p.l) for (const l of p.l) if (l[0] === q.id) l[0] = e.id; if (e.d.lnk && !srcOf(w, e.id).length) unlink(w, e); for (const t of linksOf(w, e)) { t.d.lnk = 1; apply(w, t, 1); } w.snd('place', e.x, e.z); return w.note(c, `${josa(ENTS[q.k].n, '을')} 다시 놓았습니다. -${money(u.v)}`); }
