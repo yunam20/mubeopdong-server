@@ -67,7 +67,7 @@ function cams(w, p, on) {
 }
 
 // ---------- 끝 ----------
-const rep = c => c.gjr ||= { n: 0, b: 0, k: [] };
+const rep = c => c.gjr = { n: 0, b: 0, k: [], ...c.gjr };
 export function endJob(w, p, why, x = '') {
   const R = RP(w, p), q = R.gj, H = R._gj; if (!q) return; const o = w.chars.get(q.o), g = w.chars.get(q.g), hu = o && !o.bot; if (g?.hdg) letgo(w, g); R.gj = null; R._gj = null; cams(w, p, 0); if (H) { for (const i of H.S) { const e = w.ents.get(i); if (e) w.kill(e); } for (const i of H.N) { const c = w.chars.get(i); if (c?.gjq?.v) go2(w, c, 'bye'); } }
   let left = q.e, dep = Math.max(0, q.d - q.lp), fine = 0; if (why === 'quit') { fine = Math.min(dep, q.r); dep -= fine; } if (why === 'fire' && !q.lp) { const v = Math.min(left, q.r); left -= v; if (!q.b && g) g.m += v; } if (q.b && q.lp > 0) left = 0; // 주인이 도중에 끝내면 시작한 1분 값은 준다. 회사가 물어 준 계약은 남은 돈을 돌려주지 않는다
