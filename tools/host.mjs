@@ -29,7 +29,7 @@ if (set.net && set.door === null && process.stdin.isTTY && opt.direct !== '0') {
   const q = readline.createInterface({ input: process.stdin, output: process.stdout }), a = await new Promise(f => { q.once('close', () => f('')); q.question(`\n공유기 문(UDP ${set.port})을 열까요? 열면 휴대폰 데이터나 회사 인터넷에서도 들어올 수 있습니다.\n서버가 켜져 있는 동안만 열어 두고, 나중에 "문 열기", "문 닫기" 로 바꿀 수 있습니다. (예/아니오) `, f); }); q.removeAllListeners('close'); q.close(); set.door = /^(예|네|응|ㅇ|y)/i.test(a.trim()); writeSet(DIR, set);
 }
 if (set.net) {
-  let url = opt.db || ''; for (const f of ['.firebaserc', 'online.json']) for (const d of [ROOT, process.env.MAIN]) if (d && !url) try { const q = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')), id = q.projects?.default; url = q.db || `https://${id}-default-rtdb.asia-southeast1.firebasedatabase.app`; site = q.site || `https://${id}.web.app/`; } catch { }
+  let url = opt.db || ''; for (const f of ['.firebaserc', 'online.json']) for (const d of [ROOT, process.env.MAIN]) if (d && !url) try { const q = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')), id = q.projects?.default; url = q.db || `https://${id}-default-rtdb.asia-southeast1.firebasedatabase.app`; site = q.site || JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).homepage || ''; } catch { }
   if (!url) log('online.json 이 없어서 인터넷으로는 못 들어옵니다. 같은 와이파이에서만 됩니다.'); else {
     fb = fbLink({ url, code, me: svPeer(code), sig: sigOf(code), log }); H.links.push(fb); if (opt.direct !== '0') {
       door = makeDoor({ port: set.port, log }); try { await door.start(); } catch (e) { door = null; log(`UDP 포트 ${set.port} 을 열지 못했습니다(${e.code || e.message}). 휴대폰 데이터나 회사 인터넷에서는 못 들어올 수 있습니다.`); } if (door && set.door) await openDoor();

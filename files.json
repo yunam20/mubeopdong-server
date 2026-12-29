@@ -1,7 +1,7 @@
 {
- "v": 1798491377,
+ "v": 1798526824,
  "files": {
-  "README.md": "8a2811ee4fe06a4df5af3026ceaba1c42ec2a94db744efd77b42ad36c8be0673",
+  "README.md": "35df3af96edbe0ad494846f9d4ccadf4eda9836eeaf249628cf70ce11aa12d37",
   "js/aft.js": "38ece9972e0045eed8122248a6c48b35a4f40e6e63b425aa7706ee1c50a25901",
   "js/ai.js": "224b7fbeab6395360021154e8319edd8807d112557bd038b5358de8ef72988f1",
   "js/arena.js": "bd2bd7a5b113ba8e1aec3396f541dd96fa941a02f1f9f00e55081b70c7383545",
@@ -155,9 +155,9 @@
   "js/weather.js": "72b8e38389dfaf73b3740351aafbb183ea24a48e5be140344ecf7fb7653399b2",
   "js/world.js": "c95655633cc8ec15b178279ab1d41397260de15f371e6eeb5c44e75dbabcc677",
   "js/yard.js": "b3719e6b90859cf02a78633242ef7626e28dd854f0fe7e27bbf8040c3176050a",
-  "online.json": "b252d469e664d81085c49d0d23607ac0173603c2c0caf30f09578d9ac10046fc",
+  "online.json": "200c35d02c34ef38e9e78b4cee681d3253647f0d45ddc084b936d9f3f10dfb9d",
   "package.json": "683c8174b59702d0a30a1cb98c499cbfab6d6dbb5ccf2dacad8d7c7b53f2c9e8",
-  "tools/host.mjs": "7fabc8c13ba7bfa58b787ca46bde2881a3da310af53d3ded2336e418e3042c10",
+  "tools/host.mjs": "d4714b136f8903b174650a59460c204d7aefef342cabf63f3be9da5e069e9eb5",
   "tools/hostcore.mjs": "cdc335ef5b0e89f3aef811e8aba5530f07f0d2faf4d8f20a0643947d0f1917db",
   "tools/hostdoor.mjs": "49de641a9b4abd0f1569b5d6263417590d7d60620e491f98536ce663db4d0fdd",
   "tools/hostfile.mjs": "73aaf65f4008c6b074cf7211d969081a9063c346a4f95af9f07dfdb7ee97f7e5",
