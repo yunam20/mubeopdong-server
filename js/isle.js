@@ -111,7 +111,7 @@ class IGuard extends Post {
   watch2() { // 보고, 의심이 차면 쫓는다
     const { w, c } = this, h = H(w); if (this.ch) return this.run2();
     for (const o of h.pl || []) {
-      const b = bad(w, o); if (!b || o._ich || o.ib) { this.sus[o.id] = 0; continue; } const known = b === 'miss', near = D2(c, o.x, o.z), R = (o.il.un > w.t ? 3.4 : S$(w).p === 4 ? S$(w).lo > w.t ? 5.5 : 8 : 13) * (b === 'night' && o.fl & 8 ? .7 : 1);
+      const b = bad(w, o); if (!b || o._ich || o.ib || h.claimed?.(o)) { this.sus[o.id] = 0; continue; } const known = b === 'miss', near = D2(c, o.x, o.z), R = (o.il.un > w.t ? 3.4 : S$(w).p === 4 ? S$(w).lo > w.t ? 5.5 : 8 : 13) * (b === 'night' && o.fl & 8 ? .7 : 1);
       if (known) { if (h.near(o) === c) return this.go2(o, b); continue; } if (near > R || !inView(w, c, o, R, .3)) { this.sus[o.id] = Math.max(0, (this.sus[o.id] || 0) - .12); continue; }
       if ((this.sus[o.id] = (this.sus[o.id] || 0) + (near < 5 ? .5 : .25)) >= (b === 'see' ? .75 : 1)) { this.sus[o.id] = 0; return this.go2(o, b); }
     } return 0;
@@ -119,7 +119,8 @@ class IGuard extends Post {
   go2(o, b) { const { w, c } = this; this.ch = o.id; this.why = b; this.chT = w.t; this.lost = 0; o._ich = c.id; this.path = null; w.say(c, pick(LN[b]), 'yell'); w.snd('iwhis', c.x, c.z); if (b === 'see') { o.pg = null; set(o, { bz: '' }); } w.note(o, b === 'miss' ? '교도관이 찾으러 옵니다.' : '들켰습니다. 교도관이 쫓아옵니다.', 'bad'); return 1; }
   run2() {
     const { w, c } = this, o = w.chars.get(this.ch), end = () => { this.ch = 0; this.path = null; if (o) o._ich = 0; return 0; }; if (!o?.il || o.il.so > w.t || o.il.es || o.ib || o.ja <= 0) return end(); const d = w.dist(o, c), t = w.t - this.chT;
-    if (d < 1.4 || t > 24) { grab(w, o, this.why, c); end(); return 1; } if (this.why === 'miss' && !bad(w, o)) { w.say(c, '빨리빨리 다녀.', 'say'); return end(); }
+    if (H(w).claimed?.(o)) return end();
+    if (d < 1.4 && Math.abs(c.y - o.y) < 1.8 && w.reach(c, o)) { grab(w, o, this.why, c); end(); return 1; } if (t > 24) return end(); if (this.why === 'miss' && !bad(w, o)) { w.say(c, '빨리빨리 다녀.', 'say'); return end(); }
     if ((this.why === 'out' || this.why === 'night') && (!bad(w, o) || this.why === 'night' && !w.sees(c, o))) { this.lost += w.sees(c, o) && d < 12 ? .08 : .25; if (this.lost > 3) { w.say(c, pick(['어디 갔지?', '다음엔 안 봐준다!']), 'yell'); return end(); } } this.go(o.x, o.z, null, 1); return 1;
   }
 }
@@ -157,6 +158,7 @@ function people(w) { if (w.isl.rt) return; // 있어야 할 사람을 세우고,
 function dayTick(w, dt) {
   const S = w.isl, h = H(w), P = pris(w), V = visitors(w), H1 = [...w.chars.values()].filter(c => !c.bot && isz(c.z)); h.pl = P.filter(c => !c.ib && !c.il.es);
   if (!P.length && !V.length && !H1.length && !X.busy(w)) { h.idle += dt; if (h.idle > 14) return close(w); } else h.idle = 0;
+  h.claimed = o => H1.some(c => c.ig && c.pg?.k === 'inb' && c.pg.a === o.id);
   h.near = o => { let b = null, bd = 1e9; for (const r of [0, 1, 2, 3, 5]) { const g = role(w, r); if (!g || g.ai?.ch) continue; const d = w.dist(g, o); if (d < bd) { bd = d; b = g; } } return b; };
   for (const c of P) one(w, S, h, c, dt); for (const c of H1) if (c.ivs) visTick(w, c);
   X.cliff?.(w, dt); if (S.rt) X.riot?.(w, dt); if ((h.fr -= dt) <= 0) { h.fr = .5; if (H1.length) { people(w); gates(w); } } if (S.w8) return;

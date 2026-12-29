@@ -22,7 +22,7 @@ HOOK.spill = (w, e, by, k = 1) => {
 };
 function sweep(w) { // 바닥에 흩어진 돈은 밟기만 해도 줍는다
   let P = null; for (const e of w.ents.values()) {
-    if (e.k !== 'cash' || !e.d.a || e.d.dp || w.t - (e.t0 ?? w.t) < .3) continue; P ||= [...w.chars.values()].filter(c => !c.bot && up(c)); for (const c of P) if (Math.abs(c.y - e.y) < 1.3 && Math.hypot(c.x - e.x, c.z - e.z) < 1.05) { c.m += e.d.v; c.gotv = (c.gotv || 0) + e.d.v; c.gotT = w.t; w.emit('snd', { n: 'coin', to: c.id }); w.kill(e); break; }
+    if (e.k !== 'cash' || !e.d.a || e.d.dp || w.t - (e.t0 ?? w.t) < .3) continue; P ||= [...w.chars.values()].filter(c => !c.bot && up(c)); for (const c of P) if (Math.abs(c.y - e.y) < 1.3 && Math.hypot(c.x - e.x, c.z - e.z) < 1.05 && w.canTake(c, e)) { c.m += e.d.v; c.gotv = (c.gotv || 0) + e.d.v; c.gotT = w.t; w.emit('snd', { n: 'coin', to: c.id }); w.kill(e); break; }
   }
   for (const c of w.chars.values()) if (c.gotv && w.t - c.gotT > 1.1) { if (c.gotv >= 20) w.note(c, `바닥에서 ${money(c.gotv)} 주움`, 'good'); c.gotv = 0; }
 }

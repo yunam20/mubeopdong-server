@@ -71,9 +71,9 @@ export const rocketBox = box(0, -74, 1.7, 1.7, .3, 21); statics.push(rocketBox);
 for (const s of [-1, 1]) statics.push(box(FERRIS.x + s * 5.4, FERRIS.z, .5, 1.6, .35, FERRIS.y)); // 대관람차 다리
 const SEE = new Set(['lamp', 'goal', 'fencec', 'parasol', 'swing', 'radiot', 'gantry', 'busst', 'billb', 'floodl', 'gatei', 'tree1', 'tree2', 'tree3']);
 for (const f of PLACED) {
-  const [w, h, d] = FURN[f.k], y1 = f.h || h; if (mnz(f.z)) f.y = Math.round(moonY(f.x, f.z) * 100) / 100;
-  const P = !f.h && PARTS[f.k], see = SEE.has(f.k), st = f.k === 'stagep' || f.k === 'ring'; if (!P) { statics.push(box(f.x, f.z, w / 2, d / 2, f.k === 'step' ? Math.max(f.y, f.y + y1 - .36) : f.y, f.y + y1, f.yaw, { furn: f.k, see: y1 < 1.3 || see })); continue; } // 계단 밑은 비어 있다
-  const c = Math.cos(f.yaw), s = Math.sin(f.yaw), S = f.s || 1; for (const [x, z, a, b, y0, y2, n] of P) statics.push(box(f.x + (x * c + z * s) * S, f.z + (z * c - x * s) * S, a * S, b * S, f.y + y0 * S, f.y + y2 * S, f.yaw, { furn: n || f.k, see: see || n === 'ringp' || !n && (y2 < 1.3 || Math.max(a, b) < .2), st: st && !n })); // st: 한 걸음에 올라서는 무대와 링
+  const [w, h, d] = FURN[f.k], S = f.s || 1, y1 = f.h || h * S; if (mnz(f.z)) f.y = Math.round(moonY(f.x, f.z) * 100) / 100;
+  const P = !f.h && PARTS[f.k], see = SEE.has(f.k), st = f.k === 'stagep' || f.k === 'ring'; if (!P) { statics.push(box(f.x, f.z, w * S / 2, d * S / 2, f.k === 'step' ? Math.max(f.y, f.y + y1 - .36) : f.y, f.y + y1, f.yaw, { furn: f.k, see: y1 < 1.3 || see })); continue; } // 계단 밑은 비어 있다
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw); for (const [x, z, a, b, y0, y2, n] of P) statics.push(box(f.x + (x * c + z * s) * S, f.z + (z * c - x * s) * S, a * S, b * S, f.y + y0 * S, f.y + y2 * S, f.yaw, { furn: n || f.k, thin: n === 'goalnet', see: see || n === 'ringp' || !n && (y2 < 1.3 || Math.max(a, b) < .2), st: st && !n })); // st: 한 걸음에 올라서는 무대와 링
 }
 for (const [k, x, z, hx, hz, y0, y1, yw] of [...BODIES, ...ROOMBOX, ...DECK, ...SDECK, ...RBODY, ...PBODY]) statics.push(box(x, z, hx, hz, y0, y1, yw, { furn: k, see: y1 < 1.3 })); // 쓰레기통, 드럼통, 바위처럼 그림만 있던 것들
 const SEEI = new Set(['fence', 'plamp', 'hoop', 'stgate', 'crane', 'servg', 'mdet', 'hball']); for (const [k, x, z, hx, hz, y0, y1, yw] of IBODY) statics.push(box(x, z, hx, hz, y0, y1, yw, { furn: k, see: y1 < 1.3 || SEEI.has(k), thin: k === 'fence' || k === 'stgate' })); // 교도소 섬
@@ -86,7 +86,7 @@ for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
   const x = NX + i + .5, z = NZ + j + .5, on = isz(z) ? land(x, z) : z < 53 ? x > LAND.x0 && x < LAND.x1 && z > LAND.z0 && z < LAND.z1 : z > 330 ? Math.hypot(x, z - CAVE.z) < CAVE.r : z > 140 ? x > MOON.x0 && x < MOON.x1 && z > MOON.z0 && z < MOON.z1 : !(z > 97 && z < 102) && ROOMS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]); if (!on) solid[i + j * W] = 1;
 }
 for (const b of statics) {
-  const g = b.furn ? b.furn !== 'goal' && !WALKON.has(b.furn) && b.y0 < 1.5 && b.y1 > 0 : b.roof && b.y0 < .1 || b === rocketBox || b.y0 === .35; if (!g) continue;
+  const g = b.furn ? !WALKON.has(b.furn) && b.y0 < 1.5 && b.y1 > 0 : b.roof && b.y0 < .1 || b === rocketBox || b.y0 === .35; if (!g) continue;
   for (let j = Math.floor(b.z - b.r - .3) - NZ; j <= Math.floor(b.z + b.r + .3) - NZ; j++) for (let i = Math.floor(b.x - b.r - .3) - NX; i <= Math.floor(b.x + b.r + .3) - NX; i++) if (i >= 0 && j >= 0 && i < W && j < H && near(b, NX + i + .5, NZ + j + .5, .28)) solid[i + j * W] = 1;
 }
 for (let z = POOL[1]; z < POOL[3]; z++) for (let x = POOL[0]; x < POOL[2]; x++) solid[cell(x + .5, z + .5)] = 1; // 봇은 물에 안 들어간다
@@ -99,11 +99,14 @@ export function segBox(b, x0, z0, x1, z1, m) {
 // 칸 가운데에 닿지 않는 얇은 것(울타리, 기둥)은 칸이 아니라 칸과 칸 사이를 막는다
 const SAT = new Map(), putAt = (M, b, m) => { for (let j = Math.floor(b.z - b.r - m) - NZ; j <= Math.floor(b.z + b.r + m) - NZ; j++) for (let i = Math.floor(b.x - b.r - m) - NX; i <= Math.floor(b.x + b.r + m) - NX; i++) { if (i < 0 || j < 0 || i >= W || j >= H || !near(b, NX + i + .5, NZ + j + .5, .5 + m)) continue; const k = i + j * W, l = M.get(k); if (l) l.push(b); else M.set(k, [b]); } };
 const cuts = (b, k, f, m = .06) => { const x = NX + k % W + .5, z = NZ + ((k / W) | 0) + .5; if (k % W < W - 1 && segBox(b, x, z, x + 1, z, m)) f(k, 0); if (k + W < W * H && segBox(b, x, z, x, z + 1, m)) f(k, 1); };
-for (const b of statics) { if (!b.furn || b.furn === 'goal' || WALKON.has(b.furn) || b.y0 >= 1.5 || b.y1 <= .5) continue; putAt(SAT, b, .3); for (let j = Math.floor(b.z - b.r - 1) - NZ; j <= Math.floor(b.z + b.r) - NZ; j++) for (let i = Math.floor(b.x - b.r - 1) - NX; i <= Math.floor(b.x + b.r) - NX; i++) if (i >= 0 && j >= 0 && i < W && j < H) cuts(b, i + j * W, (k, s) => { const n = k + (s ? W : 1); if (solid[k] || solid[n]) return; if (s) edgeS[k] ||= 255; else edgeE[k] ||= 255; }, -.03); }
+for (const b of statics) { if (!b.furn || WALKON.has(b.furn) || b.y0 >= 1.5 || b.y1 <= .5) continue; putAt(SAT, b, .3); for (let j = Math.floor(b.z - b.r - 1) - NZ; j <= Math.floor(b.z + b.r) - NZ; j++) for (let i = Math.floor(b.x - b.r - 1) - NX; i <= Math.floor(b.x + b.r) - NX; i++) if (i >= 0 && j >= 0 && i < W && j < H) cuts(b, i + j * W, (k, s) => { const n = k + (s ? W : 1); if (solid[k] || solid[n]) return; if (s) edgeS[k] ||= 255; else edgeE[k] ||= 255; }, -.03); }
 // 세운 물건의 길 자료: 칸(dyn), 칸 사이(dyn.e 동쪽, dyn.s 남쪽), 칸마다 걸리는 상자(dyn.at). 바뀌면 dyn.v 가 하나 오른다
-export function dynNew() { const d = new Uint32Array(W * H); d.e = new Uint32Array(W * H); d.s = new Uint32Array(W * H); d.at = new Map(); d.t = []; d.v = 0; d.h = 0; return d; }
+export function dynNew() { const d = new Uint32Array(W * H); d.e = new Uint32Array(W * H); d.s = new Uint32Array(W * H); d.at = new Map(); d.t = []; d.v = 0; d.boxes = []; return d; }
 export function dynFill(d, list) { // list: 길을 막는 상자들
-  let h = list.length; for (const b of list) h = (h * 31 + b.ent * 7 + Math.round(b.x * 50) * 3 + Math.round(b.z * 50) * 5 + Math.round(b.s * 90) + Math.round(b.hz * 40)) | 0; if (h === d.h) return; d.h = h; d.v++; for (const k of d.t) { d[k] = 0; d.e[k] = 0; d.s[k] = 0; } d.t.length = 0; d.at.clear();
+  if (list.length === d.boxes.length && list.every((b, i) => {
+    const a = d.boxes[i]; return a.ent === b.ent && a.x === b.x && a.z === b.z && a.hx === b.hx && a.hz === b.hz && a.c === b.c && a.s === b.s;
+  })) return;
+  d.boxes = list; d.v++; for (const k of d.t) { d[k] = 0; d.e[k] = 0; d.s[k] = 0; } d.t.length = 0; d.at.clear();
   for (const b of list) { const thin = Math.min(b.hx, b.hz) < .2; putAt(d.at, b, .3); for (let j = Math.floor(b.z - b.r - 1.1) - NZ; j <= Math.floor(b.z + b.r + .4) - NZ; j++) for (let i = Math.floor(b.x - b.r - 1.1) - NX; i <= Math.floor(b.x + b.r + .4) - NX; i++) { if (i < 0 || j < 0 || i >= W || j >= H) continue; const k = i + j * W; if (near(b, NX + i + .5, NZ + j + .5, thin ? .16 : .3)) { d[k] = b.ent; d.t.push(k); } cuts(b, k, (q, s) => { (s ? d.s : d.e)[q] = b.ent; d.t.push(q); }); } }
 }
 const hits = (M, x0, z0, x1, z1, m) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .5) || 1; let p = -1, q = null; for (let i = 0; i <= n; i++) { const c = cell(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n); if (c === p) continue; p = c; const l = M.get(c); if (!l || l === q) continue; q = l; for (const b of l) if (segBox(b, x0, z0, x1, z1, m)) return b; } return null; };
@@ -190,7 +193,12 @@ export function findPath(ax, az, bx, bz, dyn, opt = {}) {
     for (let d = 0; d < 4; d++) { const n = c + D[d]; base[d] = n < 0 || n >= W * H ? Infinity : cost(c, d, n); nb(n, gs[c] + base[d]); }
     for (const [a, b] of [[0, 2], [0, 3], [1, 2], [1, 3]]) {
       if (base[a] !== 1 || base[b] !== 1) continue; const n = c + D[a] + D[b];
-      if (cost(c + D[a], b, n) === 1 && cost(c + D[b], a, n) === 1) nb(n, gs[c] + 1.41);
+      if (cost(c + D[a], b, n) !== 1 || cost(c + D[b], a, n) !== 1) continue;
+      if (SAT.has(c) || dyn.at?.size && dyn.at.has(c)) {
+        const x = NX + c % W + .5, z = NZ + ((c / W) | 0) + .5, tx = x + D[a], tz = z + D[b] / W;
+        if (hits(SAT, x, z, tx, tz, .2) || cutBy(dyn, x, z, tx, tz, .24)) continue;
+      }
+      nb(n, gs[c] + 1.41);
     }
   }
   if (shut[e] !== run) return null;

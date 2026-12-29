@@ -1,13 +1,13 @@
 // 교도소 섬(화면) 2: 근무하는 교도관이 보는 것과 죄수가 교도관에게 내미는 뒷돈. isleui.js 가 부른다
 import { isz, money } from './data.js'; import { h } from './dom.js'; import { doors } from './world.js';
-import * as I from './isledata.js'; import { bad } from './isle.js'; import { JOBD, BRM, dutyWhy } from './isleduty.js';
+import * as I from './isledata.js'; import { bad } from './isle.js'; import { JOBD, BRM, dutyWhy, canGrab } from './isleduty.js';
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), sec = t => Math.max(0, Math.ceil(t)), left = S => S?.sr > 0 ? `오늘 뒤지기 ${S.sr}번 남음` : '오늘 뒤질 수 있는 횟수를 다 썼습니다', mm = t => { t = sec(t); return t >= 60 ? `${Math.floor(t / 60)}분 ${t % 60}초` : `${t}초`; };
 const WRONG = { es: '탈옥하는 중입니다', see: '몰래 무언가를 하고 있습니다', out: '들어가면 안 되는 곳에 있습니다', miss: '자리를 비웠습니다', night: '소등 뒤에 나와 있습니다' }, boat = (w, me) => [...w.ents.values()].find(e => e.k === 'ipat' && e.d.mo && D2(e, ...I.PATG) < 9);
 // ---------- 바라보는 것 ----------
 export function dutyAim(w, me, b, go) {
   const q = me.ig; if (me.il) { if (!me.il.so) for (const c of w.chars.values()) if (c.ig && !c.bot && !c.ib && !c.ig.t && c.ko <= 0 && isz(c.z)) go({ k: 'd_bribe', c }, c.x, c.y + 1.2, c.z, 3.2, .04); return; } if (!q || !isz(b.z)) return; if (q.t) return go({ k: 'd_up' }, b.x, b.y + 1.6, b.z, 9, 2, 0);
-  for (const c of w.chars.values()) if (c.il && !c.il.so && !c.ib && c.ko <= 0 && isz(c.z)) go({ k: 'd_man', c }, c.x, c.y + (c.em === 'sit' ? .9 : c.em === 'lie' ? .6 : 1.2), c.z, 2.6, .05);
-  if (w.isl?.p === 4) for (const c of w.chars.values()) if (c.lk === 'pris' && c.ko <= 0 && I.cellIn(c.x, c.z) < 0) go({ k: 'd_man', c }, c.x, c.y + 1.2, c.z, 2.6, .1);
+  for (const c of w.chars.values()) if (c.il && !c.il.so && isz(c.z) && canGrab(w, me, c)) go({ k: 'd_man', c }, c.x, c.y + (c.em === 'sit' ? .9 : c.em === 'lie' ? .6 : 1.2), c.z, 2.6, .05);
+  if (w.isl?.p === 4) for (const c of w.chars.values()) if (c.lk === 'pris' && I.cellIn(c.x, c.z) < 0 && canGrab(w, me, c)) go({ k: 'd_man', c }, c.x, c.y + 1.2, c.z, 2.6, .1);
   for (let i = 0; i < I.CELLN.length; i++) if (Math.abs(I.CELLN[i].z0 + 2.5 - b.z) < 5) I.hideP(i).forEach(([x, z], k) => go({ k: 'd_hide', i, h: k }, x, .5, z, 1.85, 0, 0)); I.PACK.forEach(([x, z], i) => go({ k: 'd_crate', i }, x, .7, z, 2.5, .03));
   go({ k: 'd_desk' }, I.DESK[0], 1, I.DESK[1] - 1.1, 2.9, .04, 0); go({ k: 'd_tow' }, I.TOWG[0] - .8, 1.5, I.TOWG[1] - .9, 3, 0, 0); const e = D2(b, ...I.PATG) < 3.4 && boat(w, me); if (e) go({ k: 'd_boat', e }, e.x, .9, e.z, 6, .04, 0);
   if (D2(b, ...I.FERRY.isle) < 6.5) { const f = [...w.ents.values()].find(e => e.k === 'ifer' && !e.d.pr && e.d.a && !e.d.g); go({ k: 'd_home', e: f }, ...f ? [f.x, 1, f.z] : [I.FERRY.isle[0], 1, I.FERRY.isle[1]], 6, .06, 0); }

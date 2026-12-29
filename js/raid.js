@@ -1,5 +1,6 @@
 // 습격: 모여서, 맡은 일을 나누고, 망보고, 돈을 챙겨 달아난다. 매번 방법이 다르다
 import { PROP, ENTS, josa, money, zone } from './data.js';
+import { doorSpot } from './doorway.js';
 import { doors } from './world.js'; import './firstrule.js'; import { begin } from './rich.js'; import './raidhome.js';
 import { ACT, HOOK, rnd, pick, inRect } from './sim.js';
 import { openAt } from './play4.js';
@@ -7,9 +8,8 @@ import { Brain } from './ai.js';
 import { METER } from './richdata.js';
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), live = (w, R) => R.m.map(i => w.chars.get(i)).filter(c => c && c.ko <= 0 && c.ja <= 0 && c.ai?.raidP?.pid === R.pid);
 export const PLAN = { quiet: ['조용히 딴다. 발소리 죽여', '불 켜지 마. 조용히'], loud: ['셋 세면 부순다!', '시끄럽게 가자. 문부터 부숴!'], two: ['둘로 나눠. 너는 저쪽 문', '앞뒤로 동시에 들어간다'], cut: ['두꺼비집부터 내려', '전기 끊고 들어간다. 불 꺼지면 뛰어'], trick: ['내가 두드릴게. 열면 밀고 들어가', '택배인 척한다. 웃지 마'] };
-const front = i => { const d = doors[i], r = PROP[d.p].r; for (const [a, b] of [[0, 1.5], [0, -1.5], [1.5, 0], [-1.5, 0]]) if (!inRect(r, d.x + a, d.z + b)) return [d.x + a, d.z + b]; return null; };
 Brain.prototype.raid = function (pid) {
-  const { w, c } = this, r = PROP[pid].r; let R = (w._rd ||= {})[pid]; const own = w.chars.get(w.pr[pid]?.o); if (!R || w.t - R.t > 2) { const D = doors.map((d, i) => i).filter(i => doors[i].p === pid && front(i)).map(i => [i, front(i)]), nt = w.ck < 6 || w.ck > 21, home = own && inRect(r, own.x, own.z), P = [D.length > 1 && 'two', home && 'trick', (!home || nt) && 'quiet', 'loud', HOOK.canCut?.(w, pid) && 'cut'].filter(Boolean), f = D[0]?.[1] || [r[0] - 2, r[1] - 2], o = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2], L = Math.hypot(f[0] - o[0], f[1] - o[1]) || 1, mt = openAt(w, f[0] + (f[0] - o[0]) / L * 9, f[1] + (f[1] - o[1]) / L * 9, 7, .5) || f; R = w._rd[pid] = { pid, t: w.t, m: [], n: 0, D, mt, plan: HOOK.plan2?.(w, pid, P) || pick(P), ph: 'meet', dn: 0, got: 0, v: 0, tk: {}, at: {} }; }
+  const { w, c } = this, r = PROP[pid].r; let R = (w._rd ||= {})[pid]; const own = w.chars.get(w.pr[pid]?.o); if (!R || w.t - R.t > 2) { const D = doors.map((d, i) => d.p === pid && [i, doorSpot(w, d, 0)]).filter(q => q && q[1]), nt = w.ck < 6 || w.ck > 21, home = own && inRect(r, own.x, own.z), P = [D.length > 1 && 'two', home && 'trick', (!home || nt) && 'quiet', 'loud', HOOK.canCut?.(w, pid) && 'cut'].filter(Boolean), f = D[0]?.[1] || [r[0] - 2, r[1] - 2], o = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2], L = Math.hypot(f[0] - o[0], f[1] - o[1]) || 1, mt = openAt(w, f[0] + (f[0] - o[0]) / L * 9, f[1] + (f[1] - o[1]) / L * 9, 7, .5) || f; R = w._rd[pid] = { pid, t: w.t, m: [], n: 0, D, mt, plan: HOOK.plan2?.(w, pid, P) || pick(P), ph: 'meet', dn: 0, got: 0, v: 0, tk: {}, at: {} }; }
   this.rr = ['lead', 'side', 'look'][R.m.length] || 'side'; if (!R.m.includes(c.id)) { R.m.push(c.id); R.n++; } this.raidP = { pid, u: w.t + 170 }; this.job = 'raid'; this.path = null; this.rs = 0; c.inv.pistol = 1; c.am.pistol = 99; c.inv.pick = 9; c.w = 'pistol'; c.st = null; c.em = ''; this.raidGo();
 };
 const start = (w, R, l) => { R.ph = R.plan === 'trick' ? 'knock' : R.plan === 'cut' ? 'cut' : 'go'; R.g = w.t; const c = l.find(c => c.ai.rr === 'lead') || l[0]; if (c) w.say(c, pick(PLAN[R.plan])); };

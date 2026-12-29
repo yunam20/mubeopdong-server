@@ -1,5 +1,5 @@
 // 놀거리 3: 레벨과 퍼크, 의뢰, 은행과 주식, 살 것과 상자, 장난 무기와 날아가는 것, 가게와 놀이
-import { isOldV } from './ridedata.js'; import { DEN, SPOTS, WEAPONS, GEAR, ENTS, JOBS, PROPS, PROP, PERKS, PERK_IDS, LVMAX, extraPts, rbk, FISH, COLK, lvOf, pkv, needXp, JOBSQ, SKINS, HATS, BACKS, PETS, VEHS, CRATES, DUP, STOCKS, FOODS, RACE, HPREP, HGEAR, FERRIS, seatAt, fwSit, WRECKS, RAR, waterAt, floorAt, landAt, mnz, ugz, zone, money, TRACKS, canUse, cantUse, fuelOf, GJ } from './data.js';
+import { isOldV } from './ridedata.js'; import { DEN, SPOTS, AREAS, FLOORS, WEAPONS, GEAR, ENTS, JOBS, PROPS, PROP, PERKS, PERK_IDS, LVMAX, extraPts, rbk, FISH, COLK, lvOf, pkv, needXp, JOBSQ, SKINS, HATS, BACKS, PETS, VEHS, CRATES, DUP, STOCKS, FOODS, RACE, HPREP, HGEAR, FERRIS, seatAt, fwSit, WRECKS, RAR, waterAt, floorAt, landAt, mnz, ugz, zone, money, TRACKS, canUse, cantUse, fuelOf, GJ } from './data.js';
 import { doors } from './world.js';
 import './play2.js'; // 순서가 중요하다: 뒤의 것이 앞의 것을 감싼다
 import { ACT, DONE, HOOK, World, rnd, pick, r2, num, clean, dims, eyeOf, topOf, nearSpot, tied, spend, giveWare, healIn, mend, heat, MEDCD, costOf, inRect, outside, R as RAD, TALL, GRAV } from './sim.js';
@@ -23,8 +23,21 @@ ACT.unperk = (w, c) => { if (!Object.keys(c.pk || {}).length || !spend(w, c, 150
 const w0 = c => c.j === 'police' || c.j === 'chief', newMis = (c, i) => { const on = new Set((c.mis || []).map(q => q?.i)), l = JOBSQ.map((_, i) => i).filter(i => !on.has(i) && (JOBSQ[i][0] !== 'zone' || GJ(c.j) || w0(c))); c.mis[i] = { i: pick(l), n: 0 }; };
 export const ensureMis = c => { if (!Array.isArray(c.mis) || c.mis.length !== 3 || c.mis.some(q => !JOBSQ[q?.i])) { c.mis = []; for (let i = 0; i < 3; i++) newMis(c, i); } };
 export const misPay = (c, q) => Math.round(JOBSQ[q.i][2] * (1 + lvl(c) * .06) * rbk(c) / 10) * 10;
-export function track(w, c, k, n = 1) {
-  if (!c || c.bot) return; ensureMis(c); c.mis.forEach((q, i) => { const Q = JOBSQ[q.i]; if (Q[0] !== k) return; q.n = Math.min(Q[1], Math.round((q.n + n) * 10) / 10); if (q.n < Q[1]) return; const m = misPay(c, q); c.m += m; newMis(c, i); w.note(c, `의뢰 완료: ${Q[4]} +${money(m)}`, 'big'); ping(w, c, 'win'); gain(w, c, Q[3]); });
+export function track(w, c, k, n = 1, item) {
+  if (!c || c.bot) return;
+  ensureMis(c);
+  c.mis.forEach((q, i) => {
+    const Q = JOBSQ[q.i]; if (Q[0] !== k) return;
+    if (item !== undefined) {
+      const seen = q.seen ||= [];
+      if (seen.includes(item)) return;
+      seen.push(item);
+    }
+    const precision = k === 'dance' ? 1000 : 10;
+    q.n = Math.min(Q[1], Math.round((q.n + n) * precision) / precision);
+    if (q.n < Q[1]) return;
+    const m = misPay(c, q); c.m += m; newMis(c, i); w.note(c, `의뢰 완료: ${Q[4]} +${money(m)}`, 'big'); ping(w, c, 'win'); gain(w, c, Q[3]);
+  });
 }
 HOOK.track = track; HOOK.gain = gain;
 ACT.remis = (w, c, i) => { if (!idx(i, 3) || !c.mis?.[i] || !spend(w, c, 60)) return; newMis(c, i); ping(w, c, 'paper'); };
@@ -179,7 +192,7 @@ ACT.home = (w, c, id) => { const p = PROP[id]; if (!p?.buy || w.pr[id].o || !inR
 ACT.sellhome = (w, c, id) => { const p = PROP[id]; if (!p?.buy || w.pr[id]?.o !== c.id) return; w.free(id); c.ow = { ...c.ow, home: (c.ow.home || []).filter(q => q !== id) }; const v = Math.round(p.rent * .7); c.m += v; ping(w, c, 'cash'); w.note(c, `${p.n}을 ${money(v)}에 팔았습니다.`, 'good'); };
 
 // ---------- 가게와 놀이 ----------
-ACT.food = (w, c, i) => { const s = spot(c, 'stand', 3.6); if (!s || s.i !== i) return; const F = FOODS[i], [n, p, hu, k, v] = F; if (k === 'hp' && c.hp < 100 || k === 'ar' && c.ar < 40) { const s = healIn(w, c); if (s) return w.note(c, `${n}은 ${s}초 뒤에 먹을 수 있습니다.`, 'bad'); } if (!spend(w, c, p)) return; c.hu = Math.min(100, c.hu + hu); w.snd('eat', c.x, c.z); if (k === 'sp') c.sp = r2(w.t + v); else if (k === 'hp') mend(w, c, v); else if (k === 'ar') { if (c.ar < 40) { c.ar = Math.min(40, c.ar + v); c.hcd = Math.ceil(w.t + MEDCD); } } else c.bf = { ...c.bf, [k]: r2(w.t + v) }; w.note(c, `${n}. ${F[5]}`, 'good'); const S = c.fdS ||= new Set; if (!S.has(i)) { S.add(i); track(w, c, 'food'); if (S.size >= 7) S.clear(); } };
+ACT.food = (w, c, i) => { const s = spot(c, 'stand', 3.6); if (!s || s.i !== i) return; const F = FOODS[i], [n, p, hu, k, v] = F; if (k === 'hp' && c.hp < 100 || k === 'ar' && c.ar < 40) { const s = healIn(w, c); if (s) return w.note(c, `${n}은 ${s}초 뒤에 먹을 수 있습니다.`, 'bad'); } if (!spend(w, c, p)) return; c.hu = Math.min(100, c.hu + hu); w.snd('eat', c.x, c.z); if (k === 'sp') c.sp = r2(w.t + v); else if (k === 'hp') mend(w, c, v); else if (k === 'ar') { if (c.ar < 40) { c.ar = Math.min(40, c.ar + v); c.hcd = Math.ceil(w.t + MEDCD); } } else c.bf = { ...c.bf, [k]: r2(w.t + v) }; w.note(c, `${n}. ${F[5]}`, 'good'); track(w, c, 'food', 1, i); };
 ACT.dj = (w, c, i) => { if (!spot(c, 'dj', 3.6)) return; i = Math.round(num(i, -1, TRACKS.length - 1)); w.dj = i < 0 ? null : { i, t0: r2(w.t) }; if (i >= 0) sys(w, `[클럽] DJ ${c.n}: ${TRACKS[i].n}`, 'ad'); };
 ACT.wreck = (w, c, i) => { const s = SPOTS.find(s => s.k === 'wreck' && s.i === i); if (!s || c.y > 2 || Math.hypot(s.x - c.x, s.z - c.z) > 4.1 || c.pg) return; if ((w.wrk[i] || 0) > w.t) return w.note(c, '방금 뒤진 차입니다.', 'bad'); w.progress(c, 'wreck', 3.6, i, '폐차 뒤지는 중'); w.snd('hammer', s.x, s.z); };
 DONE.wreck = (w, c, i) => {
@@ -211,7 +224,10 @@ DONE.bvault = (w, c) => { if (w.bvT > w.t) return; w.bvT = r2(w.t + 540); const 
     if (c.bot && !c.ja) { // 봇이 공중에 떴을 때
       if (c.bl >= 3) { c.air = 1; c.ky = Math.min(2.6, (c.ky || 0) + 4 * dt); if (c.y > 17) pop(w, c); } if (c.ky > .5) c.air = 1;
       if (c.air) { if (!(c.bl >= 3)) c.ky = (c.ky || 0) - (lo ? .3 : mnz(c.z) ? .17 : 1) * GRAV * dt; c.y += c.ky * dt; const g = w.ground(c.x, c.z, Math.max(c.y, 0) + .2, w.around(c.x, c.z)); if (c.y <= g && c.ky <= 0) { const v = -c.ky; c.y = g; c.ky = 0; c.air = 0; if (v > 13) w.hurt(c, Math.min(120, (v - 11.5) * 9), null, '추락'); if (g > .6 && c.ko <= 0) { c.air = 0; w.later(.2, () => { if (c.y > .6 && c.ko <= 0 && !c.air) { const q = freeNear(w, c); w.teleport(c, q[0], q[1]); c.ai?.reset(); } }); } else if (c.ai && !c.zb) c.ai.path = null; } }
-    } else if (!c.bot) { if (c.rc) raceTick(w, c); HOOK.rideTick?.(w, c, dt); petTick(w, c, dt); }
+    } else if (!c.bot) {
+      if (c.em === 'dance' && !c.ja && !c.brd && !zone(c.z) && FLOORS.some(r => inRect(r, c.x, c.z))) track(w, c, 'dance', dt);
+      if (c.rc) raceTick(w, c); HOOK.rideTick?.(w, c, dt); petTick(w, c, dt);
+    }
   }
 }; }
 // 마약중독자는 낮이든 밤이든 지하 밖으로 나오는 순간 죽는다
@@ -226,6 +242,14 @@ export function applyProfile(c, p) {
   if (!p || typeof p !== 'object') return; const n = (k, m) => { c[k] = num(p[k], 0, m); }; n('xp', 9e6); n('bk', 5e8); n('coin', 1e5); n('mus', 100); n('ms', 1e5); n('mbr', 3); c.mbr = Math.round(c.mbr); c.mus = Math.round(c.mus); c.ms = Math.round(c.ms); c.brg = Math.round(num(p.brg, 0, 99)); c.sbw = Math.round(num(p.sbw, 0, 999)); c.sbm = Math.round(num(p.sbm, 0, 9)); { const v = Math.round(num(p.sbp, 0, 42)); c.sbp = v % 10 === 1 || v % 10 === 2 ? v : 0; } c.rtw = Math.round(num(p.rtw, 0, 999)); c.rtl = typeof p.rtl === 'string' ? p.rtl.slice(0, 8) : ''; c.rtp = typeof p.rtp === 'string' ? p.rtp.slice(0, 8) : ''; c.bxr = Math.round(num(p.bxr, 0, 6)); if (HOOK.readRel) c.rl = HOOK.readRel(p.rl); c.bk = Math.round(c.bk); c.xp = Math.round(c.xp);
   c.pvr = p.pvr ? { d: Math.round(num(p.pvr.d, 0, 5)), s: Math.round(num(p.pvr.s, 0, 9999)), n: Math.round(num(p.pvr.n, 0, 1e5)) } : null; c.rb = Math.round(num(p.rb, 0, 10)); c.jx = {}; for (const k in p.jx || {}) if (has(JOBS, k)) c.jx[k] = Math.round(num(p.jx[k], 0, 9999)); c.fd = {}; for (const k in p.fd || {}) if (FISH[k] && Array.isArray(p.fd[k])) c.fd[k] = [Math.round(num(p.fd[k][0], 1, 1e6)), Math.round(num(p.fd[k][1], 0, 999))]; c.col = {}; for (const k of COLK) { const t = Math.round(num(p.col?.[k], 0, 3)); if (t) c.col[k] = t; } const pk = {}; let left = lvl(c) - 1 + extraPts(c); for (const k of PERK_IDS) { const r = Math.min(left, Math.round(num(p.pk?.[k], 0, PERKS[k].m))); if (r > 0) { pk[k] = r; left -= r; } } c.pk = pk; const T = { ...SHOPS, w: WEAPONS, u: WEAPONS }, ow = {}; for (const k in T) if (Array.isArray(p.ow?.[k])) ow[k] = [...new Set(p.ow[k].filter(id => has(T[k], id) || k === 'v' && isOldV(id)))]; c.ow = ow; HOOK.readVeh?.(c, p);
   c.sk = {}; for (const k in p.sk || {}) if (has(WEAPONS, k) && owns(c, 's', p.sk[k])) c.sk[k] = p.sk[k]; for (const [f, k] of [['hat', 'h'], ['bak', 'b'], ['pet', 'p']]) c[f] = owns(c, k, p[f]) ? p[f] : ''; if (typeof p.gg === 'string') c.gg = p.gg.slice(0, 5); const st = {}; for (let i = 0; i < 5; i++) { const q = p.stk?.[i]; if (Array.isArray(q) && Math.abs(num(q[0], -1e7, 1e7)) >= 1) st[i] = [Math.trunc(num(q[0], -1e7, 1e7)), num(q[1], .01, 1e6), num(q[2], 0, 1e6), String(q[3] || '').slice(0, 24)]; } c.wst = String(p.wst || '').replace(/[^0-4]/g, '').slice(0, 6); c.stk = st;
-  if (p.mq && typeof p.mq === 'object') c.mq = { p: Math.round(num(p.mq.p, 0, 5)), s: Object.fromEntries(['parts', 'fuel', 'chip', 'suit', 'code'].filter(k => p.mq.s?.[k]).map(k => [k, 1])), go: Math.round(num(p.mq.go, 0, 999)), fl: p.mq.fl ? 1 : 0, mo: p.mq.mo ? 1 : 0, ...(p.mq.pd !== undefined ? { pd: Math.round(num(p.mq.pd, 0, 6e5)) } : {}), bk: Math.round(num(p.mq.bk, 0, 6e5)) }; { const z = p.hz; c.hz = z && typeof z === 'object' ? { on: z.on ? 1 : 0, p: Object.fromEntries(HPREP.filter(q => z.p?.[q.k]).map(q => [q.k, 1])), g: Object.fromEntries(HGEAR.filter(q => z.g?.[q.k]).map(q => [q.k, 1])), n: Math.round(num(z.n, 0, 9999)), bv: Math.round(num(z.bv, 0, 1e7)), ...(z.sw && typeof z.sw === 'object' ? { sw: { n: Math.round(num(z.sw.n, 0, 999)), r: ['w', 'q', 'r', 'l'].includes(z.sw.r) ? z.sw.r : 'l', k: ['radio', 'lamp', 'car'].includes(z.sw.k) ? z.sw.k : '' } } : {}), df: Math.round(num(z.df, 0, 2)) } : null; } c.mis = Array.isArray(p.mis) ? p.mis.slice(0, 3).map(q => ({ i: Math.round(num(q?.i, 0, JOBSQ.length - 1)), n: num(q?.n, 0, 9999) })) : null; ensureMis(c); HOOK.readKey?.(c, p);
+  if (p.mq && typeof p.mq === 'object') c.mq = { p: Math.round(num(p.mq.p, 0, 5)), s: Object.fromEntries(['parts', 'fuel', 'chip', 'suit', 'code'].filter(k => p.mq.s?.[k]).map(k => [k, 1])), go: Math.round(num(p.mq.go, 0, 999)), fl: p.mq.fl ? 1 : 0, mo: p.mq.mo ? 1 : 0, ...(p.mq.pd !== undefined ? { pd: Math.round(num(p.mq.pd, 0, 6e5)) } : {}), bk: Math.round(num(p.mq.bk, 0, 6e5)) }; { const z = p.hz; c.hz = z && typeof z === 'object' ? { on: z.on ? 1 : 0, p: Object.fromEntries(HPREP.filter(q => z.p?.[q.k]).map(q => [q.k, 1])), g: Object.fromEntries(HGEAR.filter(q => z.g?.[q.k]).map(q => [q.k, 1])), n: Math.round(num(z.n, 0, 9999)), bv: Math.round(num(z.bv, 0, 1e7)), ...(z.sw && typeof z.sw === 'object' ? { sw: { n: Math.round(num(z.sw.n, 0, 999)), r: ['w', 'q', 'r', 'l'].includes(z.sw.r) ? z.sw.r : 'l', k: ['radio', 'lamp', 'car'].includes(z.sw.k) ? z.sw.k : '' } } : {}), df: Math.round(num(z.df, 0, 2)) } : null; }
+  c.mis = Array.isArray(p.mis) ? p.mis.slice(0, 3).map(q => {
+    const i = Math.round(num(q?.i, 0, JOBSQ.length - 1)), n = num(q?.n, 0, 9999), [k, goal] = JOBSQ[i];
+    const size = k === 'visit' ? AREAS.length : k === 'food' ? FOODS.length : 0;
+    if (!size || !Array.isArray(q?.seen)) return { i, n };
+    const seen = [...new Set(q.seen.slice(0, goal).filter(v => idx(v, size)))].slice(0, Math.min(goal - 1, n));
+    return { i, n, seen };
+  }) : null;
+  ensureMis(c); HOOK.readKey?.(c, p);
 }
 ACT.prof = (w, c, p) => { if (c.pfd || c.pe === '') return; c.pfd = 1; applyProfile(c, p); const l = p?.lh; if (l && typeof l === 'object') { c.hp = Math.min(c.hp, num(l.hp, 1, 100, 100)); c.ar = num(l.ar, 0, 120); if (num(l.wt, 0, 600) > 0) { c.wt = num(l.wt, 0, 600); c.wl = Math.round(num(l.wl, 1, 3)); c.wr = clean(String(l.wr || ''), 30) || '도주'; w.note(c, '나가 있어도 수배는 풀리지 않습니다.', 'bad'); } if (l.h) heat(w, c); } };

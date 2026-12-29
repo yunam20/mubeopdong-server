@@ -1,8 +1,8 @@
 // 닌자: 벽 타기, 지붕창에서 낚아 오는 짧은 일감, 다섯 곳에서 비밀을 빼 와 쓰거나 파는 일. 화면은 njctx.js, njui.js, njview.js
 // 짧은 일감 c.rf 는 혼자 언제든 한다. 비밀 빼내기 c.nj 는 가끔 열리고, 지키는 쪽이 막을 수 있고, 들키면 쪽지를 잃는다
-import { BUILDINGS, PROPS, PROP, AREAS, EVENTS, GANGS, GANGK, GJ, JOBS, zone, money, josa, floorAt, jrank } from './data.js';
+import { BUILDINGS, PROPS, PROP, AREAS, GANGS, GANGK, GJ, JOBS, zone, money, josa, floorAt, jrank } from './data.js';
 import { World, ACT, DONE, HOOK, rnd, pick, r2, num, spend, inRect } from './sim.js';
-import { ping, gain, draw } from './play3.js'; import { startEvent, openAt, flagAt } from './play4.js'; import { npc, finish, up, rest, REST } from './play6.js';
+import { ping, gain } from './play3.js'; import { nextEvent, startEvent, openAt, flagAt } from './play4.js'; import { npc, finish, up, rest, REST } from './play6.js';
 import { Walker, inView } from './gigs.js'; import './gigdata.js'; import { ask, DEAL } from './deal.js'; import { BJOB } from './ai.js'; import { heavy } from './jet.js'; import { things } from './rich.js'; import { skimOf, mayorOf } from './gov.js'; import { ROUTES } from './truck.js'; import { order, send, idle } from './gang.js'; import { npcGang, loneAt, start as warStart, zs } from './turf.js';
 import './njents.js'; import { PIPE, RWIN, RBAG, ITEM, RMK, WHOK, TWIST, TG, TGK, SECR, BUYER, NBOX, lift } from './njdata.js';
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, nin = c => c?.j === 'ninja' && !c.zb, B = Object.fromEntries(BUILDINGS.map(b => [b.id, b]));
@@ -79,7 +79,7 @@ const SOON = (w, t) => t > w.t + 100 && t < w.t + 420; // 원래 정해진 다�
 const humans = (w, g) => g ? [...w.chars.values()].filter(c => c.gg === g && !c.bot && !c.zb && !zone(c.z)).length : 0;
 const MAKE = {
   // 새로 만들어 내지 않는다. 어차피 다음에 올 일(w.nxE), 다음에 쳐들어올 갱단, 다음 단속이 미리 새는 것이라 비밀이 있든 없든 동네에 벌어지는 일의 수는 같다
-  truck(w) { const T = w.evT ?? 150; if (w.nj.f.truck || w.evt || !(T > 70 && T < 460)) return null; const k = w.nxE ||= draw(Object.keys(EVENTS).filter(k => k !== w.lsE), k => EVENTS[k].w); return k === 'truck' ? { r: Math.floor(rnd(ROUTES.length)), at: r2(w.t + T) } : null; },
+  truck(w) { const T = w.evT ?? 150; if (w.nj.f.truck || w.evt || !(T > 70 && T < 460)) return null; const k = w.nxE = nextEvent(w); return k === 'truck' ? { r: Math.floor(rnd(ROUTES.length)), at: r2(w.t + T) } : null; },
   vault: w => w.hst || w.nj.f.vault && [...w.chars.values()].some(c => c.njs?.some(n => n.k === 'vault' && truth(w, n))) ? null : { j: Math.floor(rnd(4)), v: Math.floor(rnd(10)) },
   gang(w) { if (w.nj.f.gang) return null; const L = []; for (const g of gangsUp(w).filter(g => SOON(w, npcGang(w, g) ? loneAt(w, g) : w.gwT?.[g]?.t))) AREAS.forEach((a, i) => { const s = zs(w, i); if (!s || s.g === g || s.f || s.tr > w.t + 120 || npcGang(w, g) && !humans(w, s.g)) return; L.push([g, i]); }); if (!L.length) return null; const [g, i] = pick(L), at = r2(npcGang(w, g) ? loneAt(w, g) : w.gwT[g].t); if (npcGang(w, g)) loneAt(w, g, at + rnd(300, 420)); else w.gwT[g].t = at + rnd(150, 260); return { g, i, at }; },
   cop(w) { if (w.nj.f.cop) return null; const Z = AREAS.map((a, i) => zs(w, i)?.g ? i : -1).filter(i => i >= 0), C = [...w.chars.values()].filter(c => w.cop(c) && c.bot && !c.zb); if (!Z.length || !C.length || !SOON(w, w.gwT?.cop?.t) || [...w.chars.values()].some(c => c.j === 'chief' && !c.bot)) return null; const at = r2(w.gwT.cop.t); w.gwT.cop.t = at + rnd(200, 320); return { i: pick(Z), at }; },
@@ -236,7 +236,7 @@ function bots(w) {
 // ---------- 매 순간 ----------
 { const o = HOOK.tick; HOOK.tick = (w, dt) => {
   o(w, dt); const N = NJ(w), h = H(w); for (const c of w.chars.values()) { if (c.bot) continue; if (c.rf || c._rfn) tickRf(w, c, dt); if (c.nj) tickNj(w, c, dt); if (c.njk?.u < w.t) c.njk = null; if (c.njp?.u < w.t) c.njp = null; if (c.njh?.u < w.t) c.njh = null; }
-  if ((h.ck -= dt) > 0) return; h.ck = .5; due(w); if ((h.r = (h.r || 0) + 1) % 4 === 0) { refill(w); bots(w); } for (const i in h.look) if (h.look[i][1] < w.t) delete h.look[i];
+  if ((h.ck -= dt) > 0) return; h.ck = .5; due(w); if ((h.r = (h.r || 0) + 1) % 4 === 0) refill(w); if (w.t > h.of || w.t > h.bt) bots(w); for (const i in h.look) if (h.look[i][1] < w.t) delete h.look[i];
   for (const t of TGK) { const G = h.g[t]; if (!G) continue; if (runners(w, t).some(c => !c.bot)) h['e' + t] = w.t; else if (w.t - (h['e' + t] || 0) > 9) { for (const i of G) { const g = w.chars.get(i); if (g) w.removeChar(g); } delete h.g[t]; } const S = N.s[t]; if (S.tr && w.t - S.tr.t > 150) S.tr = null; }
   for (const c of [...w.chars.values()]) if (c.zb === 32 && !c._ow && !c._rv && c.ko <= 0 && !Object.values(h.g).some(l => l.includes(c.id)) && w.t > (c._xt ||= w.t + 4)) w.removeChar(c); // 방장이 바뀌어 주인 잃은 사람
   for (const c of w.chars.values()) if (c.njs?.length) { const l = c.njs.filter(n => !(n.dn && w.t - n.t > 700) && !(['power', 'mayor', 'vault'].includes(n.k) && w.t - n.t > 900)); if (l.length !== c.njs.length) c.njs = l.length ? l : null; }

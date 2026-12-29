@@ -1,11 +1,14 @@
 // 게임 규칙. 방장(호스트)의 브라우저에서만 돌고, 다른 사람은 결과를 받아 그린다.
-import { josa, ONEH, zone, DEN, BUILDINGS, landAt, SPAWN, ROOMS, SECRETS, floorAt, PROPS, PROP, SPOTS, JOBS, WEAPONS, ENTS, MAX_ENTS, GEAR, WARES, WARE, LAWS, SILLY_LAWS, CELLS, CLINIC_BEDS, JAIL_OUT, LINES, mnz, moonY, DAY_SECONDS, TRACKS, EMOTES, FURN, ORES, money, ugz, pkv, rbk, canUse, cantUse, needXp, STOCKS, jrank } from './data.js';
+import { PLACED, josa, ONEH, zone, DEN, BUILDINGS, landAt, SPAWN, ROOMS, SECRETS, floorAt, PROPS, PROP, SPOTS, JOBS, WEAPONS, ENTS, MAX_ENTS, GEAR, WARES, WARE, LAWS, SILLY_LAWS, CELLS, CLINIC_BEDS, JAIL_OUT, LINES, mnz, moonY, DAY_SECONDS, TRACKS, EMOTES, FURN, ORES, money, ugz, pkv, rbk, canUse, cantUse, needXp, STOCKS, jrank } from './data.js';
+import { GOAL } from './parts.js';
 import { statics, staticsAt, rayStatics, doors, doorCol, box, near, rayBox, dynNew, dynFill } from './world.js';
 const r4 = v => Math.round(v * 1e4) / 1e4; // 틱마다 조금씩 쌓는 값. r2 로 하면 틱이 잦을수록 어긋난다
 
 export const EYE = 1.62, EYEL = 1.0, R = 0.3, TALL = 1.8, LOW = 1.2, LOWT = 1.1, GRAV = 17.5, JUMP = 5.9;
+const seatHeight = { sofa: .5, bench: .45, bed: .5, cseat: .48 };
+export const seatTop = b => seatHeight[b.furn] ? b.y0 + seatHeight[b.furn] : null;
 export const scOf = c => c.sz || 1, eyeOf = c => (c.fl & 8 ? EYEL : EYE) * (c.sz || 1), // 몸이 실제로 그려지는 자리. 앉거나 누웠으면 그 자리이고, 누운 몸은 발에서 머리까지 길다
-seated = c => c.st && !c.brd && !c.fw && !c.rd && Math.hypot(c.st[0] - c.x, c.st[2] - c.z) < 3, lies = c => c.em === 'lie',
+seated = c => c.st && !c.brd && !c.fw && !c.rd && Math.hypot(c.st[0] - c.x, c.st[2] - c.z) < 4.01, lies = c => c.em === 'lie',
 bodyBox = c => { const S = seated(c) ? c.st : null, q = c.mo ? 1 : c.sz || 1, x = S ? S[0] : c.x, z = S ? S[2] : c.z, y = S ? S[1] - .5 : c.y; if (!lies(c)) return box(x, z, .3 * q, .3 * q, y, y + (c.mo ? 1 : topOf(c))); const a = S ? S[3] : c.yw; return box(x + Math.sin(a) * .15 * q, z + Math.cos(a) * .15 * q, .33 * q, .9 * q, y - .06, y + .44 * q, a); },
 onHead = (v, h) => { if (!lies(v)) return h.y > (seated(v) ? v.st[1] - .5 : v.y) + topOf(v) - (v.zb === 2 ? .42 * v.sz : .3); const b = bodyBox(v), S = seated(v) ? v.st : null, a = S ? S[3] : v.yw; return (h.x - b.x) * Math.sin(a) + (h.z - b.z) * Math.cos(a) > .5 * (v.sz || 1); },
 topOf = c => (c.em === 'lie' ? .5 : c.em === 'sit' || c.st ? 1.3 : c.fl & 8 ? 1.28 : TALL) * (c.sz || 1);
@@ -18,7 +21,7 @@ export const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.
 export const pick = a => a[Math.floor(Math.random() * a.length)];
 export const fresh = (w, a) => { const R = w.said ||= [], b = a.filter(x => !R.includes(x)), m = pick(b.length ? b : a); R.push(m); if (R.length > 24) R.shift(); return m; }; // 방금 누가 한 말은 되풀이하지 않는다
 export const r2 = v => Math.round(v * 100) / 100;
-export const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g, ' ').trim().slice(0, n);
+export const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g, ' ').trim().normalize('NFC').slice(0, n).replace(/[\uD800-\uDFFF]/gu, '').trimEnd();
 export const ang = v => { v = Number(v); return Number.isFinite(v) ? v - Math.round(v / (Math.PI * 2)) * Math.PI * 2 : 0; }; // 방향: 몇 바퀴를 돌아도 같은 쪽을 본다
 export const num = (v, a, b, d = 0) => { v = Number(v); return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
 export const dims = e => { const s = ENTS[e.k].s; return e.d.f ? [s[0], s[2], s[1]] : s; };
@@ -53,6 +56,17 @@ const SYNC = ['isl', 'vip', 'vipT', 'iod', 'esb', 'gsh', 'sb', 'sbc', 'lnk', 'gn
 export const TICK = .025 + 1e-12; // 동네는 1초에 40번 돈다. 0.1초, 0.25초, 0.5초마다 하는 일이 딱 맞게 돌아오는 간격이고, 아주 조금 더한 것은 소수 셈의 나머지 때문에 한 틱 밀리지 않게 하려는 것
 // 구멍 난 벽: 둘레 네 조각은 다 막고, 가운데 조각은 총알과 눈길만 지나간다
 const holed = (e, s, [w, y0, y1]) => { const c = Math.cos(e.yw), n = Math.sin(e.yw), P = (x, hx, a, b, o) => box(e.x + c * x, e.z - n * x, hx, s[2] / 2, e.y + a, e.y + b, e.yw, { ent: e.id, see: false, ...o }), h = s[0] / 2; return [P(0, h, 0, y0), P(0, h, y1, s[1]), P(-(h + w) / 2, (h - w) / 2, y0, y1), P((h + w) / 2, (h - w) / 2, y0, y1), P(0, w, y0, y1, { see: true, thin: 1 })]; };
+const goals = PLACED.filter(f => f.k === 'goal').map(f => ({ ...f, c: Math.cos(f.yaw), s: Math.sin(f.yaw) }));
+const ballR = ENTS.ball.s[0] / 2;
+function scored(x, z, e, height) {
+  for (const g of goals) {
+    const a = (x - g.x) * g.s + (z - g.z) * g.c, b = (e.x - g.x) * g.s + (e.z - g.z) * g.c;
+    if (a <= -ballR || b > -ballR) continue;
+    const t = (a + ballR) / (a - b), u = (x + (e.x - x) * t - g.x) * g.c - (z + (e.z - z) * t - g.z) * g.s;
+    if (Math.abs(u) + ballR <= GOAL.post - GOAL.r && height + 2 * ballR <= g.y + GOAL.bar - GOAL.r) return true;
+  }
+  return false;
+}
 export class World {
   constructor() {
     this.t = 0; this.nj = null; this.ck = 12; this.chars = new Map(); this.ents = new Map();
@@ -82,7 +96,7 @@ export class World {
     }
     for (const id of [...this.chars.keys()]) if (!seen.has(id)) this.chars.delete(id);
     const es = new Set();
-    for (const [id, k, x, y, z, yw, o, hp, d] of s.en) { if (!ENTS[k]) continue; es.add(id); const e = this.ents.get(id); if (e) { if (e.x !== x || e.y !== y || e.z !== z || e.yw !== yw || e.d.f !== d.f || e.d.op !== d.op) this.dirty = true; Object.assign(e, { k, x, y, z, yw, o, hp, d }); } else { this.ents.set(id, { id, k, x, y, z, yw, o, hp, d }); this.dirty = true; } }
+    for (const [id, k, x, y, z, yw, o, hp, d] of s.en) { if (!ENTS[k]) continue; es.add(id); const e = this.ents.get(id); if (e) { if (e.k !== k || e.x !== x || e.y !== y || e.z !== z || e.yw !== yw || e.d.f !== d.f || e.d.op !== d.op) this.dirty = true; Object.assign(e, { k, x, y, z, yw, o, hp, d }); } else { this.ents.set(id, { id, k, x, y, z, yw, o, hp, d }); this.dirty = true; } }
     for (const id of [...this.ents.keys()]) if (!es.has(id)) { this.ents.delete(id); this.dirty = true; }
     for (let i = 0; i < this.dr.length; i++) { const v = +s.dr[i] || 0; this.dr[i].o = v & 1; this.dr[i].l = v >> 1; }
     for (const k of ['t', 'ck', 'pr', 'laws', 'text', 'tax', 'tr', 'vote', 'lotto', 'tk', 'pay', 'score', 'ni']) this[k] = s[k]; for (const k of SYNC) if (s[k] !== undefined) this[k] = s[k]; for (const k in LAWS) this.laws[k] ??= 0; for (const p of PROPS) this.pr[p.id] ??= { o: 0, w: 0 };
@@ -150,7 +164,7 @@ export class World {
     }
     const L = landAt(o.z, o.x); o.x = Math.max(L.x0 + r, Math.min(L.x1 - r, o.x)); o.z = Math.max(L.z0 + r, Math.min(L.z1 - r, o.z));
   }
-  cross(x0, z0, x1, z1, y, list) { const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); if (L < 1e-4) return 0; for (const b of list) { if (b.furn || b.ent || b.y1 <= y + .5 || b.y0 >= y + 1.5) continue; const h = Math.max(y + .55, Math.min(b.y1 - .02, y + 1)); const t = rayBox(b, x0, h, z0, dx / L, 0, dz / L, L); if (t > 1e-6 && t < L) return t; } return 0; }
+  cross(x0, z0, x1, z1, y, list, furniture = false) { const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); if (L < 1e-4) return 0; for (const b of list) { if ((b.furn || b.ent) && !furniture || b.y1 <= y + .5 || b.y0 >= y + 1.5) continue; const h = Math.max(y + .55, Math.min(b.y1 - .02, y + 1)); const t = rayBox(b, x0, h, z0, dx / L, 0, dz / L, L); if (t > 1e-6 && t < L) return t; } return 0; }
   slide(o, vx, vz, dt, r, tall, not) { // 잘게 나눠 움직인다. 빨라도 벽을 넘지 못한다. 부딪혔으면 1
     const n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * dt / .14)); let hit = 0; for (let i = 0; i < n; i++) { const x = o.x, z = o.z; o.x += vx * dt / n; o.z += vz * dt / n; let l = this.around(o.x, o.z); if (not) l = l.filter(b => b.ent !== not); o.hitw = 0; this.push(o, l, r, tall); if (o.hitw) { hit = 1; if (this.cross(x, z, o.x, o.z, o.y, l)) { o.x = x; o.z = z; } } } return hit;
   }
@@ -158,9 +172,31 @@ export class World {
   ahead(c, yw, d, r = .22) { const o = { x: c.x, y: c.y, z: c.z }; this.slide(o, -Math.sin(yw) * d, -Math.cos(yw) * d, 1, r, .5); return o; }
   canStand(b) { const t = Math.min(2.1, TALL * (b.sc || 1)); for (const q of this.around(b.x, b.z)) if (q.y0 < b.y + t - .02 && q.y0 > b.y + LOWT && near(q, b.x, b.z, R - .05)) return false; return true; }
   over(b, x, z, tall, list) { let t = 99; for (const q of list) if (q.y0 < t && q.y0 > b.y + .3 && q.y0 < b.y + tall && near(q, x, z, 0)) t = q.y0; return t; } // 머리가 닿는 천장 높이. 없으면 99
+  seatIssue(c, x, y, z) {
+    if (!Number.isFinite(y) || Math.hypot(x - c.x, z - c.z) >= 4 || Math.abs(y - c.y) > 3) return '조금 더 가까이 가세요.';
+    if (!this.clear(c.x, c.y + eyeOf(c), c.z, x, y + .6, z, 'hit')) return '자리 앞이 막혀 있습니다.';
+    return this.seatBusy(c, x, y, z) ? '이미 누가 앉아 있습니다.' : '';
+  }
+  seatAt(c, x, y, z, yaw, halfWidth, hitX, hitZ) {
+    const co = Math.cos(yaw), si = Math.sin(yaw), edge = Math.max(0, halfWidth - .4);
+    const aim = num((hitX - x) * co - (hitZ - z) * si, -edge, edge);
+    const offsets = edge < R ? [0] : aim < 0 ? [-edge, edge] : [edge, -edge];
+    if (edge >= 2 * R) { offsets.push(0); offsets.unshift(aim); }
+    let first;
+    for (const dx of new Set(offsets)) {
+      const px = r2(x + dx * co), pz = r2(z - dx * si), why = this.seatIssue(c, px, y, pz);
+      if (!why) return { x: px, y, z: pz, yaw, beside: !!first };
+      first ||= why;
+    }
+    return { why: first };
+  }
+  seatBusy(c, x, y, z) {
+    for (const q of this.chars.values()) if (q !== c && q.st && Math.abs(q.st[1] - y) < 1 && Math.hypot(q.st[0] - x, q.st[2] - z) < 2 * R - 1e-6) return true;
+    return false;
+  }
   // 앉았던 자리에서 일어나 설 곳. 앞이 막혔으면 옆이나 뒤, 그래도 없으면 앉기 전 자리
   rise(s, from) {
-    const y = Math.max(floorAt(s[0], s[2]), s[1] - .55); for (const a of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9, 3.14]) for (const d of [.75, .95, 1.2]) { const x = s[0] - Math.sin(s[3] + a) * d, z = s[2] - Math.cos(s[3] + a) * d, l = this.around(x, z), g = this.ground(x, z, y + .1, l), o = { x, y: g, z }; if (g < y - .6 || this.cross(s[0], s[2], x, z, y, l)) continue; this.push(o, l, R, TALL); if (Math.hypot(o.x - x, o.z - z) < .12 && !this.cross(s[0], s[2], o.x, o.z, y, l)) return o; }
+    const y = Math.max(floorAt(s[0], s[2]), s[1] - .55); for (const a of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9, 3.14]) for (const d of [.75, .95, 1.2]) { const x = s[0] - Math.sin(s[3] + a) * d, z = s[2] - Math.cos(s[3] + a) * d, l = this.around(x, z), g = this.ground(x, z, y + .1, l), o = { x, y: g, z }; if (g < y - .6 || this.cross(s[0], s[2], x, z, y, l, true)) continue; this.push(o, l, R, TALL); if (Math.hypot(o.x - x, o.z - z) < .12 && !this.seatBusy(from, o.x, o.y, o.z) && !this.cross(s[0], s[2], o.x, o.z, y, l, true)) return o; }
     return from && Math.hypot(from.x - s[0], from.z - s[2]) < 4.5 ? { x: from.x, y: from.y, z: from.z } : { x: s[0], y: s[1], z: s[2] };
   }
   step(b, vx, vz, jump, dt) { // 플레이어 이동. b: {x,y,z,vy,air,cr 웅크림,coy}. jump 는 '이번에 뛰어라'. 뛰었으면 1을 돌려준다
@@ -181,25 +217,35 @@ export class World {
   }
   // ---------- 광선 ----------
   ray(ox, oy, oz, dx, dy, dz, max, skip = 0, mode = 'shot', skip2 = 0, on = null) { // on: 이 사람이 앉거나 누운 가구는 가리지 않는다
-    let t = max, hit = null; const men = [], sup = []; { const rest = (c, B) => { if (c.st || lies(c)) sup.push(B); }; if (mode !== 'los' && !(mode === 'blast' || mode === 'wall') && skip !== -1) for (const c of this.chars.values()) if (c.id !== skip && c.ko <= 0 && !(this.thru && c.zb >= 3)) { const B = bodyBox(c), k = rayBox(B, ox, oy, oz, dx, dy, dz, max); if (k < max) { men.push([k, c.id]); rest(c, B); } } if (on) rest(on, bodyBox(on)); }
+    let t = max, hit = null; const men = [], sup = [], crew = mode === 'shot' && this.mb?.cr.includes(skip) && mnz(oz) ? this.mb.cr : null; { const rest = (c, B) => { if (c.st || lies(c)) sup.push(B); }; if (mode !== 'los' && !(mode === 'blast' || mode === 'wall') && skip !== -1) for (const c of this.chars.values()) if (c.id !== skip && c.ko <= 0 && !crew?.includes(c.id) && !(this.thru && c.zb >= 3)) { const B = bodyBox(c), k = rayBox(B, ox, oy, oz, dx, dy, dz, max); if (k < max) { men.push([k, c.id]); rest(c, B); } } if (on) rest(on, bodyBox(on)); }
     const bed = b => sup.some(B => { const X = B.x - b.x, Z = B.z - b.z; return Math.abs(X * b.c - Z * b.s) < b.hx + .12 && Math.abs(X * b.s + Z * b.c) < b.hz + .12 && b.y0 < B.y0 + .3 && b.y1 < B.y0 + 1.5; }); const test = (b, o) => { const k = rayBox(b, ox, oy, oz, dx, dy, dz, t); if (k < t && !(k === 0 && soft)) { t = k; hit = o; } };
-    const soft = mode === 'blast' || mode === 'wall', open = mode === 'los' ? b => b.see : mode === 'shot' ? b => b.thin : mode === 'blast' ? b => b.thin || b.see && !b.glass : mode === 'wall' ? b => b.furn || b.thin : () => false;
+    const walls = mode === 'wall' || mode === 'spot', soft = mode === 'blast' || walls, open = mode === 'los' ? b => b.see : mode === 'shot' ? b => b.thin : mode === 'blast' ? b => b.thin || b.see && !b.glass : walls ? b => b.furn || b.thin : () => false;
     rayStatics(ox, oz, dx, dz, max, b => { if (!open(b) && !(b.furn && sup.length && bed(b))) test(b, b.furn ? { k: 'furn', f: b.furn, b } : { k: 'wall', b }); return t; });
     if (mnz(oz)) { for (let k = .5; k < t; k += .7) if (oy + dy * k < moonY(ox + dx * k, oz + dz * k)) { t = k; hit = { k: 'floor' }; break; } } else
     if (dy < 0) { let k = -oy / dy; const f = k < t && floorAt(ox + dx * k, oz + dz * k); if (f < 0) k = (f - oy) / dy; if (k > 0 && k < t) { t = k; hit = { k: 'floor' }; } }
-    for (let i = 0; i < doorCol.length; i++) if (!this.dr[i].o && !(doorCol[i].see && mode !== 'look' && mode !== 'hit')) test(doorCol[i], { k: 'door', i });
-    if (mode === 'look') for (let i = 0; i < doorCol.length; i++) if (this.dr[i].o) { const b = doorCol[i]; test(box(b.x, b.z, b.hx * 1.02, b.hz * 1.02, 0, 2.4), { k: 'door', i, open: 1 }); }
-    if (mode !== 'wall') for (const b of this.cols()) if (b.ent !== skip2 && !(b.see && (mode === 'los' || mode === 'blast')) && !(b.thin && mode === 'shot') && !(sup.length && bed(b))) test(b, { k: 'ent', id: b.ent });
+    for (let i = 0; i < doorCol.length; i++) if (!this.dr[i].o && !(doorCol[i].see && mode !== 'look' && mode !== 'hit' && mode !== 'spot')) test(doorCol[i], { k: 'door', i });
+    if (mode !== 'wall') for (const b of this.cols()) if (b.ent !== skip2 && (mode !== 'spot' || this.ents.get(b.ent)?.o) && !(b.see && (mode === 'los' || mode === 'blast')) && !(b.thin && mode === 'shot') && !(sup.length && bed(b))) test(b, { k: 'ent', id: b.ent });
     let nk = 0, nt = max; if (mode === 'look') for (const e of this.ents.values()) if (ENTS[e.k].loose || e.d.op > this.t) { const s = dims(e); if (e.k.startsWith('nk_')) { const k = rayBox(box(e.x, e.z, s[0] / 2, s[2] / 2, e.y, e.y + s[1], e.yw), ox, oy, oz, dx, dy, dz, nt); if (k < nt) { nt = k; nk = e.id; } continue; } test(box(e.x, e.z, s[0] / 2 + .15, s[2] / 2 + .15, e.y, e.y + s[1] + .1, e.yw), { k: 'ent', id: e.id }); }
     for (const [k, id] of men) if (k < t) { t = k; hit = { k: 'char', id }; }
     if (this.mb || this.sb) { const q = HOOK.mbray?.(this, ox, oy, oz, dx, dy, dz, t, mode); if (q) { t = q.t; hit = q.hit; } }
     if (nk && nt <= t + .12 && !(hit && ['ent', 'door', 'char'].includes(hit.k))) { t = Math.min(t, nt); hit = { k: 'ent', id: nk }; } // 뒤질 가구는 앞이나 뒤에 다른 물건이 없을 때만 잡힌다
+    if (mode === 'look') for (let i = 0; i < doorCol.length; i++) if (this.dr[i].o) {
+      const b = doorCol[i], k = rayBox(b, ox, oy, oz, dx, dy, dz, t);
+      if (k >= t) continue;
+      const along = doors[i].ax === 'x' ? ox + dx * k - b.x : oz + dz * k - b.z;
+      if (Math.abs(along) <= .72 && (hit?.k === 'ent' || hit?.k === 'char') && (t < 3.4 || t < k + 1.6)) continue;
+      t = k; hit = { k: 'door', i, open: 1 };
+    }
     return { t, hit, x: ox + dx * t, y: oy + dy * t, z: oz + dz * t };
   }
   // 두 점 사이가 뚫려 있나. slack 만큼은 모자라도 된다 (벽에 붙은 물건)
   clear(ax, ay, az, bx, by, bz, mode = 'hit', slack = .02, ent = 0, on = null) { const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz); return L < .05 || this.ray(ax, ay, az, dx / L, dy / L, dz / L, L, -1, mode, ent, on).t >= L - slack; }
   // 사람 몸의 머리·가슴·다리 가운데 하나라도 닿는가
   open(x, y, z, v, mode = 'blast') { if (v.st || lies(v)) { const B = bodyBox(v), h = B.y1 - B.y0, a = lies(v) ? [-.6, 0, .6] : [0]; return a.some(q => (lies(v) ? [.8] : [.55, .88, .2]).some(k => this.clear(x, y, z, B.x + B.s * q, B.y0 + h * k, B.z + B.c * q, mode, .02, 0, v))); } const h = topOf(v); return [.55, .88, .2].some(k => this.clear(x, y, z, v.x, v.y + h * k, v.z, mode)); }
+  canTake(c, e) {
+    const h = dims(e)[1], clear = y => this.clear(c.x, c.y + eyeOf(c), c.z, e.x, e.y + y, e.z, 'hit', .02, e.id);
+    return clear(h / 2) || clear(h);
+  }
   reach(c, v, mode = 'hit') { return this.open(c.x, c.y + eyeOf(c), c.z, v, mode); }
   sees(a, b) { if (b.iv > this.t || this.ecl && HOOK.shade(this, b)) return false; if (this.smk.length && this.hidden(a.x, a.y, a.z, b.x, b.y, b.z)) return false; const ey = a.y + eyeOf(a), dx = b.x - a.x, dy = (b.y + Math.min(1.3, topOf(b) - .15)) - ey, dz = b.z - a.z, L = Math.hypot(dx, dy, dz) || 1; return this.ray(a.x, ey, a.z, dx / L, dy / L, dz / L, L - .2, 0, 'los', 0, b.st || lies(b) ? b : null).t >= L - .25; }
   // ---------- 범죄 ----------
@@ -224,6 +270,7 @@ export class World {
     if (this.t - (v._dpT ?? -999) < 240) return 0; v._dpT = this.t; const n = by._dpN = Math.max(0, (by._dpN || 0) - (this.t - (by._dpA ?? this.t)) / 75); by._dpA = this.t; by._dpN = n + 1; return Math.floor(Math.min(v.m * .12, 160) * .72 ** n);
   }
   knock(v, by, how, o = {}) {
+    if (v.ko > 0) return;
     const L = stars(v), hin = v.hin; if (HOOK.downed?.(this, v, by, how, o)) return; v.hp = 0; v.ko = downT(this, v); v.em = ''; v.pg = null; v.vh = ''; v.fw = 0; const mb = this.mb?.cr.includes(v.id), drop = v.pf || v.hin || mb ? 0 : v.bot ? this.botCash(v, by) : Math.floor(Math.min(v.m * .12, 600 + v.m * .01) * (1 - .3 * pkv(v, 'insure'))); if (drop > 4) { v.m -= drop; this.spawn('cash', v.x, v.y, v.z, rnd(6), 0, { v: drop, a: 1 }); }
     this.emit('ko', { id: v.id, by: by ? by.id : 0, n: v.n, bn: by ? HOOK.hush?.(this, v, by) ? '누군가' : by.n : '', w: how, yw: r2(o.yw ?? (by ? Math.atan2(v.x - by.x, v.z - by.z) : 0)), f: r2(o.f ?? 2), hd: o.hd ? 1 : 0 });
     if (v.pf) return HOOK.pitko?.(this, v, by); if (!v.hin && !mb) this.dropGun(v, o.yw); 
@@ -292,14 +339,18 @@ export class World {
   }
   under(e) { const s = dims(e); let g = floorAt(e.x, e.z); const h = Math.min(s[0], s[2]) / 2 * .7; for (const b of [...staticsAt(e.x, e.z), ...this._cols]) if (b.ent !== e.id && b.y1 <= e.y + .05 && b.y1 > g && near(b, e.x, e.z, h)) g = b.y1; return g; }
   ball(e, dt) {
+    let { x, z } = e, goal = false;
     e.vx = e.vx || 0; e.vz = e.vz || 0; e.vy = (e.vy || 0) - 12 * dt;
     for (const c of this.chars.values()) if (c.ko <= 0 && Math.abs(c.y - e.y) < 1.2) { const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz); if (d < .62 && d > .01) { const s = c.fl & 2 ? 9 : c.fl & 1 ? 5.5 : 2; e.vx = dx / d * s; e.vz = dz / d * s; e.vy = c.fl & 2 ? 2.6 : 1.2; e.x = c.x + dx / d * .64; e.z = c.z + dz / d * .64; this.snd('kick', e.x, e.z); } }
     if (Math.abs(e.vx) + Math.abs(e.vz) + Math.abs(e.vy) < .3 && e.y < .02) return;
     const n = Math.max(1, Math.ceil(Math.hypot(e.vx, e.vz) * dt / .2));
-    for (let i = 0; i < n; i++) { e.x += e.vx * dt / n; e.z += e.vz * dt / n; e.hitw = 0; const o = { x: e.x, y: e.y - .3, z: e.z }; this.push(o, this.around(e.x, e.z).filter(b => b.furn !== 'goal'), .25, .8); if (o.hitw) { const k = e.vx * o.nx + e.vz * o.nz; if (k < 0) { e.vx -= 1.6 * k * o.nx; e.vz -= 1.6 * k * o.nz; } } e.x = o.x; e.z = o.z; }
+    for (let i = 0; i < n; i++) { e.x += e.vx * dt / n; e.z += e.vz * dt / n; e.hitw = 0; const o = { x: e.x, y: e.y - .3, z: e.z }; this.push(o, this.around(e.x, e.z), ballR, .8); if (o.hitw) { const k = e.vx * o.nx + e.vz * o.nz; if (k < 0) { e.vx -= 1.6 * k * o.nx; e.vz -= 1.6 * k * o.nz; } } e.x = o.x; e.z = o.z;
+      if (scored(x, z, e, e.y + e.vy * dt * (i + 1) / n)) { goal = true; break; }
+      x = e.x; z = e.z;
+    }
     const L = landAt(e.z); if (e.x < L.x0 + .4 || e.x > L.x1 - .4) e.vx *= -.7; if (e.z < L.z0 + .4 || e.z > L.z1 - .4) e.vz *= -.7;
     e.y += e.vy * dt; const g = this.ground(e.x, e.z, e.y, this.around(e.x, e.z)); if (e.y < g) { e.y = g; e.vy = e.vy < -1.5 ? -e.vy * .55 : 0; } const f = Math.exp(-dt * (e.y <= g + .02 ? .9 : .1)); e.vx *= f; e.vz *= f;
-    if ((Math.abs(e.x + 14.4) < .3 && Math.abs(e.z + .5) < 1.5 || Math.abs(e.x - 7.4) < .3 && Math.abs(e.z + 1.8) < 1.5) && e.y < 1.6) { this.score++; for (const c of this.chars.values()) if (!c.bot && Math.hypot(c.x - e.x, c.z - e.z) < 26) this.note(c, `골! 이 공으로 ${this.score}골째`, 'good'); this.snd('cheer', e.x, e.z); e.x = -7; e.y = 1; e.z = -.5; e.vx = e.vz = 0; }
+    if (goal) { this.score++; for (const c of this.chars.values()) if (!c.bot && Math.hypot(c.x - e.x, c.z - e.z) < 26) this.note(c, `골! 이 공으로 ${this.score}골째`, 'good'); this.snd('cheer', e.x, e.z); e.x = -7; e.y = 1; e.z = -.5; e.vx = e.vy = e.vz = 0; }
   }
   watch(c) { // 경찰이 보고 있을 때만 걸리는 법들
     if (this.gov(c) || c.wt > 0 || this.t - (c.lwT || 0) < .5) return; c.lwT = this.t; const L = this.laws; let why = '';
@@ -387,7 +438,10 @@ export const ACT = {
     const Q = c.bot ? null : HOOK.shop?.(w, c, k); if (Q === 0) return; const G = GEAR[k]; if (G) { if (WEAPONS[k] && !canUse(c.j, k)) return w.note(c, cantUse(c.j, k), 'bad'); if (k === 'ammo' && !Object.keys(c.inv).some(i => WEAPONS[i]?.gun && !WEAPONS[i].ap)) return w.note(c, '총이 없습니다.', 'bad'); const av = k === 'vest' ? 70 : k === 'vest2' ? 120 : 0, had = c.inv[k]; if (av && !wear(w, c, av)) return; if (G.lv && !HOOK.lvok(w, c, G.lv) || !spend(w, c, Q ? Q.p : costOf(c, G.price))) return; if (k === 'energy') { c.sp = r2(w.t + 60); w.emit('snd', { n: 'drink', to: c.id }); return w.note(c, '60초 동안 발이 빨라집니다.', 'good'); } if (av) { c.ar = av; c.vcd = Math.ceil(w.t + VESTCD); } else if (k === 'cool' || k === 'med') c.inv[k] = (c.inv[k] || 0) + 1; else if (k === 'pick' || k === 'crack') c.inv[k] = (c.inv[k] || 0) + 3; else if (k === 'ammo') { for (const i in c.inv) if (WEAPONS[i]?.gun && !WEAPONS[i].ap) c.am[i] = (c.am[i] || 0) + WEAPONS[i].mag * 2; } else { giveWare(c, k); if (WEAPONS[k] && !WEAPONS[k].use) c.inv[k] = had || (Q?.is ? 2 : 1); } w.emit('snd', { n: 'cash', to: c.id }); return w.note(c, `${G.n} 구입`, 'good'); }
     const E = ENTS[k]; if (!E || E.loose || E.ev) return; x = num(x, landAt(c.z).x0, landAt(c.z).x1); z = num(z, landAt(c.z).z0, landAt(c.z).z1); y = num(y, 0, 60); if (E.lv && !HOOK.lvok(w, c, E.lv)) return;
     if (Math.hypot(x - c.x, z - c.z) > 9) return w.note(c, '너무 멉니다.', 'bad'); if (!c.bot && !w.clear(c.x, c.y + eyeOf(c), c.z, x, num(y, 0, 60) + .5, z, 'wall', .45)) return w.note(c, '벽 너머에는 놓을 수 없습니다.', 'bad'); if (w.mine(c) >= MAX_ENTS) return w.note(c, `설치물은 ${MAX_ENTS}개까지입니다.`, 'bad'); if (E.max && w.mine(c, k) >= E.max) return w.note(c, `${E.n}는 ${E.max}대까지입니다.`, 'bad'); if (!spend(w, c, costOf(c, E.price))) return;
-    const d = {}; if (f) d.f = 1; if (k === 'stall') { d.it = ''; d.q = 0; d.pr = 0; } if (E.text) d.tx = '간판'; if (k === 'kdoor') d.code = '0000'; const e = w.spawn(k, r2(x), r2(y), r2(z), ang(yw), c.id, d); (c.und ||= []).push([e.id, w.t]); if (c.und.length > 30) c.und.shift(); w.snd('place', x, z); return e;
+    const d = {}; if (f) d.f = 1; if (k === 'stall') { d.it = ''; d.q = 0; d.pr = 0; } if (E.text) d.tx = '간판'; if (k === 'kdoor') d.code = '0000'; const e = w.spawn(k, r2(x), r2(y), r2(z), ang(yw), c.id, d); (c.und ||= []).push([e.id, w.t]); if (c.und.length > 30) c.und.shift(); w.snd('place', x, z);
+    if (!c.bot && k === 'print3') w.emit('ach', { to: c.id, k });
+    if (!c.bot && k === 'sign') w.emit('newSign', { to: c.id, id: e.id });
+    return e;
   },
   mv(w, c, id, x, y, z, yw) { const e = w.ents.get(id); if (!e || (e.o !== c.id && e.k !== 'ball') || ENTS[e.k].loose) return; x = num(x, landAt(c.z).x0, landAt(c.z).x1); z = num(z, landAt(c.z).z0, landAt(c.z).z1); if (Math.hypot(x - c.x, z - c.z) > 16) return; { const h = num(y, 0, 60) + dims(e)[1] / 2; if (!w.clear(c.x, c.y + eyeOf(c), c.z, x, h, z, 'wall', .35)) return; } Object.assign(e, { x: r2(x), y: num(y, 0, 60), z: r2(z), yw: ang(yw) }); e.d.dp = 0; w.dirty = true; },
   flat(w, c, id) { const e = w.ents.get(id); if (e?.o === c.id && !ENTS[e.k].pr && !ENTS[e.k].il) { e.d.f = e.d.f ? 0 : 1; w.dirty = true; } },
@@ -397,7 +451,7 @@ export const ACT = {
     while (c.und?.length) { const [id, t] = c.und.pop(), e = w.ents.get(id); if (e?.o !== c.id) continue; const p = ENTS[e.k].price || 0, b = Math.round(p * (w.t - t < 30 ? 1 : .5)) + (e.d.c || 0); w.kill(e); c.m += b; w.snd('placem', e.x, e.z); return w.note(c, `${ENTS[e.k].n} 되돌림 +${money(b)}`); } w.note(c, '되돌릴 물건이 없습니다.'); },
   text(w, c, id, t) { const e = w.ents.get(id); if (e?.o === c.id && ENTS[e.k].text) e.d.tx = clean(t, 24) || '간판'; },
   take(w, c, id) { // 떨어진 돈, 프린터의 현금
-    const e = nearEnt(w, c, id); if (!e) return; if (e.k === 'cash') { c.m += e.d.v; w.note(c, `${money(e.d.v)} 주움`, 'good'); w.emit('snd', { n: 'cash', to: c.id }); w.kill(e); return; }
+    const e = nearEnt(w, c, id); if (!e || !w.canTake(c, e)) return; if (e.k === 'cash') { c.m += e.d.v; w.note(c, `${money(e.d.v)} 주움`, 'good'); w.emit('snd', { n: 'cash', to: c.id }); w.kill(e); return; }
     if (e.k === 'wdrop') { if (e.d.g) return; const k = e.d.w, had = c.inv[k]; if (!WEAPONS[k]) return w.kill(e); if (!c.zb && !canUse(c.j, k)) return w.note(c, cantUse(c.j, k), 'bad'); w.kill(e); if (!had) c.inv[k] = e.d.j ? 2 : 1; if (WEAPONS[k].gun) c.am[k] = (c.am[k] || 0) + (e.d.a || 0); w.snd('reload', c.x, c.z); if (!had && !c.bagv && !c.pf && (c.w === 'hand' || c.bot)) c.w = k; w.note(c, had ? `${WEAPONS[k].n} 탄약 ${e.d.a || 0}발 챙김` : `${WEAPONS[k].n} 주움`, 'good'); if (!c.bot) w.emit('sel', { to: c.id }); return; }
     if (e.k === 'loot') { const v = e.d.v; w.kill(e); w.snd('place', c.x, c.z); if (w.gov(c)) { const f = haul(w, c, v); w.note(c, `돈 자루를 시청에 돌려줬습니다. 수당 ${money(f)}`, 'good'); return; } c.bagv = (c.bagv || 0) + v; c.w = 'hand'; w.note(c, `돈 자루 ${money(v)}. 지하 암시장에서 바꾸세요. 경찰이 자루를 보면 바로 수배됩니다.`, 'big'); w.crime(c, '훔친 돈 자루', 120); return; }
     if (c.gg && e.o !== c.id && w.chars.get(e.o)?.gg === c.gg) return w.note(c, '같은 갱단 물건입니다.', 'bad'); if (ENTS[e.k].pr && e.d.c) { const v = e.d.c; e.d.c = 0; c.m += v; w.emit('snd', { n: 'cash', to: c.id }); w.note(c, `프린터에서 ${money(v)}`, 'good'); if (e.o !== c.id) { w.crime(c, '절도', 90); w.alarm(e.o, '누가 프린터에서 돈을 꺼내 갔습니다!'); if (c.bot) c.loot = (c.loot || 0) + v; } }
@@ -414,7 +468,7 @@ export const ACT = {
   clinic(w, c) { if (!nearSpot(c, 'clinic') || c.hp >= 100 || c.pg) return; const s = calmIn(w, c, 8); if (s) return w.note(c, `싸운 직후에는 접수를 안 받습니다. ${s}초 뒤에 오세요.`, 'bad'); if (c.m < hospFee(w)) return w.note(c, `치료비 $${hospFee(w)}가 필요합니다.`, 'bad'); w.progress(c, 'clinic', 6, 0, '치료받는 중'); },
   med(w, c) { if (!c.inv.med || c.hp >= 100 || c.pg) return; const s = healIn(w, c); if (s) return w.note(c, `구급상자는 ${s}초 뒤에 쓸 수 있습니다.`, 'bad'); w.progress(c, 'med', 3.5, 0, '붕대 감는 중'); },
   give(w, c, id, n) { const t = nearChar(w, c, id, 6); n = Math.floor(num(n, 0, 1e6)); if (!t || n < 1 || !spend(w, c, n)) return; t.m += n; w.note(c, `${t.n} 님에게 ${money(n)} 줌`); w.note(t, `${c.n} 님이 ${money(n)}를 줬습니다.`, 'good'); if (t.bot) { w.say(t, pick(['감사합니다!', '와 진짜요?', '형님으로 모시겠습니다', '이걸로 프린터 사야지'])); if (t.j === 'hobo') t.em = 'dance'; } },
-  drop(w, c, n) { n = Math.floor(num(n, 0, 1e6)); if (n < 1 || !spend(w, c, n)) return; const A0 = w.ahead(c, c.yw, 1), x = r2(A0.x), z = r2(A0.z), all = [...w.ents.values()].filter(e => e.k === 'cash'), near = all.find(e => Math.hypot(e.x - x, e.z - z) < 1.5 && Math.abs(e.y - c.y) < 1); if (near) { near.d.v += n; w.dirty = 1; } else { if (all.length >= 40) w.kill(all[0]); w.spawn('cash', x, c.y, z, c.yw, 0, { v: n }); } },
+  drop(w, c, n) { n = Math.floor(num(n, 0, 1e6)); if (n < 1 || !spend(w, c, n)) return; const A0 = w.ahead(c, c.yw, 1), x = r2(A0.x), z = r2(A0.z), all = [...w.ents.values()].filter(e => e.k === 'cash'), near = all.find(e => Math.hypot(e.x - x, e.z - z) < 1.5 && Math.abs(e.y - c.y) < 1 && w.canTake(c, e)); if (near) { near.d.v += n; w.dirty = 1; } else { if (all.length >= 40) w.kill(all[0]); w.spawn('cash', x, c.y, z, c.yw, 0, { v: n }); } },
   dropw(w, c, k) { k = k || c.w; if (!c.inv[k] || !WEAPONS[k] || ['hand', 'mover', 'trash'].includes(k) || WEAPONS[k].use || WEAPONS[k].ch || c.pf) return; if (c.inv[k] === 2 || (JOBS[c.j].gear || []).includes(k)) return w.note(c, '지급품은 버릴 수 없습니다.', 'bad'); w.toss(c, k, c.yw + Math.PI); w.note(c, `${WEAPONS[k].n} 버림`); },
   beg(w, c, id) { const t = nearChar(w, c, id); if (!t || (c.j !== 'hobo' && c.j !== 'hoboking')) return; if (!t.bot) { if (w.t - (c.bgT || -99) < 8) return; c.bgT = w.t; w.say(c, pick(LINES.hobo)); return w.note(t, `${c.n} 님이 구걸합니다. 바라보고 F를 누르면 돈을 줍니다.`); } if (w.t - (t.bgT || -99) < 40) return w.say(t, pick(['방금 줬잖아요', '없어요 없어'])); t.bgT = w.t; if (Math.random() < .55) { const n = Math.min(t.m, 4 + Math.floor(rnd(26))); t.m -= n; c.m += n; w.note(c, `${t.n} 님이 ${money(n)}를 줬습니다.`, 'good'); if (c.j === 'hobo') { const k = [...w.chars.values()].find(o => o.j === 'hoboking'); if (k) { k.m += n >> 1; c.m -= n >> 1; w.note(k, `상납금 ${money(n >> 1)}`, 'good'); } } } else w.say(t, pick(['저도 없어요', '일을 하세요 일을', '카드밖에 없는데'])); },
   pock(w, c, id) { const t = nearChar(w, c, id, 2.6); if (!t || c.j !== 'thief' || c.pg) return; if (w.t - (c.pkT || -99) < 20) return w.note(c, '손이 아직 떨립니다. 잠시 후에.'); c.pkT = w.t; w.progress(c, 'pock', 2.2, id, '소매치기 중'); },
@@ -437,7 +491,8 @@ export const ACT = {
   rob(w, c) { if (!nearSpot(c, 'vault', 3) || c.pg || w.gov(c)) return; if (c.bagv) return w.note(c, '이미 한 자루 메고 있습니다.', 'bad'); if (w.vaultT > w.t || w.tr < 400) return w.note(c, '금고가 비어 있습니다.', 'bad'); w.progress(c, 'rob', 12, 0, '금고 터는 중'); w.all('시 금고가 털리고 있습니다!', 'bad'); w.snd('alarm', c.x, c.z); w.crime(c, '시 금고 강도', 180, 1); },
   weap(w, c, k) { if (!c.zb && c.inv[k] && !canUse(c.j, k) && c.arw !== k) return w.note(c, cantUse(c.j, k), 'bad'); if (c.gh) HOOK.drop?.(w, c); if (c.hc && k !== 'hand') HOOK.setdown?.(w, c); if (c.inv[k] && WEAPONS[k] && (!c.pf && !(c.bagv && !ONEH.has(k)) || k === 'hand')) c.w = k; },
   em(w, c, k) { if (c.dn > w.t) return; c.vh = ''; c.em = c.em === k || !EMOTES[k] ? '' : k; },
-  sit(w, c, x, y, z, yw) { x = num(x, -95, 95); z = num(z, -95, 270); if (Math.hypot(x - c.x, z - c.z) < 4) { c.st = [r2(x), r2(num(y, 0, 60)), r2(z), r2(ang(yw))]; c.em = ''; c.vh = ''; } },
+  sit(w, c, x, y, z, yw) { x = num(x, -95, 95); z = num(z, -95, 270); const why = w.seatIssue(c, x, y, z); if (why) return w.note(c, why);
+    c.st = [r2(x), r2(num(y, 0, 60)), r2(z), r2(ang(yw))]; c.em = ''; c.vh = ''; },
   stand(w, c) { if (c.brd) return; if (c.fw) return HOOK.fwOff(w, c); if (c.dn > w.t) return; if (c.st) for (const e of w.ents.values()) if (e.k === 'toilet' && Math.hypot(e.x - c.st[0], e.z - c.st[2]) < .9) w.snd('flush', e.x, e.z); c.st = null; c.em = ''; },
   fire(w, c, yw, pt, seed, sp, cl, alt) { // seed·sp: 쏜 사람 화면과 같은 탄 퍼짐. cl: 쏜 사람 화면에서 맞은 사람 [[id, 발수, 머리]]
     const g = WEAPONS[c.w]; if (!g || g.ch && !HOOK.cheat?.(c) || c.w === 'mover' || c.fz > w.t || c.dn > w.t) return; if (!c.zb && c.arw !== c.w && !canUse(c.j, c.w)) { w.note(c, cantUse(c.j, c.w), 'bad'); c.w = 'hand'; return; } const cd = g.cd * .9, fq = (c.fqs ||= {})[c.w] ||= [1, -9]; fq[0] = Math.min(1 + Math.min(2.4, .11 / cd), fq[0] + (w.t - fq[1]) / cd); fq[1] = w.t; if (fq[0] < .999) return; if (c.fqw !== c.w) { if (w.t - (c.fT ?? -9) < .05) return; c.fqw = c.w; } c.fT = w.t; fq[0] -= 1; c.st = null; c.iv = 0; if (c.pg && (c.pg.k === 'med' || c.pg.k === 'clinic')) { c.pg = null; w.note(c, '공격해서 치료가 끊겼습니다.', 'bad'); } if ((g.gun || g.pj) && !g.toy) heat(w, c); if ((c.pf || c.bagv && !ONEH.has(c.w) || c.hc) && c.w !== 'hand' && c.arw !== c.w) c.w = 'hand'; if (g.use) return HOOK.use?.(w, c, c.w, ang(yw), num(pt, -1.6, 1.6)); if (g.gun) { if (!(c.am[c.w] > 0)) return; c.am[c.w]--; }

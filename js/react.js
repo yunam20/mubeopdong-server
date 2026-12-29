@@ -28,7 +28,17 @@ function coins(w) {
     if (e.k !== 'cash' || e.d.q || zone(e.z) > 1 || e._no > 2 || !(e.d.v > 0)) continue; const P = L ||= [...w.chars.values()].filter(c => !c.bot);
     if (e._rg === undefined) e._rg = w.t + (P.some(c => Math.hypot(c.x - e.x, c.z - e.z) < 4.5 && zone(c.z) === zone(e.z)) || e._pk ? 12 : rnd(1.2, 3)); if (w.t < e._rg || P.some(c => c.hlp?.d?.includes(e.id))) continue;
     let n = 0, b = null, bd = 99; for (const c of w.chars.values()) { if (c.bot !== 1) continue; if (c.ai?.job === 'grab' && c.ai.ge === e.id) { n++; continue; } const r = GREED[c.j] || 0, d = Math.hypot(c.x - e.x, c.z - e.z); if (d < r && d < bd && w.t > (c._gT || 0) && zone(c.z) === zone(e.z) && Math.abs(c.y - e.y) < 1.2 && able(c) && w.clear(c.x, c.y + 1.5, c.z, e.x, e.y + .25, e.z, 'wall', .5)) { bd = d; b = c; } }
-    if (!b || n > 1) continue; const B = b.ai; set(B, 'grab', { ge: e.id, gu: w.t + 9 }); b._gT = w.t + rnd(5, 12); if (!B.go(e.x, e.z, () => { if (B.job !== 'grab') return; done(B, rnd(.6, 1.6)); const v = w.ents.has(e.id) && e.d.v; if (!v) return; ACT.take(w, b, e.id); if (w.cop(b)) { b.m -= v; w.tr += v; talk(w, b, ['분실물로 접수합니다', '이건 서에서 보관하겠습니다']); } else if (Math.random() < .5) talk(w, b, v > 150 ? ['와 이게 얼마야', '오늘 운 좋네', '아무도 못 봤지?', '이건 하늘이 준 거다'] : ['어, 돈이다', '주운 사람이 임자지', '땡큐', '라면값 벌었다', '누구 거예요? 없죠?']); }, 1)) { done(B); e._no = (e._no || 0) + 1; }
+    if (!b || n > 1) continue; const B = b.ai; set(B, 'grab', { ge: e.id, gu: w.t + 9 }); b._gT = w.t + rnd(5, 12);
+    if (!B.go(e.x, e.z, () => {
+      if (B.job !== 'grab' || B.ge !== e.id) return;
+      done(B, rnd(.6, 1.6));
+      if (w.ents.get(e.id) !== e || !(e.d.v > 0)) return;
+      const before = b.m;
+      ACT.take(w, b, e.id);
+      const v = Math.min(e.d.v, b.m - before);
+      if (w.ents.has(e.id) || !(v > 0)) return;
+      if (w.cop(b)) { b.m -= v; w.tr += v; talk(w, b, ['분실물로 접수합니다', '이건 서에서 보관하겠습니다']); } else if (Math.random() < .5) talk(w, b, v > 150 ? ['와 이게 얼마야', '오늘 운 좋네', '아무도 못 봤지?', '이건 하늘이 준 거다'] : ['어, 돈이다', '주운 사람이 임자지', '땡큐', '라면값 벌었다', '누구 거예요? 없죠?']);
+    }, 1)) { done(B); e._no = (e._no || 0) + 1; }
   }
 }
 BJOB.grab = (B, w, c) => { if (!w.ents.has(B.ge)) { done(B); if (Math.random() < .35) talk(w, c, ['아 내가 먼저 봤는데', '와 손 빠르네', '반띵해요 반띵']); } else if (!B.path || w.t > B.gu) done(B); };

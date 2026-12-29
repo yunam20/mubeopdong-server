@@ -2,7 +2,7 @@
 // 바다의 배는 물건이 아니라 시간으로 정해지는 자리다. 모두가 같은 w.sea 를 보고 같은 자리에 그린다
 import { ENTS, money, zone, josa } from './data.js';
 import { ACT, DONE, HOOK, World, nearEnt, nearSpot, rnd, pick, r2, num, calmIn, haul } from './sim.js';
-import { SHIP, DK, GUNS, HOLES, BUCKET, WHEEL, HCAN, onDeck, nearSea } from './shipdata.js';
+import { gunAt, holeAt, SHIP, DK, GUNS, HOLES, BUCKET, WHEEL, HCAN, onDeck, nearSea } from './shipdata.js';
 import { ping, gain, fling } from './play3.js';
 import { HEAVY } from './yard.js';
 import { BJOB } from './ai.js';
@@ -82,11 +82,10 @@ const gone = (w, S) => { S.s = null; S.u = r2(w.t + 12); S.t = r2(w.t + (HO(w).n
 // ---------- 대포 ----------  c.sgn 앉은 대포 번호(1, 2). S.g[i] = [0 빔 1 화약 2 알까지, 쏘는 사람]
 export const gunFree = (w, i) => { const id = SEA(w).g[i][1], c = id && w.chars.get(id); return !c || c.sgn !== i + 1; };
 const offGun = (w, c) => { const i = (c.sgn || 0) - 1; c.sgn = 0; if (i >= 0 && w.sea?.g[i]?.[1] === c.id) w.sea.g[i][1] = 0; };
-const gunAt = (c, r = 2.6) => { let b = -1, d = r; GUNS.forEach((g, i) => { const q = Math.hypot(c.x - g.x, c.z - g.z + .4); if (q < d && Math.abs(c.y - DK) < 1.2) { d = q; b = i; } }); return b; };
-ACT.sgun = (w, c) => { const i = gunAt(c); if (i < 0 || c.pg || !up(c) || c.sgn) return; const y = gunWhy(w, c); if (y) return w.note(c, `${y}.`, 'bad'); if (!hands(c)) return w.note(c, '들고 있는 것부터 내려놓으세요.', 'bad'); if (!gunFree(w, i)) return w.note(c, '다른 사람이 잡고 있습니다. 화약과 알을 넣어 주면 훨씬 빨라집니다.', 'bad'); const S = SEA(w); S.g[i][1] = c.id; c.w = 'hand'; w.teleport(c, GUNS[i].x, GUNS[i].bz, DK); c.yw = Math.PI; c.sgn = i + 1; c.em = ''; w.snd('grabm', c.x, c.z); if (S.g[i][0] < 2) ACT.sload(w, c); };
+ACT.sgun = (w, c, target) => { const i = gunAt(c, GUNS, target); if (i < 0 || c.pg || !up(c) || c.sgn) return; const y = gunWhy(w, c); if (y) return w.note(c, `${y}.`, 'bad'); if (!hands(c)) return w.note(c, '들고 있는 것부터 내려놓으세요.', 'bad'); if (!gunFree(w, i)) return w.note(c, '다른 사람이 잡고 있습니다. 화약과 알을 넣어 주면 훨씬 빨라집니다.', 'bad'); const S = SEA(w); S.g[i][1] = c.id; c.w = 'hand'; w.teleport(c, GUNS[i].x, GUNS[i].bz, DK); c.yw = Math.PI; c.sgn = i + 1; c.em = ''; w.snd('grabm', c.x, c.z); if (S.g[i][0] < 2) ACT.sload(w, c); };
 ACT.sgoff = (w, c) => { if (c.sgn) { offGun(w, c); if (c.pg?.k === 'sload') c.pg = null; } };
-ACT.sload = (w, c) => { const i = c.sgn ? c.sgn - 1 : gunAt(c), S = SEA(w); if (i < 0 || c.pg || !up(c) || S.g[i][0] >= 2) return; const y = gunWhy(w, c); if (y) return w.note(c, `${y}.`, 'bad'); if (!hands(c)) return w.note(c, '들고 있는 것부터 내려놓으세요.', 'bad'); if (!c.sgn && [...w.chars.values()].some(o => o !== c && !o.sgn && o.pg?.k === 'sload' && o.pg.a === i)) return w.note(c, '다른 사람이 넣고 있습니다.', 'bad'); c.w = 'hand'; const a = S.g[i][0]; w.progress(c, 'sload', c.sgn ? 1.5 : 1, i, a ? '포탄 밀어 넣는 중' : '화약 넣는 중'); w.snd(a ? 'rl_gl' : 's_dirt', c.x, c.z); };
-DONE.sload = (w, c, i) => { const S = SEA(w), g = S.g[i]; if (!g || g[0] >= 2 || gunWhy(w, c) || !(c.sgn === i + 1 || gunAt(c, 3) === i)) return; g[0]++; point(w, c, 1.5); w.snd(g[0] > 1 ? 'lock' : 'place', c.x, c.z); if (g[0] < 2) return ACT.sload(w, c); for (const o of w.chars.values()) if (o.pg?.k === 'sload' && o.pg.a === i) o.pg = null; };
+ACT.sload = (w, c, target) => { const i = c.sgn ? c.sgn - 1 : gunAt(c, GUNS, target), S = SEA(w); if (i < 0 || c.pg || !up(c) || S.g[i][0] >= 2) return; const y = gunWhy(w, c); if (y) return w.note(c, `${y}.`, 'bad'); if (!hands(c)) return w.note(c, '들고 있는 것부터 내려놓으세요.', 'bad'); if (!c.sgn && [...w.chars.values()].some(o => o !== c && !o.sgn && o.pg?.k === 'sload' && o.pg.a === i)) return w.note(c, '다른 사람이 넣고 있습니다.', 'bad'); c.w = 'hand'; const a = S.g[i][0]; w.progress(c, 'sload', c.sgn ? 1.5 : 1, i, a ? '포탄 밀어 넣는 중' : '화약 넣는 중'); w.snd(a ? 'rl_gl' : 's_dirt', c.x, c.z); };
+DONE.sload = (w, c, i) => { const S = SEA(w), g = S.g[i]; if (!g || g[0] >= 2 || gunWhy(w, c) || gunAt(c, GUNS, i, 3) !== i) return; g[0]++; point(w, c, 1.5); w.snd(g[0] > 1 ? 'lock' : 'place', c.x, c.z); if (g[0] < 2) return ACT.sload(w, c, i); for (const o of w.chars.values()) if (o.pg?.k === 'sload' && o.pg.a === i) o.pg = null; };
 ACT.sfire = (w, c, yw, el, tv) => { // tv: 쏜 사람이 보던 때. 손님 화면은 조금 늦으므로 그때의 배로 맞았는지 본다
   const i = (c.sgn || 0) - 1, S = SEA(w); if (i < 0 || S.g[i][1] !== c.id || !up(c)) return; if (S.g[i][0] < 2) return ACT.sload(w, c); if (c.pg) return; yw = ywOf(num(yw, -20, 20, Math.PI)); el = Math.max(EL[0], Math.min(EL[1], num(el, 0, 1, .1)));
   S.g[i][0] = 0; const b = shot(i, yw, el); HO(w).b.push({ ...b, by: c.id, t: 0, lg: c.bot ? 0 : Math.max(0, Math.min(2, w.t - num(tv, 0, 1e9, w.t))) }); w.emit('sfir', { i, yw: Math.round(yw * 1e4) / 1e4, el: Math.round(el * 1e4) / 1e4, id: c.id }); if (!c.bot || c.sgn) w.later(.35, () => { if (c.sgn === i + 1 && !c.pg) ACT.sload(w, c); });
@@ -98,9 +97,8 @@ function enemyFire(w, s, N) { // 해적선이 되쏜다
   const S = SEA(w), p = shipAt(s, w.t), fr = HOLES.map((_, i) => i).filter(i => !S.h[i]), ok = fr.length && Math.random() < .58, j = ok ? pick(fr) : -1, T = 1.7, to = ok ? [HOLES[j][0], DK, HOLES[j][1]] : [r2(SHIP.x + rnd(-13, 13)), SEAY, r2(54.4 + rnd(4))]; w.emit('sesh', { x: r2(p.x), y: 2, z: r2(p.z - 2.6), a: to, T, h: ok ? 1 : 0 });
   w.later(T, () => { const S2 = w.sea; if (!S2) return; if (j < 0) return; S2.h[j] = 1; w.emit('swhk', { x: to[0], z: to[2] }); for (const c of w.chars.values()) if (!c.zb && up(c) && aboard(c) && !c.sgn && D2(c, to[0], to[2]) < 1.9) { const a = Math.atan2(c.x - to[0], c.z - to[2]); fling(w, c, Math.sin(a) * 4, 3.2, Math.cos(a) * 4); } for (const c of N) w.note(c, '갑판에 구멍이 났습니다! 판자로 막고 물을 퍼내세요.', 'bad'); });
 }
-const holeAt = (w, c, r = 2.2) => { let b = -1, d = r; HOLES.forEach((h, i) => { if (!w.sea?.h[i]) return; const q = D2(c, h[0], h[1]); if (q < d) { d = q; b = i; } }); return Math.abs(c.y - DK) < 1.1 ? b : -1; };
-ACT.splug = (w, c) => { const i = holeAt(w, c); if (i < 0 || c.pg || !up(c) || c.sgn) return; if (!hands(c)) return w.note(c, '두 손이 비어 있어야 합니다.', 'bad'); c.w = 'hand'; w.progress(c, 'splug', 2.2, i, '판자로 막는 중'); w.snd('hammer', c.x, c.z); w.later(1.1, () => { if (c.pg?.k === 'splug') w.snd('hammer', c.x, c.z); }); };
-DONE.splug = (w, c, i) => { const S = SEA(w); if (!S.h[i] || holeAt(w, c, 3) !== i) return; S.h[i] = 0; point(w, c, 3); gain(w, c, 4); w.snd('hammer', c.x, c.z); w.note(c, '구멍을 막았습니다.', 'good'); };
+ACT.splug = (w, c, target) => { const i = holeAt(c, HOLES, w.sea?.h, target); if (i < 0 || c.pg || !up(c) || c.sgn) return; if (!hands(c)) return w.note(c, '두 손이 비어 있어야 합니다.', 'bad'); c.w = 'hand'; w.progress(c, 'splug', 2.2, i, '판자로 막는 중'); w.snd('hammer', c.x, c.z); w.later(1.1, () => { if (c.pg?.k === 'splug') w.snd('hammer', c.x, c.z); }); };
+DONE.splug = (w, c, i) => { const S = SEA(w); if (holeAt(c, HOLES, S.h, i, 3) !== i) return; S.h[i] = 0; point(w, c, 3); gain(w, c, 4); w.snd('hammer', c.x, c.z); w.note(c, '구멍을 막았습니다.', 'good'); };
 ACT.sbailw = (w, c) => { const S = SEA(w); if (c.pg || !up(c) || c.sgn || D2(c, ...BUCKET) > 2.6 || c.y < .9) return; if (S.w < 4) return w.note(c, '퍼낼 물이 없습니다.'); if (!hands(c)) return w.note(c, '두 손이 비어 있어야 합니다.', 'bad'); c.w = 'hand'; w.progress(c, 'sbailw', 1.2, 0, '물 퍼내는 중'); w.snd('splash', c.x, c.z); };
 DONE.sbailw = (w, c) => { const S = SEA(w); if (S.w < 1 || D2(c, ...BUCKET) > 3) return; S.w = Math.max(0, S.w - 16); point(w, c, 1.2); w.emit('sbkt', { x: r2(c.x), z: r2(c.z) }); if (S.w >= 6) ACT.sbailw(w, c); };
 
@@ -187,7 +185,7 @@ export function lead(w, i, err = 0) { // 지금 쏘면 맞는 방향. 봇과 시
 }
 BJOB.ssail = (B, w, c) => {
   const S = w.sea; if (!S || w.t > B.su || c.wt > 0 || !pir(c) || gunWhy(w, c)) { if (c.sgn) offGun(w, c); B.job = null; B.wait = 1; return; }
-  if (!c.sgn) { if (B.path) return; const i = gunFree(w, 1) ? 1 : gunFree(w, 0) ? 0 : -1; if (i < 0) { B.su = 0; return; } const t = i ? [-51.6, 50.4] : [-53.6, 50.4]; if (D2(c, ...t) < 1.5 && c.y > .9) { if (gunAt(c, 3) < 0) { B.su = 0; return; } ACT.sgun(w, c); if (!c.sgn) B.su = 0; B.sf = w.t + 2; return; } if (!B.go(...t, null, 0)) B.su = 0; return; }
+  if (!c.sgn) { if (B.path) return; const i = gunFree(w, 1) ? 1 : gunFree(w, 0) ? 0 : -1; if (i < 0) { B.su = 0; return; } const t = i ? [-51.6, 50.4] : [-53.6, 50.4]; if (D2(c, ...t) < 1.5 && c.y > .9) { ACT.sgun(w, c, i); if (!c.sgn) B.su = 0; B.sf = w.t + 2; return; } if (!B.go(...t, null, 0)) B.su = 0; return; }
   B.path = null; const i = c.sgn - 1; if (c.pg) return; if (S.g[i][0] < 2) return ACT.sload(w, c); const s = S.s; if (!s || s.e || w.t < B.sf) { c.yw += (Math.PI + Math.sin(w.t * .3) * .4 - c.yw) * .05; return; } const a = lead(w, i, .075); if (!a) return; c.yw = a[0]; B.sf = w.t + rnd(1.5, 3.5); ACT.sfire(w, c, ...a);
 };
 

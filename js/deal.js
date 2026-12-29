@@ -16,7 +16,14 @@ export const ask = (w, b, c, k, sec, x) => { if (c.q && !(small.has(c.q.k) && !s
 const answer = (w, c, y) => { const q = c.q; c.q = null; told(w, c, q.k, y); const b = w.chars.get(q.f); if (!b || b.ko > 0 || b.ja > 0 || !q.far && w.dist(b, c) > 9) return w.note(c, `${q.n} 님이 가 버렸습니다.`); DEAL[q.k][y ? 'yes' : 'no'](w, c, b, q); };
 { const y = ACT.yes, n = ACT.no; ACT.yes = (w, c) => { if (!c.q?.k) return y(w, c); answer(w, c, 1); }; ACT.no = (w, c) => { if (!c.q?.k) return n(w, c); answer(w, c, 0); }; HOOK.qend = (w, c, q) => { told(w, c, q.k, 0); const b = w.chars.get(q.f); if (q.k && b && b.ko <= 0) DEAL[q.k].no(w, c, b, q, 1); }; }
 const visit = (w, b, c, on, run) => { b.ai.job = 'visit'; b.ai.vis = { t: c.id, u: w.t + 24, on, run }; b.ai.path = null; b.st = null; b.em = ''; return true; };
-BJOB.visit = (B, w, c) => { const V = B.vis, t = w.chars.get(V.t); if (!t || !up(t) || w.t > V.u || zone(t.z) !== zone(c.z)) { B.job = null; B.path = null; return; } if (w.dist(t, c) < 2.3 && w.sees(c, t)) { B.path = null; B.face(t); B.job = 'wait'; V.on(t); } else if (!B.path || Math.random() < .35) B.go(t.x + rnd(-.8, .8), t.z + rnd(-.8, .8), null, V.run ? 1 : 0) || (B.job = null); };
+BJOB.visit = (B, w, c) => {
+  const V = B.vis, t = w.chars.get(V.t);
+  if (!t || !up(t) || w.t > V.u || zone(t.z) !== zone(c.z)) { B.job = null; B.path = null; return; }
+  if (w.dist(t, c) < 2.3 && w.sees(c, t)) { B.path = null; B.face(t); B.job = 'wait'; return V.on(t); }
+  if (B.path && Math.hypot(t.x - V.x, t.z - V.z) < 1.5) return;
+  V.x = t.x; V.z = t.z;
+  if (!B.go(t.x + rnd(-.8, .8), t.z + rnd(-.8, .8), null, V.run ? 1 : 0)) B.job = null;
+};
 BJOB.wait = (B, w, c) => { // 대답을 기다린다
   const t = w.chars.get(B.vis?.t); if (!t || t.q?.f !== c.id) { B.job = null; B.wait = 2; return; } B.face(t); if (w.dist(t, c) > 4 && !B.path) B.go(t.x, t.z, null, 1);
   if (t.q.k === 'mug' && !B.scr && WEAPONS[t.w]?.gun && w.sees(t, c)) { B.scr = 1; if (Math.random() < .6) { t.q = null; w.say(c, pick(['어... 장난이었어요 ㅎㅎ', '총은 반칙이지', '아 사람 잘못 봤네'])); B.flee(); } }

@@ -2,7 +2,7 @@
 // 놓은 물건 e.d 에 쓰는 칸: ln 이어 둔 것의 번호, du 몇 초 동안(0 다시 누를 때까지), wt 누른 뒤 기다림, who 누가 밟으면(0 누구나, 1 우리 편, 2 모르는 사람), cx 줄이 끊김, st 켜 둔 상태
 //   이어진 쪽: lnk 이어져 있음, fl 언제까지 바뀌어 있나, no 평소에 열려 있음, on 지금 도는 중, off 꺼짐, sy·t0 회전문이 돌기 시작한 방향과 때. by 대신 놓아 준 사람
 // 사람 c.bpl = 같이 지어도 되는 사람들. 되돌리기 목록 c._bzbu 와 짓는 차례 c._bzbq 는 방장만 안다
-import { ENTS, PROPS, PROP, SPOTS, SPAWN, BUILDINGS, MAX_ENTS, money, josa, zone, floorAt, SECRETS } from './data.js';
+import { ENTS, PROPS, PROP, SPOTS, SPAWN, BUILDINGS, MAX_ENTS, money, josa, zone, floorAt, landAt, SECRETS } from './data.js';
 import { ACT, DONE, HOOK, World, r2, ang, num, inRect, nearEnt, spend, costOf, eyeOf, clean, calmIn, rnd } from './sim.js';
 import { doors, staticsAt, near, box, findPath } from './world.js';
 import { mate, begin, HOWN } from './rich.js'; import { METER, outOf } from './richdata.js'; import { ROUTES } from './truck.js'; 
@@ -26,6 +26,33 @@ const over = (a, b, m = 0) => { // 두 상자가 위에서 보아 겹치나. m �
   const dx = b.x - a.x, dz = b.z - a.z, ax = [[a.c, -a.s, a.hx, a.hz, b], [a.s, a.c, a.hz, a.hx, b], [b.c, -b.s, b.hx, b.hz, a], [b.s, b.c, b.hz, b.hx, a]];
   for (const [ux, uz, h, , o] of ax) if (Math.abs(dx * ux + dz * uz) > h + o.hx * Math.abs(o.c * ux - o.s * uz) + o.hz * Math.abs(o.s * ux + o.c * uz) + m) return false; return true;
 };
+const intersects = (a, b) => a.y0 < b.y1 - .015 && b.y0 < a.y1 - .015 && Math.abs(a.x - b.x) < a.r + b.r && Math.abs(a.z - b.z) < a.r + b.r && over(a, b, -.025);
+const staticOverlap = b => {
+  const dx = Math.abs(b.c) * b.hx + Math.abs(b.s) * b.hz, dz = Math.abs(b.s) * b.hx + Math.abs(b.c) * b.hz;
+  const nx = Math.max(1, Math.ceil(dx / 2)), nz = Math.max(1, Math.ceil(dz / 2));
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+    for (const t of staticsAt(b.x + dx * (2 * i / nx - 1), b.z + dz * (2 * j / nz - 1))) if (intersects(b, t)) return t.furn ? '고정된 물건과 겹칩니다' : '벽이나 천장에 걸립니다';
+  }
+  return '';
+};
+export const fixture = E => !E.loose && !E.ev && (isB(E) || E.price > 0);
+function overlap(w, q, b, o) {
+  const wall = WALLK.has(q.k) && upright(q);
+  const check = e => {
+    if (ENTS[e.k].loose || Math.abs(e.x - b.x) > 5 + b.r || Math.abs(e.z - b.z) > 5 + b.r) return '';
+    const a = boxOf(e);
+    if (wall && WALLK.has(e.k) && upright(e)) {
+      const dx = b.x - a.x, dz = b.z - a.z, parallel = Math.abs(a.c * b.c + a.s * b.s) >= .9;
+      if (parallel && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) >= .5 && Math.abs(dx * a.s + dz * a.c) < .45 && a.hx + b.hx - Math.abs(dx * a.c - dz * a.s) > .35) return '벽이 겹칩니다';
+      if (!intersects(a, b) || !over(a, b, -.16)) return '';
+      return '벽이 겹칩니다';
+    }
+    return intersects(a, b) ? '다른 설치물과 겹칩니다' : '';
+  };
+  for (const e of o.virt || []) { const y = check(e); if (y) return y; }
+  for (const e of w.ents.values()) { if (o.skip?.has(e.id)) continue; const y = check(e); if (y) return y; }
+  return o.repair ? '' : staticOverlap(b);
+}
 
 // ---------- 같이 짓기 ----------
 export const pal = (w, o, c) => !!o && !!c && o !== c && !!o.bpl?.includes(c.id);
@@ -42,6 +69,7 @@ ACT.bdpal = (w, c, id) => {
 const front = doors.map(D => ({ D, b: m => box(D.x, D.z, D.ax === 'x' ? 1.05 : m, D.ax === 'x' ? m : 1.05, 0, 2.4) }));
 export function why(w, c, q, O = c, o = {}) {
   const E = ENTS[q.k], b = boxOf(q), s = sz(q), p = homeAt(q.x, q.z, q.k), me = O?.id ?? 0, low = q.y < 1.7 && s[1] > .3 || q.y < 1 && !!(E.pad || E.bounce), wall = WALLK.has(q.k), Z = zone(q.z);
+  if (!isB(E)) return overlap(w, q, b, o);
   if (p) { const h = w.pr[p.id].o; if (!h) return '먼저 이 집을 빌리세요'; if (h !== me && !(gang(w.chars.get(h), O) && !E.sec)) return '남의 집에는 지을 수 없습니다'; } else if (E.sec) return '내 집 안에만 놓을 수 있습니다';
   if (wall) { if (!p && BUILDINGS.some(B => !B.ug && !B.moon && inRect(B.r, q.x, q.z))) return '가게나 공공건물 안에는 벽을 세울 수 없습니다'; for (const k of [-1, 1]) { const L = Math.max(0, b.hx - .3) * k; if (homeAt(q.x + b.c * L, q.z - b.s * L) !== p) return '집 벽에 걸립니다'; } }
   if (q.k === 'bswt') { const x = q.x + b.s * .5, z = q.z + b.c * .5; if (staticsAt(x, z).some(t => t.y1 > 1 && t.y0 < 1.5 && near(t, x, z, .22))) return '단추 앞에 설 자리가 없습니다'; }
@@ -50,12 +78,8 @@ export function why(w, c, q, O = c, o = {}) {
     if (!p) { for (const S of SPOTS) if (!S.hide && Math.abs(S.x - q.x) < b.r + 1.2 && zone(S.z) === Z && Math.abs((S.y || 0) - q.y) < 2 && near(b, S.x, S.z, .9)) return '사람들이 쓰는 자리입니다'; for (const k in METER) { const M = METER[k]; if (!Z && near(b, M.x + M.n[0] * .7, M.z + M.n[1] * .7, .5)) return '두꺼비집 앞을 막습니다'; } if (!Z && near(b, SPAWN.x, SPAWN.z, 2.4)) return '사람들이 처음 나오는 자리입니다'; }
   }
   if (!p && !Z) for (const R of ROUTES) for (const l of R.l) if (Math.abs(l[0] - q.x) < 6 && Math.abs(l[1] - q.z) < 6 && near(b, l[0], l[1], 2.35)) return '찻길을 막습니다';
-  const V = [...(o.virt || [])]; for (const e of w.ents.values()) { if (o.skip?.has(e.id) || zone(e.z) !== Z) continue; const X = ENTS[e.k]; if (e.k === 'zflag') { if (D2(e, q) < 5 + b.r * .5) return '구역 깃발에서 떨어져야 합니다'; continue; } if (X.hbv && e.o !== me && D2(e, q) < 5 && over(b, boxOf(e), .1)) return '남의 판잣집에 걸립니다'; if (wall && WALLK.has(e.k) && D2(e, q) < 5) V.push(e); }
-  if (wall && upright(q)) for (const e of V) { // 겹쳐 세운 벽
-    if (!WALLK.has(e.k) || !upright(e)) continue; const a = boxOf(e); if (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < .5) continue; const dx = b.x - a.x, dz = b.z - a.z; if (Math.abs(a.c * b.c + a.s * b.s) < .9) continue;
-    if (Math.abs(dx * a.s + dz * a.c) < .45 && a.hx + b.hx - Math.abs(dx * a.c - dz * a.s) > .35) return '벽이 겹칩니다';
-  }
-  return '';
+  for (const e of w.ents.values()) { if (o.skip?.has(e.id) || zone(e.z) !== Z) continue; const X = ENTS[e.k]; if (e.k === 'zflag') { if (D2(e, q) < 5 + b.r * .5) return '구역 깃발에서 떨어져야 합니다'; continue; } if (X.hbv && e.o !== me && D2(e, q) < 5 && over(b, boxOf(e), .1)) return '남의 판잣집에 걸립니다'; }
+  return overlap(w, q, b, o);
 }
 
 // ---------- 길이 막히나 ----------  25cm 칸으로 나눠 사람이 지나갈 수 있는지 채워 본다
@@ -169,7 +193,9 @@ const onIt = (w, e, at = e) => { if (!SLIDE.has(e.k)) return []; const b = boxOf
 }; }
 const KEEP = ['ln', 'du', 'wt', 'who', 'no', 'lnk', 'by'], remap = (w, o, M) => { for (const e of w.ents.values()) if (e.o === o && e.d.ln?.some(i => M.has(i))) e.d.ln = [...new Set(e.d.ln.map(i => M.get(i) || i))]; };
 { const o = ACT.fixall; ACT.fixall = (w, c, p) => {
-  const L = PROP[p] && w.pr[p]?.o === c.id ? [...(w.rp?.[p]?.lost || [])] : [], n0 = w.ni; o(w, c, p); if (!L.length || w.rp?.[p]?.lost?.length) return; const M = new Map, N = [...w.ents.values()].filter(e => e.id >= n0 && e.o === c.id); for (const q of L) if (q.bd) { const e = N.find(e => e.k === q.k && e.x === q.x && e.z === q.z && e.y === q.y && !e._bzrb); if (!e) continue; e._bzrb = 1; for (const k of KEEP) if (q.bd[k] !== undefined) e.d[k] = q.bd[k]; M.set(q.bd.id, e.id); }
+  const L = PROP[p] && w.pr[p]?.o === c.id ? [...(w.rp?.[p]?.lost || [])] : [], n0 = w.ni;
+  if (!w.rp?.[p]?.s && L.some(q => overlap(w, q, boxOf(q), { repair: 1 }))) return w.note(c, '부서진 자리에 물건이 있습니다. 먼저 자리를 비워 주세요.', 'bad');
+  o(w, c, p); if (!L.length || w.rp?.[p]?.lost?.length) return; const M = new Map, N = [...w.ents.values()].filter(e => e.id >= n0 && e.o === c.id); for (const q of L) if (q.bd) { const e = N.find(e => e.k === q.k && e.x === q.x && e.z === q.z && e.y === q.y && !e._bzrb); if (!e) continue; e._bzrb = 1; for (const k of KEEP) if (q.bd[k] !== undefined) e.d[k] = q.bd[k]; M.set(q.bd.id, e.id); }
   remap(w, c.id, M); for (const e of w.ents.values()) if (e.o === c.id && inRect(PROP[p].r, e.x, e.z, .5)) { if (e.d.cx) delete e.d.cx; if (e.d.lnk) { const S = srcOf(w, e.id); if (!S.length) unlink(w, e); else { delete e.d.fo; apply(w, e, 1); } } }
 }; }
 
@@ -179,9 +205,19 @@ const RAIDN = '습격 중에는 새로 놓거나 옮길 수 없습니다', keyOf
 { const o = ACT.setcode; ACT.setcode = (w, c, id, code) => { o(w, c, id, code); const e = w.ents.get(id); if (e?.o === c.id && e.d.code === code) c._bzkc = code; }; }
 const put = (w, c, O, q, x = {}) => { const e = w.spawn(q.k, r2(q.x), r2(q.y), r2(q.z), ang(q.yw), O.id, {}); if (q.f) e.d.f = 1; if (ENTS[q.k].text) e.d.tx = clean(x.tx, 24) || '간판'; if (q.k === 'kdoor') e.d.code = keyOf(w, O) || '0000'; if (q.k === 'turr') { e.d.am = 40; e.d.a = e.yw; } if (O !== c) e.d.by = c.id; return e; };
 export const hostOf = (w, c, q) => { const p = homeAt(q.x, q.z, q.k), h = p && w.pr[p.id].o, H = h && h !== c.id && w.chars.get(h); return H && pal(w, H, c) ? H : c; }; // 누구 이름으로 놓나
+export function pieceLimit(w, c, q, O, cost) {
+  const E = ENTS[q.k];
+  if (isB(E) && raided(w, q.x, q.z, q.k)) return RAIDN;
+  if (isB(E) && c._bzbq) return '설계도를 짓는 중입니다';
+  if (E.lv && !HOOK.lvok({ note() {} }, c, E.lv)) return `레벨 ${E.lv}부터 놓을 수 있습니다`;
+  if (w.mine(O) >= MAX_ENTS) return `설치물 ${MAX_ENTS}개 한도에 도달했습니다`;
+  if (E.max && w.mine(O, q.k) >= E.max) return `${E.n} ${E.max}개 한도에 도달했습니다`;
+  return c.m < cost ? `${E.n} · ${money(cost - c.m)} 부족합니다` : '';
+}
 { const o = ACT.buy; ACT.buy = (w, c, k, x, y, z, yw, f, ...r) => {
-  const E = typeof k === 'string' && Object.hasOwn(ENTS, k) ? ENTS[k] : null; if (c.bot || !E || E.loose || E.ev || !Number.isFinite(+x) || !Number.isFinite(+z)) return o(w, c, k, x, y, z, yw, f, ...r); const q = { k, x: +x, y: num(y, 0, 60), z: +z, yw: ang(yw), f: f ? 1 : 0 };
-  if (!isB(E)) { if (E.pr || E.rack) { const p = homeAt(q.x, q.z); if (p && w.pr[p.id].o === c.id && flood(w, [q], new Set).startsWith('돈 찍')) return say(w, c, '너무 겹겹이 막힌 자리입니다. 벽을 몇 장 치우세요'); } const m = c.m, e = o(w, c, k, x, y, z, yw, f, ...r); if (e?.id) { if (!e.d.mk) c.und?.pop(); push(c, { a: 'put', t: w.t, l: [[e.id, m - c.m]] }); } return e; }
+  const E = typeof k === 'string' && Object.hasOwn(ENTS, k) ? ENTS[k] : null; if (c.bot || !E || E.loose || E.ev) return o(w, c, k, x, y, z, yw, f, ...r); if (!Number.isFinite(+x) || !Number.isFinite(+z)) return;
+  const bounds = landAt(c.z), q = { k, x: r2(num(x, bounds.x0, bounds.x1)), y: r2(num(y, 0, 60)), z: r2(num(z, bounds.z0, bounds.z1)), yw: ang(yw), f: f ? 1 : 0 };
+  if (!isB(E)) { const err = fixture(E) && why(w, c, q); if (err) return say(w, c, err); if (E.pr || E.rack) { const p = homeAt(q.x, q.z); if (p && w.pr[p.id].o === c.id && flood(w, [q], new Set).startsWith('돈 찍')) return say(w, c, '너무 겹겹이 막힌 자리입니다. 벽을 몇 장 치우세요'); } const m = c.m, e = o(w, c, k, x, y, z, yw, f, ...r); if (e?.id) { if (!e.d.mk) c.und?.pop(); push(c, { a: 'put', t: w.t, l: [[e.id, m - c.m]] }); } return e; }
   if (Math.hypot(q.x - c.x, q.z - c.z) > 9) return say(w, c, '너무 멉니다'); if (raided(w, q.x, q.z, k)) return say(w, c, RAIDN); if (c._bzbq) return say(w, c, '짓는 중입니다'); const O = hostOf(w, c, q), no = why(w, c, q, O) || flood(w, [q]); if (no) return say(w, c, no);
   const m = c.m; let e; if (O === c) e = o(w, c, k, x, y, z, yw, f, ...r); else {
     if (E.lv && !HOOK.lvok(w, c, E.lv)) return; if (!w.clear(c.x, c.y + eyeOf(c), c.z, q.x, q.y + .5, q.z, 'wall', .45)) return say(w, c, '벽 너머에는 놓을 수 없습니다'); if (w.mine(O) >= MAX_ENTS || E.max && w.mine(O, k) >= E.max) return say(w, c, `이 집에는 더 놓을 수 없습니다`); if (!spend(w, c, costOf(c, E.price))) return; e = put(w, c, O, q); w.snd('place', q.x, q.z);
@@ -190,16 +226,28 @@ export const hostOf = (w, c, q) => { const p = homeAt(q.x, q.z, q.k), h = p && w
 }; }
 const MV = new WeakMap, mvs = w => MV.get(w) || MV.set(w, new Map).get(w);
 { const o = ACT.mv; ACT.mv = (w, c, id, x, y, z, yw) => {
-  const e = w.ents.get(id), E = e && ENTS[e.k]; if (c.bot || !e || !isB(E) && !E.pr && !E.rack) return o(w, c, id, x, y, z, yw); if (!canEdit(w, c, e)) return; const O = w.chars.get(e.o) || c, q = { k: e.k, x: num(x, -200, 500), y: num(y, 0, 60), z: num(z, -200, 500), yw: ang(yw), f: e.d.f };
+  const e = w.ents.get(id), E = e && ENTS[e.k]; if (c.bot || !e || !fixture(E)) return o(w, c, id, x, y, z, yw); if (!canEdit(w, c, e)) return; const O = w.chars.get(e.o) || c, q = { k: e.k, x: num(x, -200, 500), y: num(y, 0, 60), z: num(z, -200, 500), yw: ang(yw), f: e.d.f };
   if (raided(w, e.x, e.z, e.k) || raided(w, q.x, q.z, e.k)) return say(w, c, RAIDN); const M = mvs(w), s0 = [e.x, e.y, e.z, e.yw]; let m = M.get(id); if (isB(E)) { const p = homeAt(q.x, q.z, q.k), h = p && w.pr[p.id].o; if (p && h !== O.id && !(gang(w.chars.get(h), O) && !E.sec) || !p && (E.sec || O !== c)) return; }
   if (O === c) o(w, c, id, x, y, z, yw); else { e.o = c.id; try { o(w, c, id, x, y, z, yw); } finally { e.o = O.id; } } if (e.x === s0[0] && e.y === s0[1] && e.z === s0[2] && e.yw === s0[3]) return; if (!m) { const at = { x: s0[0], y: s0[1], z: s0[2], yw: s0[3] }; M.set(id, m = { s: s0, c: c.id, t0: w.t, on: onIt(w, e, at).map(t => t.id) }); } m.t = w.t;
 }; }
 function settle(w, id, m) { // 다 옮겼으면 그 자리가 되는지 본다. 안 되면 제자리로
-  const e = w.ents.get(id), c = w.chars.get(m.c); if (!e) return; const O = w.chars.get(e.o) || c, q = { k: e.k, x: e.x, y: e.y, z: e.z, yw: e.yw, f: e.d.f, d: e.d, id: e.id }, S = new Set([id]); const wall = isB(ENTS[e.k]); let y = wall ? why(w, c || O, q, O, { skip: S }) : ''; if (!y) { y = flood(w, [q], S); if (!wall && !y.startsWith('돈 찍')) y = ''; }
-  if (y && raided(w, e.x, e.z, e.k)) y = ''; if (y) { [e.x, e.y, e.z, e.yw] = m.s; w.dirty = true; if (c) { w.note(c, `${y}. 제자리로 돌려놓았습니다.`, 'bad'); w.snd('beepno', e.x, e.z); } } else if (c) { const l = [[id, ...m.s]], a = e.yw - m.s[3]; for (const i of m.on || []) { const t = w.ents.get(i); if (!t) continue; l.push([i, t.x, t.y, t.z, t.yw]); const [x, z] = turnAt(t.x, t.z, m.s[0], m.s[2], a); Object.assign(t, { x: r2(x + e.x - m.s[0]), y: r2(t.y + e.y - m.s[1]), z: r2(z + e.z - m.s[2]), yw: ang(t.yw + a) }); } push(c, { a: 'mv', t: w.t, l }); } if (e.d.lnk) { if (e.k === 'bouncer') e.d.sy = e.yw; apply(w, e); }
+  const e = w.ents.get(id), c = w.chars.get(m.c); if (!e) return;
+  const old = [[id, ...m.s]], next = [[e, e.x, e.y, e.z, e.yw]], a = e.yw - m.s[3];
+  for (const i of m.on) {
+    const t = w.ents.get(i); if (!t) continue;
+    const [x, z] = turnAt(t.x, t.z, m.s[0], m.s[2], a);
+    old.push([i, t.x, t.y, t.z, t.yw]);
+    next.push([t, x + e.x - m.s[0], t.y + e.y - m.s[1], z + e.z - m.s[2], t.yw + a]);
+  }
+  const y = place(w, c, next);
+  if (y) {
+    [e.x, e.y, e.z, e.yw] = m.s; w.dirty = true;
+    if (c) { w.note(c, `${y}. 제자리로 돌려놓았습니다.`, 'bad'); w.snd('beepno', e.x, e.z); }
+  } else if (c) push(c, { a: 'mv', t: w.t, l: old });
+  if (e.d.lnk) { if (e.k === 'bouncer') e.d.sy = e.yw; apply(w, e); }
 }
 for (const k of ['flat', 'fall']) { const o = ACT[k]; ACT[k] = (w, c, id, ...r) => {
-  const e = w.ents.get(id); if (c.bot || !e || !isB(ENTS[e.k])) return o(w, c, id, ...r); if (!canEdit(w, c, e)) return; if (raided(w, e.x, e.z, e.k)) return say(w, c, RAIDN); const O = e.o, q = { k: e.k, x: e.x, y: e.y, z: e.z, yw: e.yw, f: e.d.f }; if (k === 'flat') { if (e.d.lnk || ENTS[e.k].wallh || e.k === 'bstp') return say(w, c, '이것은 눕힐 수 없습니다'); q.f = q.f ? 0 : 1; } else q.y = w.under(e); const y = why(w, c, q, w.chars.get(O), { skip: new Set([id]) }) || flood(w, [q], new Set([id])); if (y) return say(w, c, y); mvs(w).delete(id); e.o = c.id; try { o(w, c, id, ...r); } finally { e.o = O; }
+  const e = w.ents.get(id); if (c.bot || !e || !fixture(ENTS[e.k])) return o(w, c, id, ...r); if (!canEdit(w, c, e)) return; if (raided(w, e.x, e.z, e.k)) return say(w, c, RAIDN); const O = e.o, q = { k: e.k, x: e.x, y: e.y, z: e.z, yw: e.yw, f: e.d.f }; if (k === 'flat') { if (e.d.lnk || ENTS[e.k].wallh || e.k === 'bstp') return say(w, c, '이것은 눕힐 수 없습니다'); q.f = q.f ? 0 : 1; } else { w.cols(); q.y = w.under(e); } const skip = new Set([id]), y = why(w, c, q, w.chars.get(O), { skip }) || isB(ENTS[e.k]) && flood(w, [q], skip); if (y) return say(w, c, y); mvs(w).delete(id); e.o = c.id; try { o(w, c, id, ...r); } finally { e.o = O; }
 }; }
 { const o = ACT.text; ACT.text = (w, c, id, t) => { const e = w.ents.get(id); if (!e || e.o === c.id || !canEdit(w, c, e)) return o(w, c, id, t); const O = e.o; e.o = c.id; try { o(w, c, id, t); } finally { e.o = O; } }; }
 const rec = e => { const q = { k: e.k, x: e.x, y: e.y, z: e.z, yw: e.yw, id: e.id }; for (const k of ['f', 'tx', 'code', ...KEEP]) if (e.d[k] !== undefined) q[k] = e.d[k]; return q; }, cleanLn = (w, e) => { for (const t of linksOf(w, e)) if (loses(w, t, new Set([e.id]))) unlink(w, t); };
@@ -222,7 +270,18 @@ const rec = e => { const q = { k: e.k, x: e.x, y: e.y, z: e.z, yw: e.yw, id: e.i
   } return o(w, c);
 }; }
 // 여러 개를 한꺼번에 옮긴다. L = [[e, x, y, z, yw]]. 하나라도 안 되면 모두 그대로
-export function moveOf(w, c, L) { const S = new Set(L.map(l => l[0].id)), N = L.map(([e, x, y, z, yw]) => { const q = { k: e.k, x: r2(x), y: r2(y), z: r2(z), yw: ang(yw), f: e.d.f, d: e.d, o: e.o }; q.why = raided(w, q.x, q.z, q.k) ? RAIDN : why(w, c, q, w.chars.get(q.o) || c, { skip: S }); return q; }), y = N.find(q => q.why)?.why || flood(w, N, S); return { N, y }; }
+export function moveOf(w, c, L) {
+  const skip = new Set(L.map(l => l[0].id)), N = [];
+  for (const [e, x, y, z, yw] of L) {
+    const q = { k: e.k, x: r2(x), y: r2(y), z: r2(z), yw: ang(yw), f: e.d.f, d: e.d, o: e.o };
+    q.why = raided(w, q.x, q.z, q.k) ? RAIDN : why(w, c, q, w.chars.get(q.o) || c, { skip, virt: N });
+    N.push(q);
+  }
+  let y = N.find(q => q.why)?.why || '';
+  if (!y && N.some(q => isB(ENTS[q.k]))) y = flood(w, N, skip);
+  else if (!y && N.some(q => ENTS[q.k].pr || ENTS[q.k].rack)) { const f = flood(w, N, skip); if (f.startsWith('돈 찍')) y = f; }
+  return { N, y };
+}
 function place(w, c, L) {
   const { N, y } = moveOf(w, c, L); if (y) return y;
   L.forEach(([e], i) => { const q = N[i]; Object.assign(e, { x: q.x, y: q.y, z: q.z, yw: q.yw }); e.d.dp = 0; if (e.d.lnk) { if (e.k === 'bouncer') e.d.sy = e.yw; } mvs(w).delete(e.id); }); w.dirty = true; return '';
@@ -245,8 +304,6 @@ export function readSheet(L) { // 남이 보낸 종이도 여기서 걸러진다
   if (!Array.isArray(L) || !L.length || L.length > BPL) return null; const R = []; for (const q of L) { if (!Array.isArray(q) || !inSheet(q[0])) return null; const X = q[6] && typeof q[6] === 'object' ? q[6] : {}, k = q[0], x = {}; if (SRC.has(k) && Array.isArray(X.ln)) { x.ln = [...new Set(X.ln.filter(i => Number.isInteger(i) && i >= 0 && i < L.length))].slice(0, LNMAX); x.du = DUS.some(d => d[0] === X.du) ? X.du : 6; if (WTS.some(d => d[0] === X.wt)) x.wt = X.wt; if (WHO.some(d => d[0] === X.who)) x.who = X.who; } if (X.no !== undefined) x.no = X.no ? 1 : 0; if (ENTS[k].text) x.tx = clean(X.tx, 24); R.push({ k, x: num(q[1], -20, 20), y: num(q[2], 0, 12), z: num(q[3], -20, 20), a: num(q[4], -360, 360), f: q[5] && !ENTS[k].wallh ? 1 : 0, X: x }); }
   R.forEach((q, i) => { if (q.X.ln) q.X.ln = q.X.ln.filter(j => j !== i && TGT.has(R[j].k) && !R[j].f); }); return R;
 }
-// 벽이 가구를 뚫고 지나가는 자리는 뒤로 미룬다
-export const clash = P => { let n = 0; for (const q of P) { if (!WALLK.has(q.k) || q.why) continue; const b = boxOf(q); for (const t of staticsAt(q.x, q.z)) if (t.furn && t.y1 > .4 && t.y0 < 2 && over(b, t, -.06)) n++; } return n; };
 export const cenOf = p => [(p.r[0] + p.r[2]) / 2, (p.r[1] + p.r[3]) / 2];
 export function makeSheet(w, L, cx, cz) { // 지은 것 → 종이
   L = L.filter(e => inSheet(e.k) && !e.d.mk).slice(0, BPL); const I = new Map(L.map((e, i) => [e.id, i])); return L.map(e => { const X = {}, D = e.d; if (D.ln) { const l = D.ln.map(i => I.get(i)).filter(i => i !== undefined); if (l.length) { X.ln = l; X.du = D.du ?? 6; if (D.wt) X.wt = D.wt; if (D.who) X.who = D.who; } } if (D.lnk && D.no) X.no = 1; if (D.tx) X.tx = D.tx; const q = [e.k, r2(e.x - cx), r2(e.y), r2(e.z - cz), Math.round(e.yw * 1800 / Math.PI) / 10, D.f ? 1 : 0]; if (Object.keys(X).length) q.push(X); return q; });
@@ -263,9 +320,28 @@ export function planOf(w, c, R, ox, oz, a, ns) {
   }
   const N = P.filter(q => !q.id && !q.why); return { P, cost, bad, same, n: N.length, O: O0, all: N.length ? flood(w, N) : '' };
 }
+export function sheetSite(w, c, ox, oz, ns = 0) {
+  if (c._bzbq) return '이미 짓는 중입니다';
+  if (Math.hypot(ox - c.x, oz - c.z) > 16 || zone(oz) !== zone(c.z)) return '너무 멉니다';
+  const wait = calmIn(w, c);
+  if (wait) return `싸운 직후에는 지을 수 없습니다. ${wait}초 남음`;
+  if (raided(w, ox, oz)) return RAIDN;
+  if (homeAt(c.x, c.z) !== homeAt(ox, oz) && !w.clear(c.x, c.y + eyeOf(c), c.z, ox, ns + 1, oz, 'wall', 1)) return '벽 너머에는 지을 수 없습니다';
+  return '';
+}
+const occupied = (w, q) => sz(q)[1] > .3 && inWay(w, q);
+export function sheetBlock(w, c, Q) {
+  if (Q.all) return Q.all;
+  if (!Q.n) return Q.same && !Q.bad ? '이미 그대로 서 있습니다' : Q.P.find(q => q.why)?.why || '놓을 것이 없습니다';
+  if (c.m >= Q.cost) return '';
+  const pending = Q.P.filter(q => !q.id && !q.why), first = pending.find(q => !occupied(w, q));
+  const cost = first?.c ?? Math.min(...pending.map(q => q.c));
+  return c.m < cost ? `${first ? ENTS[first.k].n : '첫 조각'} · ${money(cost - c.m)} 부족합니다` : '';
+}
 ACT.bdbp = (w, c, L, ox, oz, a, ns) => {
-  if (c._bzbq) return say(w, c, '이미 짓는 중입니다'); const R = readSheet(L); if (!R || ![ox, oz, a].every(Number.isFinite)) return; a = Math.round(a / (Math.PI / 12)) * Math.PI / 12; ns = num(ns, 0, 12); if (Math.hypot(ox - c.x, oz - c.z) > 16 || zone(oz) !== zone(c.z)) return say(w, c, '너무 멉니다'); if (calmIn(w, c)) return say(w, c, `싸운 직후에는 지을 수 없습니다. ${calmIn(w, c)}초 남음`); if (raided(w, ox, oz)) return say(w, c, RAIDN);
-  const p = homeAt(ox, oz); if (homeAt(c.x, c.z) !== p && !w.clear(c.x, c.y + eyeOf(c), c.z, ox, ns + 1, oz, 'wall', 1)) return say(w, c, '벽 너머에는 지을 수 없습니다'); const Q = planOf(w, c, R, ox, oz, a, ns); if (Q.all) return say(w, c, Q.all); if (!Q.n) return say(w, c, Q.same && !Q.bad ? '이미 그대로 서 있습니다' : Q.P.find(q => q.why)?.why || '놓을 것이 없습니다'); if (c.m < Math.min(...Q.P.filter(q => q.c).map(q => q.c))) return say(w, c, '돈이 부족합니다');
+  const R = readSheet(L); if (!R || ![ox, oz, a].every(Number.isFinite)) return; a = Math.round(a / (Math.PI / 12)) * Math.PI / 12; ns = num(ns, 0, 12);
+  const site = sheetSite(w, c, ox, oz, ns); if (site) return say(w, c, site);
+  const Q = planOf(w, c, R, ox, oz, a, ns), no = sheetBlock(w, c, Q); if (no) return say(w, c, no);
   c._bzbq = { L: Q.P, i: 0, t: 0, ids: new Map(Q.P.filter(q => q.id).map(q => [q.i, q.id])), O: Q.O.id, ox, oz, put: [], bad: Q.bad, pay: 0, u: w.t + 60, wait: 0 }; w.note(c, `짓기 시작했습니다. ${Q.n}개, ${money(Q.cost)}${Q.bad ? `. 자리가 안 맞는 ${Q.bad}개는 뺍니다` : ''}`, 'good'); w.emit('bdq', { to: c.id, i: 0, n: Q.n });
 };
 ACT.bdbpx = (w, c) => { const b = c._bzbq; if (b) { c._bzbq = null; stop(w, c, b, '그만 지었습니다'); } };
@@ -279,7 +355,7 @@ function buildStep(w, c, dt) {
   const b = c._bzbq, O = w.chars.get(b.O); b.t -= dt; if (b.t > 0) return; b.t = b.put.length + b.L.length < 26 ? .4 : STEP; const end = m => { c._bzbq = null; stop(w, c, b, m); };
   if (!up(c) || !O || O !== c && !pal(w, O, c)) return end('짓다가 멈췄습니다'); if (raided(w, b.ox, b.oz)) return end('습격이 시작되어 멈췄습니다'); if (calmIn(w, c)) return end('싸움이 나서 멈췄습니다'); if (Math.hypot(c.x - b.ox, c.z - b.oz) > 18 || zone(c.z) !== zone(b.oz)) return end('너무 멀어져서 멈췄습니다'); if (w.t > b.u) return end('멈췄습니다');
   let q; while ((q = b.L[b.i]) && (q.id || q.why)) b.i++; if (!q) return end(''); const E = ENTS[q.k], y = why(w, c, q, O) || (w.mine(O) >= MAX_ENTS || E.max && w.mine(O, q.k) >= E.max ? '더 놓을 수 없습니다' : ''); if (y) { q.why = y; b.bad++; b.i++; return; }
-  if (sz(q)[1] > .3 && inWay(w, { k: q.k, x: q.x, y: q.y, z: q.z, yw: q.yw, d: { f: q.f } })) { if (++b.wait === 6) w.note(c, '지을 자리에 사람이 서 있습니다. 비켜 주세요.', 'bad'); q.w = (q.w || 0) + 1; if (q.w > 24) { q.why = '사람이 서 있습니다'; b.bad++; b.i++; } else { b.L.splice(b.i, 1); b.L.push(q); } return; }
+  if (occupied(w, q)) { if (++b.wait === 6) w.note(c, '지을 자리에 사람이 서 있습니다. 비켜 주세요.', 'bad'); q.w = (q.w || 0) + 1; if (q.w > 24) { q.why = '사람이 서 있습니다'; b.bad++; b.i++; } else { b.L.splice(b.i, 1); b.L.push(q); } return; }
   const p = homeAt(q.x, q.z, q.k), l = lostAt(w, p, q), v = Math.round(costOf(c, E.price) * (l ? .6 : 1)); if (c.m < v) return end(`돈이 ${money(v - c.m)} 모자라 멈췄습니다`); c.m -= v; if (l) w.rp[p.id].lost = w.rp[p.id].lost.filter(s => s !== l);
   if (q.k === 'kdoor' && !keyOf(w, O)) { O._bzkc = String(1000 + Math.floor(Math.random() * 9000)); w.note(O, `키패드 문 비밀번호를 ${O._bzkc}로 정했습니다. 문을 보고 F로 바꿀 수 있습니다.`); } const e = put(w, c, O, q, q.X); if (q.lk) { e.d.lnk = 1; if (q.X.no) e.d.no = 1; } b.ids.set(q.i, e.id); b.put.push([e.id, v]); b.pay += v; b.i++; w.emit('bdq', { to: c.id, i: b.put.length, n: b.L.filter(q => !q.id && !q.why).length }); w.snd('place', q.x, q.z); if (WALLK.has(q.k) && b.i % 4 === 0) w.snd('hammer', q.x, q.z);
 }
@@ -309,9 +385,32 @@ export const STARTER = [
 ];
 export const priceOf = (c, L) => L.reduce((s, q) => s + costOf(c, ENTS[q[0]]?.price || 0), 0);
 // 방 안쪽 모서리에서 잰 종이를 집 가운데에서 잰 값으로 바꾸지 않고, 놓을 모서리를 찾는다: [ox, oz, 각도]
-export function corners(p) { const [x0, z0, x1, z1] = p.r, t = .12; return [[x0 + t, z0 + t, 0], [x0 + t, z1 - t, Math.PI / 2], [x1 - t, z1 - t, Math.PI], [x1 - t, z0 + t, -Math.PI / 2]]; }
+export function corners(p) {
+  const [x0, z0, x1, z1] = p.r, t = .12, C = [[x0 + t, z0 + t, 0], [x0 + t, z1 - t, Math.PI / 2], [x1 - t, z1 - t, Math.PI], [x1 - t, z0 + t, -Math.PI / 2]];
+  for (const b of BUILDINGS) for (const { l } of b.inner) for (const i of [0, 2]) {
+    const x = l[i], z = l[i + 1]; if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+    for (const [u, v, a] of [[1, 1, 0], [1, -1, Math.PI / 2], [-1, -1, Math.PI], [-1, 1, -Math.PI / 2]]) {
+      const X = x + u * t, Z = z + v * t;
+      if (inRect(p.r, X, Z) && !C.some(q => q[0] === X && q[1] === Z && q[2] === a)) C.push([X, Z, a]);
+    }
+  }
+  return C;
+}
+export function fits(w, c, L, p) {
+  const C = corners(p), sheets = [L, mirrorX(L)].map(l => [l, readSheet(l)]), A = [];
+  for (const offsets of [[[0, 0]], [[.2, 0], [0, .2]], [[.4, 0], [0, .4], [.2, .2]], [[.4, .48], [.48, .4]]]) {
+    for (const [M, R] of sheets) for (const [ox, oz, a] of C) for (const [dx, dz] of offsets) {
+      const [x, z] = turnAt(ox + dx, oz + dz, ox, oz, a).map(r2);
+      if ((dx || dz) && R.some(q => { const [u, v] = turnAt(x + q.x, z + q.z, x, z, a); return staticOverlap(boxOf({ ...q, x: r2(u), z: r2(v), yw: ang(a + q.a * Math.PI / 180) })); })) continue;
+      const Q = planOf(w, c, R, x, z, a);
+      if (!(dx || dz) || !Q.bad && !Q.all) A.push({ L: M, x, z, a, Q });
+    }
+    if (A.some(f => !f.Q.bad && !f.Q.all)) break;
+  }
+  return A;
+}
 export function autoFit(w, c, L, p) { // 이 집에서 가장 잘 맞는 구석
-  let best = null; for (const M of [L, mirrorX(L)]) { const R = readSheet(M); for (const [x, z, a] of corners(p)) { const Q = planOf(w, c, R, x, z, a), s = Q.bad * 100 + clash(Q.P) * 30 + (Q.all ? 1000 : 0) + Math.hypot(x - c.x, z - c.z); if (!best || s < best.s) best = { s, L: M, x, z, a, Q }; } } return best;
+  let best = null; for (const f of fits(w, c, L, p)) { const s = f.Q.bad * 100 + (f.Q.all ? 1000 : 0) + Math.hypot(f.x - c.x, f.z - c.z); if (!best || s < best.s) best = { ...f, s }; } return best;
 }
 export const mirrorX = L => L.map(q => { const X = q[6], a = q[4]; return [q[0], q[3], q[2], q[1], 90 - a, q[5], ...(X ? [X] : [])]; }); // 가로와 세로를 바꾼 것
 // 치트: 봇이 사는 집에 숨은 방을 만들어 두고 그 집 안에 남으로 서 본다

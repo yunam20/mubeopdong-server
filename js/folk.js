@@ -3,6 +3,7 @@
 import { zone, BUILDINGS, AREAS, GANGS, BOTS } from './data.js';
 import { HOOK, rnd, pick } from './sim.js';
 import { COVER } from './weather.js';
+import { crowdAt, sitDown, want } from './nook.js';
 const Q = Math.PI / 2, P = Math.PI, hour = w => HOOK.hour ? HOOK.hour(w) : w.ck ?? 12;
 // 하는 일: 언제(시각, 자정을 넘으면 24 를 더한다), 얼마나 자주, 머무는 시간(초), 하는 말
 const DO = {
@@ -36,7 +37,7 @@ export const SITES = [
   // 바닷가와 부두
   ['sea', -14, 38, P, ''], ['sea', -23.4, 38.4, P, ''], ['sea', -42.4, 38.6, P, ''], ['sea', -49, 38.4, P, ''], ['sea', -33, 38.8, P, ''], ['sea', -60.6, 39.4, 2.4, 'sit'], ['sea', -80, 38.4, P, ''], ['sea', -1.4, 44, P, ''], ['sea', 1.5, 46, Q, ''], ['sea', 18, 40.5, P, ''], ['sea', 28, 41, P, ''], ['sea', 8, 38.6, P, ''],
   // 놀이공원
-  ['fun', 68.4, 47.7, P, ''], ['fun', 67.3, 47.9, -Q, ''], ['fun', 66.4, 48.8, -Q, ''], ['fun', 52, 41.4, 0, ''], ['fun', 53.4, 41.4, 0, ''], ['fun', 48, 41.7, 0, ''], ['fun', 47, 43.2, .3, ''], ['fun', 84, 42.7, 0, ''], seat('fun', 56.5, 50, P), seat('fun', 57.5, 50, P), seat('fun', 79.5, 50, P), seat('fun', 80.5, 50, P), ['fun', 75, 42.6, 2.6, ''], ['fun', 62, 42, -2.2, ''], ['fun', 88, 46, 1.2, ''],
+  ['fun', 68.4, 47.7, P, ''], ['fun', 67.3, 47.9, -Q, ''], ['fun', 66.4, 48.8, -Q, ''], ['fun', 52, 41.4, 0, ''], ['fun', 53.4, 41.4, 0, ''], ['fun', 48, 41.7, 0, ''], ['fun', 47, 43.2, .3, ''], ['fun', 84, 42.7, 0, ''], seat('fun', 56.5, 50, P, .8), seat('fun', 57.5, 50, P, .8), seat('fun', 79.5, 50, P, .8), seat('fun', 80.5, 50, P, .8), ['fun', 75, 42.6, 2.6, ''], ['fun', 62, 42, -2.2, ''], ['fun', 88, 46, 1.2, ''],
   // 밤: 술집, 클럽, 편의점 앞
   ['bar', 19.6, -1.9, 0, ''], ['bar', 21.4, -1.9, 0, ''], ['bar', 23, -1.9, .3, ''], ['bar', 14.4, -2, 1.2, ''], ['bar', 14, 6, .6, ''], ['bar', 24, 2.6, Q, ''], ['bar', 8.62, -.6, Q, 'lean'], ['bar', 7.9, 4.6, Q, ''], ['bar', 19, 10.6, 0, ''], ['bar', 21.8, 10.4, .8, ''],
   ['club', 64, -18, 0, 'dance'], ['club', 66.6, -17.2, 2, 'dance'], ['club', 68, -20, 4, 'dance'], ['club', 65, -20.6, 1, 'dance'], ['club', 61.8, -17.6, -1, 'dance'], ['club', 66.2, -10.9, 0, ''], ['club', 67.2, -10.4, .5, ''], ['club', 68.3, -10.6, .3, ''],
@@ -61,7 +62,7 @@ export function site(w, c, far = 0) {
   let r = Math.random() * sum; for (const [s, v] of L) if ((r -= v) <= 0) return s; return null;
 }
 function arrive(B, w, c, s) {
-  if (taken(w, s, c)) { B.fk = null; B.wait = .6; return; } const d = DO[s.k]; B.look = s.f + (s.h || s.em === 'sweep' ? 0 : rnd(-.2, .2)); B.wait = rnd(...d.t) * 1.4; B.fkU = w.t + B.wait + 3; if (s.h) c.st = [s.x, s.h, s.z, s.f]; c.em = s.em; if (s.em === 'eat') c.hu = Math.min(100, c.hu + 30);
+  if (taken(w, s, c) || s.h && w.seatBusy(c, s.x, s.h, s.z)) { B.fk = null; B.wait = .6; return; } const d = DO[s.k]; B.look = s.f + (s.h || s.em === 'sweep' ? 0 : rnd(-.2, .2)); B.wait = rnd(...d.t) * 1.4; B.fkU = w.t + B.wait + 3; if (s.h) c.st = [s.x, s.h, s.z, s.f]; c.em = s.em; if (s.em === 'eat') c.hu = Math.min(100, c.hu + 30);
   if (d.s.length && Math.random() < .3) w.later(rnd(3, 12), () => { if (B.fk === s && !B.path && !B.job && c.ko <= 0 && !(c.wt > 0)) w.say(c, pick(d.s)); });
 }
 export function stroll(B, w, c) { for (let k = 0; k < 2; k++) { const s = site(w, c); if (!s) return 0; if (!B.go(s.gx, s.gz, () => arrive(B, w, c, s), 0)) continue; B.fk = B.fkL = s; B.fkU = w.t + 110; return 1; } return 0; }
@@ -76,12 +77,26 @@ const dry = c => COVER.some(p => Math.abs(p[0] - c.x) < 1.6 && Math.abs(p[1] - c
 HOOK.amble = (w, c) => { if (!c.bot || c.zb || w.laws.curfew || Math.random() > .6) return null; const s = site(w, c); return s && [s.gx, s.gz]; };
 // 플레이어가 걷는 거리가 비어 있으면, 가까이에서 쉬거나 거닐던 봇 하나가 그 앞쪽 자리로 옮긴다. 여기서 보낸 봇(fk)만 부르므로 일하거나 장사하거나 싸우는 봇은 그대로다. 따라다니지 않고 그 자리에서 제 할 일을 한다
 const free = (w, c) => { const B = c.ai; return c.bot === 1 && B?.fk && B.fkU > w.t && !B.job && !B.foe && !B.raidP && !c.hir && !(c.wt > 0) && !(c.ko > 0) && !(c.ja > 0) && !c.pf && !c.tk && !(c._tkT > w.t) && !(c._fkN > w.t) && !zone(c.z); };
+function plaza(w) {
+  const goal = want(w);
+  if (goal < 5 || w.wx === 'rain' || crowdAt(w, true) >= goal) return;
+  let best, distance = 45;
+  for (const c of w.chars.values()) {
+    if (c.j !== 'citizen' || !free(w, c) || c.st || c.pg || c.vh || c.em || c.hu <= 40 || c.ai.nk) continue;
+    const d = Math.hypot(c.x + 3, c.z - 2);
+    if (d < distance) { distance = d; best = c; }
+  }
+  if (best && sitDown(best.ai, w, best)) {
+    best.ai.fk = null;
+    best.ai.wait = 0;
+  }
+}
 function lively(w, m) {
   const px = m._fkx ?? m.x, pz = m._fkz ?? m.z; m._fkx = m.x; m._fkz = m.z; if (m.ko > 0 || m.ja > 0 || zone(m.z) || Math.hypot(m.x + 3, m.z - 2) < 24 || BUILDINGS.some(b => !b.ug && m.x > b.r[0] && m.x < b.r[2] && m.z > b.r[1] && m.z < b.r[3]) || HOOK.tense?.(w, m.x, m.z, 25, 25)) return;
   let vx = m.x - px, vz = m.z - pz; const v = Math.hypot(vx, vz), k = v > 1 && v < 40 ? 16 / v : 0, X = m.x + vx * k, Z = m.z + vz * k, C = [...w.chars.values()].filter(c => c !== m && c.bot && !c.zb && !(c.ko > 0) && !zone(c.z)); let n = 0; for (const c of C) { const g = c.ai?.fk && c.ai.fkU > w.t ? c.ai.fk : c; if (Math.hypot(g.x - X, g.z - Z) < 26) n++; } if (n > 1) return;
   const h = hour(w), rain = w.wx === 'rain', S = SITES.filter(s => { const q = Math.hypot(s.x - X, s.z - Z); return q < 26 && Math.hypot(s.x - m.x, s.z - m.z) > 6 && on(DO[s.k], h) && (!rain || s.in) && !taken(w, s, null) && !HOOK.tense?.(w, s.x, s.z, 14, 25); }); if (!S.length) return;
   const L = C.filter(c => free(w, c) && Math.hypot(c.x - m.x, c.z - m.z) > 26 && Math.hypot(c.x - X, c.z - Z) < 75).sort((a, b) => Math.hypot(a.x - X, a.z - Z) - Math.hypot(b.x - X, b.z - Z)); for (const c of L.slice(0, 2)) { const T = S.filter(s => s.k !== 'sweep' || CLEAN.has(c.j)), s = T.length && pick(T), B = c.ai; if (!s || !B.go(s.gx, s.gz, () => arrive(B, w, c, s), 0)) continue; B.fk = B.fkL = s; B.fkU = w.t + 110; c._fkN = w.t + 45; return; }
 }
-{ const o = HOOK.tick; HOOK.tick = (w, dt) => { o?.(w, dt); if ((w._fkT = (w._fkT || 0) - dt) > 0) return; w._fkT = 3; for (const m of [...w.chars.values()]) if (!m.bot && !m.zb) lively(w, m); }; }
+{ const o = HOOK.tick; HOOK.tick = (w, dt) => { o?.(w, dt); if ((w._fkT = (w._fkT || 0) - dt) > 0) return; w._fkT = 3; for (const m of [...w.chars.values()]) if (!m.bot && !m.zb) lively(w, m); plaza(w); }; }
 // 새 판을 열 때 모두 광장에 서 있지 않도록 처음부터 흩어 둔다
 HOOK.born = (w, n, j) => { if (!LIKES[j] || j === 'miner' || Math.random() > .8) return null; const s = site(w, { n, j, x: 0, z: 0 }, 1); return s && [s.gx, s.gz]; };

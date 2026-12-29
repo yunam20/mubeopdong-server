@@ -11,9 +11,9 @@ const G = (j, ...l) => { GIGS[j] = [...(GIGS[j] || []), ...l.map(g => ({ end: EN
 // ---------- 시민: 이웃 부탁 ----------
 G('citizen',
   { id: 'cat', n: '집 나간 고양이', who: ['옆집 할머니', '자취생'], s: [
-    { k: 'talk', say: '우리 {pet} 못 봤어요? 방울을 달고 있어요. 문 연 사이에 나갔는데 겁이 많아서 큰 소리를 내면 또 도망가요.', o: [['찾아올게요', {}], ['사례는 얼마나 주시나요?', { say: '찾아만 오면 섭섭지 않게 드릴게요', bonus: 12, rel: -3 }]] },
-    { k: 'find', at: 'poi', m: 'cat', sc: 1.15, mn: '고양이', of: 1, r: 13, see: 1, cue: 'bell2', flee: 1, v: '안아 들기', d: 1, t: '방울 소리가 나는 쪽에서 {pet} 찾기' },
-    { k: 'bring', at: 'who', m: 'cat', mn: '고양이', fr: 1, v: '돌려주기' }], v: { pet: ['나비', '까미', '치즈', '두부'] }, end: ['아이고 {pet}! 어디 갔었어!', '{pet} 살쪘네? 누가 밥 줬나 봐요'] },
+    { k: 'talk', say: '우리 {pet} 못 봤어요? 방울을 달고 있어요. 문 연 사이에 나갔어요. 겁이 많으니 안고 걸어와 주세요.', o: [['찾아올게요', {}], ['사례는 얼마나 주시나요?', { say: '찾아만 오면 섭섭지 않게 드릴게요', bonus: 12, rel: -3 }]] },
+    { k: 'find', at: 'poi', m: 'cat', sc: 1.15, mn: '고양이', of: 1, r: 13, see: 1, cue: 'bell2', v: '안아 들기', d: 1, t: '방울 소리가 나는 쪽에서 {pet} 찾기' },
+    { k: 'bring', at: 'who', m: 'cat', mn: '고양이', pet: 1, v: '돌려주기' }], v: { pet: ['나비', '까미', '치즈', '두부'] }, end: ['아이고 {pet}! 어디 갔었어!', '{pet} 살쪘네? 누가 밥 줬나 봐요'] },
   { id: 'move', n: '이삿짐 나르기', who: ['이사 온 사람', '이사 나가는 사람'], s: [
     { k: 'talk', say: '이사 차가 먼저 가 버렸어요. 남은 상자 두 개만 옮겨 주세요. 하나는 {it}이라서 뛰면 큰일 나요.', put: [['b1', 'box', '{it} 상자'], ['b2', 'crate2', '책 상자']], o: [['조심히 옮길게요', {}]] },
     { k: 'do', e: 'b1', v: '상자 들기', d: .7, m2: 0 }, { k: 'bring', at: 'door', hi: 40, as: 'new', m: 'box', mn: '{it} 상자', fr: 1 },
@@ -142,7 +142,7 @@ G('pirate',
 G('scient',
   { id: 'signal', n: '수상한 전파', s: [{ k: 'do', at: 'poi', m: 'sinstr', n: '전파 측정기', v: '전파 재기', d: 1.6, sn: 'beepok' }, { k: 'find', at: '~26', m: 'radio2', mn: '전파 나오는 곳', of: 1, r: 16, see: 1, cue: 'beepno', v: '열어 보기', t: '삑 소리가 가까워지는 쪽으로 가기' }, { k: 'do', at: 'same', m: 'radio2', n: '전파 상자', v: '회로 끊기', h: 'wire', l: 2 }, { k: 'talk', at: 'same', p: 'mb', who: '검은 양복', look: 'hitman', say: '그 상자, 못 본 걸로 해 주시죠. 연구비는 넉넉히 드리겠습니다.', o: [['연구 결과는 발표하겠습니다', { q: 1, fx: (w, c) => { c.coin = Math.round(((c.coin || 0) + .02) * 1e4) / 1e4; }, say: '...후회하지 않으시길' }], ['돈을 받는다', { bonus: 50, q: .6, say: '현명하십니다' }]] }], end: [] },
   { id: 'mixlab', n: '새 연료 시험', s: [{ k: 'find', at: 'poi', m: 'jerryg', mn: '버려진 연료통', c: 2, of: 5, r: 11, fm: ['drum1', 'box'], fn: '통' }, { k: 'do', at: 's:scient', n: '실험대', v: '섞기', h: 'mix', l: 3 }, { k: 'do', at: 's:scient', n: '시험대', v: '불붙여 보기', d: 1.6, sn: 'fire' }] },
-  { id: 'virus', n: '이상한 병', who: ['겁먹은 주민'], s: [{ k: 'talk', say: '저 고양이가 초록색으로 빛나요! 저도 어제 만졌는데 괜찮은 거죠?', o: [['우선 가만히 계세요', {}]] }, { k: 'find', at: '~18', m: 'cat', sc: 1.15, mn: '빛나는 고양이', of: 1, r: 13, see: 1, cue: 'bell2', flee: 1, v: '시료 뜨기', d: 1.2 }, { k: 'do', at: 's:clinic', v: '해독제 섞기', h: 'mix', l: 3, o: { t: '해독제: 보기 병과 같은 색, 같은 높이로' } }, { k: 'bring', at: 'who', m: 'gallon', mn: '해독제', fr: 1, v: '먹이기' }], end: ['휴, 손이 안 빛나요!'] });
+  { id: 'virus', n: '이상한 병', who: ['겁먹은 주민'], s: [{ k: 'talk', say: '저 고양이가 초록색으로 빛나요! 저도 어제 만졌는데 괜찮은 거죠?', o: [['우선 가만히 계세요', {}]] }, { k: 'find', at: '~18', m: 'cat', sc: 1.15, mn: '빛나는 고양이', of: 1, r: 13, see: 1, cue: 'bell2', v: '시료 뜨기', d: 1.2 }, { k: 'do', at: 's:clinic', v: '해독제 섞기', h: 'mix', l: 3, o: { t: '해독제: 보기 병과 같은 색, 같은 높이로' } }, { k: 'bring', at: 'who', m: 'gallon', mn: '해독제', fr: 1, v: '먹이기' }], end: ['휴, 손이 안 빛나요!'] });
 
 // ---------- 땅신령 ----------
 G('gnome',
@@ -154,5 +154,5 @@ G('gnome',
 G('addict',
   { id: 'brew', n: '지하 제조', s: [{ k: 'find', at: 'ug', m: 'gallon', mn: '재료', c: 2, of: 5, r: 9, fm: ['box', 'i_bucket', 'bag'], fn: '구석' }, { k: 'do', at: 'ug', m: 'stove', n: '숨겨 둔 화덕', v: '섞기', h: 'mix', l: 3, fx: (w, c) => { if (!(c.hot > w.t)) c.hp = Math.min(100, c.hp + 20 * (c.hq ?? .7)); } }] },
   { id: 'stash', n: '숨겨 둔 봉지', s: [{ k: 'sneak', at: 'ug', who: ['자기 거라는 사람', '봉지 지키는 사람'], look: 'hobo', c: 2, m: 'gg_bagg', n: '숨겨 둔 봉지', m2: 0, v: '봉지 빼 오기', d: 1, lose: 'f' }, { k: 'do', at: 'ug', m: 'crate1', n: '엎어 둔 상자', v: '봉지 나눠 담기', d: 2.4, add: ['gg_bagg', '나눈 봉지'], go: 'end' }, { k: 'fight', id: 'f', x: 1, p: 'gd', wp: ['hand', 'crowbar'], hps: [50, 40], v: '뺏기', cry: ['내 거라니까!', '손 떼!'] }] },
-  { id: 'rat', n: '쥐와 흥정', s: [{ k: 'find', at: 'ug', m: 'i_rat', sc: 5, mn: '목걸이 문 쥐', of: 1, r: 10, see: 1, flee: 1, cue: 'swap', v: '붙잡기', d: .7 }, { k: 'talk', at: 'ug', p: 'q', who: '지하 고물상', look: 'hobo', per: 'deal', need: 60 }] });
+  { id: 'rat', n: '쥐와 흥정', s: [{ k: 'find', at: 'ug', m: 'i_rat', sc: 5, mn: '목걸이 문 쥐', of: 1, r: 10, see: 1, cue: 'swap', v: '붙잡기', d: .7 }, { k: 'talk', at: 'ug', p: 'q', who: '지하 고물상', look: 'hobo', per: 'deal', need: 60 }] });
 void rnd; void pick; void money; void SPOTS; void HOOK;

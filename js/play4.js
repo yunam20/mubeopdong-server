@@ -1,5 +1,5 @@
 // 놀거리 4: 깃발 자리, 동네 사건, 달 탐사
-import { GOALP, SPOTS, AREAS, GANGS, EVENTS, ENTS, WEAPONS, PETS, VEHS, HATS, SKINS, MOONQ, REFUEL, ALIEN, ALIENP, RACE, PAD, LANDER, BACKS, FLOORS, landAt, mnz, ugz, zone, floorAt, moonY, money, pkv } from './data.js';
+import { GOALP, SPOTS, AREAS, GANGS, EVENTS, ENTS, WEAPONS, PETS, VEHS, HATS, SKINS, MOONQ, REFUEL, ALIEN, ALIENP, RACE, PAD, LANDER, BACKS, landAt, mnz, ugz, zone, floorAt, moonY, money, pkv } from './data.js';
 import { doors } from './world.js'; import { quiet, ROUGH } from './newb.js'; import { GSZ, GHP, gnear } from './giant.js';
 import { ACT, DONE, HOOK, rnd, pick, r2, num, inRect, outside, spend, giveWare } from './sim.js';
 import { spot, ping, sys, ach, gain, track, own, owns, fling, bump, draw, openCrate } from './play3.js';
@@ -21,6 +21,11 @@ const START = {
   boss(w, e) { const p = openAt(w, 0, -30, 6, 1.2) || [0, -30], n = people(w).length, g = gnear(...p) || p, c = mob(w, { n: '거인', j: 'boxer', zb: 2, sz: GSZ, x: g[0], z: g[1] }); c.hp = e.mx = GHP(n); c.dm = {}; e.id = c.id; w.emit('gi', { id: c.id, k: 'rise', x: c.x, z: c.z }); },
   truck(w, e) { HOOK.tkGo(w, e); }, disco() { }, lowg() { }, duckr(w, e) { e.x = -3; e.z = 4; ducks(w); },
 };
+export function nextEvent(w, choices) {
+  const calm = quiet(w), allowed = k => !(calm && ROUGH.has(k));
+  if (w.nxE && allowed(w.nxE)) return w.nxE;
+  return draw(Object.keys(EVENTS).filter(k => k !== w.lsE && allowed(k) && (!choices || choices[k])), k => EVENTS[k].w);
+}
 export function startEvent(w, k, o = {}) { const E = EVENTS[k]; if (!E) return; if (w.evt) endEvent(w); const e = w.evt = { k, u: r2(w.t + E.t), ...o }; w.all(`${E.n}! ${E.d}.`, 'ev'); w.emit('ev', { k }); START[k](w, e); w.dirty = true; }
 const ducks = w => { for (const q of [...w.ents.values()]) if (q.k === 'dk') w.kill(q); }; // 안 주운 고무 오리는 5분 뒤에 치운다. 두면 비가 올 때마다 쉰 마리씩 쌓인다
 export function endEvent(w) {
@@ -88,12 +93,13 @@ ACT.mbase = (w, c) => { if (!spot(c, 'mbase', 4)) return; if (w.t < (w.mbT || 0)
 
 // ---------- 매 틱 ----------
 { const old = HOOK.tick; HOOK.tick = (w, dt) => {
-  old(w, dt); fly(w); const e = w.evt; if (e) { TICK[e.k]?.(w, e, dt); if (w.evt === e && w.t > e.u) endEvent(w); } else if ((w.evT = (w.evT ?? 150) - dt) <= 0) { w.evT = 60; const calm = quiet(w), nx = w.nxE; startEvent(w, nx && !(calm && ROUGH.has(nx)) ? nx : draw(Object.keys(EVENTS).filter(k => k !== w.lsE && !(calm && ROUGH.has(k))), k => EVENTS[k].w)); w.nxE = ''; w.lsE = w.evt?.k; }
+  old(w, dt); fly(w); const e = w.evt; if (e) { TICK[e.k]?.(w, e, dt); if (w.evt === e && w.t > e.u) endEvent(w); } else if ((w.evT = (w.evT ?? 150) - dt) <= 0) { w.evT = 60; startEvent(w, nextEvent(w)); w.nxE = ''; w.lsE = w.evt?.k; }
   if ((w.p4 = (w.p4 || 0) - dt) > 1e-6) return; w.p4 += .25;
   AREAS.forEach((a, i) => { const id = w.fgE?.[i]; if (id && w.ents.has(id)) return; let f = null; const [x, z] = flagAt(w, i); for (const q of [...w.ents.values()]) if (q.k === 'zflag' && q.d.a === i) { if (f || Math.hypot(q.x - x, q.z - z) > 1.5) w.kill(q); else f = q; } if (!f) { f = w.spawn('zflag', x, 0, z, 0, 0, { a: i }); } (w.fgE ||= [])[i] = f.id; });
   for (const q of w.ents.values()) if (q.k === 'meteor' && w.t > q.d.u) w.kill(q);
   for (const c of w.chars.values()) {
-    if (c.bot || !alive(c)) continue; if (c.em === 'dance' && FLOORS.some(([a, b, d, f]) => inRect([a, b, d, f], c.x, c.z)) && !zone(c.z)) track(w, c, 'dance', .25); if (!zone(c.z)) { const a = AREAS.findIndex(a => inRect(a.r, c.x, c.z)); if (a >= 0) { const V = c.vsA ||= new Set; if (!V.has(a)) { V.add(a); track(w, c, 'visit'); if (V.size >= 10) V.clear(); } } }
+    if (c.bot || !alive(c)) continue;
+    if (!zone(c.z)) { const a = AREAS.findIndex(a => inRect(a.r, c.x, c.z)); if (a >= 0) track(w, c, 'visit', 1, a); }
     for (const q of w.ents.values()) if ((q.k === 'dk' || q.k === 'part') && !q.d.dp && Math.hypot(q.x - c.x, q.z - c.z) < 1.1 && Math.abs(q.y - c.y) < 1.4) ACT.take(w, c, q.id);
   }
 }; }

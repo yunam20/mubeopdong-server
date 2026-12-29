@@ -3,7 +3,7 @@ import { JMAX, JRANK, PAD, CAVE, LANDER, moonY, cvz, mnz, zone, money, SPOTS, WE
 import { ACT, DONE, HOOK, rnd, pick, r2, topOf, inRect, nearEnt } from './sim.js';
 import { box, statics, rayBox } from './world.js';
 import { ping, ach, gain, own, owns, fling, openCrate } from './play3.js'; import './heist.js';
-import { EYES, BIG, HUB, MONO, HRT, CHUNKS, PILLARS, PIL, NODE, MB, MST, mbLives, mbScale, RING, SPK, MET, ROOT, FLOOR, FLASH, BEAT, BANDW, bandAt, spinAt, sunDir, eyeC, TILT, face, MKS, MKALL, keyOk, keyLeft } from './moon.js';
+import { EYES, BIG, HUB, MONO, HRT, CHUNKS, PILLARS, PIL, NODE, MB, MST, mbLives, mbScale, RING, SPK, MET, ROOT, spikeRadius, ROOT_WIDTH, HEART_OPEN, FLOOR, FLASH, BEAT, BANDW, bandAt, spinAt, sunDir, eyeC, TILT, face, MKS, MKALL, keyOk, keyLeft } from './moon.js';
 const r4 = v => Math.round(v * 1e4) / 1e4; // 틱마다 조금씩 쌓는 값. r2 로 하면 틱이 잦을수록 어긋난다
 const D = (a, x, z) => Math.hypot(a.x - x, a.z - z), up = c => c && c.ko <= 0 && c.ja <= 0 && !c.brd, cl = (v, a, b) => Math.min(b, Math.max(a, v)), ang = (a, b) => { let k = (a - b) % 6.28318; if (k > 3.14159) k -= 6.28318; if (k < -3.14159) k += 6.28318; return k; };
 export const crew = w => (w.mb?.cr || []).map(i => w.chars.get(i)).filter(Boolean), alive = w => crew(w).filter(c => up(c) && mnz(c.z));
@@ -23,9 +23,10 @@ export const bigC = b => b.b || eyeC(BIG);
 const sph = (o, d, c, r) => { const x = o[0] - c[0], y = o[1] - c[1], z = o[2] - c[2], B = x * d[0] + y * d[1] + z * d[2], C = x * x + y * y + z * z - r * r, q = B * B - C; if (q < 0) return 1e9; const s = -B - Math.sqrt(q); return s > 0 ? s : C < 0 ? 0 : 1e9; };
 const facing = (e, c, r, x, y, z) => { const f = face(e.y, e.tl ?? TILT); return ((x - c[0]) * f[0] + (y - c[1]) * f[1] + (z - c[2]) * f[2]) / r; };
 export function parts(w) { const b = w.mb, o = []; if (!b) return o; if (b.s === 'p1') b.e.forEach((e, i) => o.push({ p: 'e' + i, c: eyeC(i), r: EYES[i].r, e })); if (b.s === 'p2') { o.push({ p: 'b', c: bigC(b), r: EYES[BIG].r, e: b.e[BIG] }); for (const i of [0, 2]) o.push({ p: 'x', c: eyeC(i), r: EYES[i].r }); } if (b.s === 'p3') { b.h.n.forEach((h, i) => { if (h > 0) o.push({ p: 'n' + i, c: NODE[i], r: 1.55, w: 1 }); }); o.push({ p: 'h', c: HRT, r: 5, w: b.h.o > w.t || b.h.o < 0 }); } return o; }
+export const eyeOpen = (e, t) => e.o && t - e.ot > .55;
 HOOK.mbray = (w, ox, oy, oz, dx, dy, dz, max, mode) => {
   if (!w.mb || !mnz(oz)) return null; let t = max, h = null; for (const b of solids(w)) { if (b.mbd && (mode === 'shot' || mode === 'hit')) continue; const k = rayBox(b, ox, oy, oz, dx, dy, dz, t); if (k < t && !(k === 0 && (mode === 'blast' || mode === 'wall' || mode === 'los'))) { t = k; h = { k: 'wall', b }; } }
-  if (mode === 'shot' || mode === 'hit' || mode === 'look') { const o = [ox, oy, oz], d = [dx, dy, dz]; for (const q of parts(w)) { let k = sph(o, d, q.c, q.r), wk = q.w; if (q.e) { const op = q.e.o && w.t - q.e.ot > .55; if (!op) k = sph(o, d, q.c, q.r * 1.12); else if (k < t) wk = facing(q.e, q.c, q.r, ox + dx * k, oy + dy * k, oz + dz * k) > .30; } if (k < t) { t = k; h = { k: 'mb', p: q.p, wk: wk ? 1 : 0 }; } } }
+  if (mode === 'shot' || mode === 'hit' || mode === 'look') { const o = [ox, oy, oz], d = [dx, dy, dz]; for (const q of parts(w)) { let k = sph(o, d, q.c, q.r), wk = q.w; if (q.e) { const op = eyeOpen(q.e, w.t); if (!op) k = sph(o, d, q.c, q.r * 1.12); else if (k < t) wk = facing(q.e, q.c, q.r, ox + dx * k, oy + dy * k, oz + dz * k) > .30; } if (k < t) { t = k; h = { k: 'mb', p: q.p, wk: wk ? 1 : 0 }; } } }
   return h && { t, hit: h };
 };
 // ---------- 때리기 ----------
@@ -37,7 +38,7 @@ export function smite(w, p, dmg, by, x, y, z, wk, ch) { // ch: 치트 총. 눈�
   by.mbA = (by.mbA || 0) + dmg; if (dead || !(by.mbh > w.t)) { by.mbh = w.t + .09; tk(dead ? 2 : 1, by.mbA); by.mbA = 0; } if (dead) (c === 'e' ? eyeDown : c === 'b' ? bigDown : c === 'n' ? nodeDown : heartDown)(w, b, +p[1], by); return dmg;
 }
 HOOK.mbHit = (w, c, g, l) => { const pw = HOOK.power(w, c, g); for (const [p, n, wk, x, y, z] of l) { const L = Math.hypot(x - c.x, z - c.z), fo = g.fo ? 1 - (1 - g.fo[2]) * Math.min(1, Math.max(0, (L - g.fo[0]) / (g.fo[1] - g.fo[0]))) : 1; smite(w, p, g.dmg * fo * pw * n, c, x, y, z, wk, g.ch); } };
-HOOK.boom = (w, x, y, z, r, dmg, by) => { if (!w.mb || !mnz(z) || !by || by.bot) return; for (const q of parts(w)) { const d = Math.max(0, Math.hypot(x - q.c[0], y - q.c[1], z - q.c[2]) - q.r); if (d >= r) continue; const wk = q.e ? q.e.o && w.t - q.e.ot > .55 && facing(q.e, q.c, q.r, x, y, z) > .2 : q.w; smite(w, q.p, dmg * (1 - d / r), by, x, y, z, wk); } };
+HOOK.boom = (w, x, y, z, r, dmg, by) => { if (!w.mb || !mnz(z) || !by || by.bot) return; for (const q of parts(w)) { const d = Math.max(0, Math.hypot(x - q.c[0], y - q.c[1], z - q.c[2]) - q.r); if (d >= r) continue; const wk = q.e ? eyeOpen(q.e, w.t) && facing(q.e, q.c, q.r, x, y, z) > .2 : q.w; smite(w, q.p, dmg * (1 - d / r), by, x, y, z, wk); } };
 HOOK.guard = (o => (w, v, d, by, q) => w.mb && w.mb.cr.includes(v.id) && (busyS.has(w.mb.s) || safe(w, v) || by && by !== v && w.mb.cr.includes(by.id)) ? 0 : o(w, v, d, by, q))(HOOK.guard); // 장면이 나오는 동안은 다치지 않는다
 const hit = (w, c, d, how, o) => { if (up(c) && !safe(w, c)) w.hurt(c, d * MB.pw, null, how, o); };
 
@@ -107,7 +108,7 @@ function turn3(w, b, _) {
   beat(w); later(w, 3.6, () => roots(w, 2)); later(w, 5.4, () => beat(w)); later(w, 6.6, () => cells(w, b, 1 + b.n)); return next(10.5);
 }
 const beat = w => { add(w, 'ht', {}); }, cells = (w, b, n) => { const m = [...w.ents.values()].filter(e => e.k === 'mbw').length; for (let i = 0; i < Math.min(n, 9 - m); i++) { const a = rnd(6.28), e = w.spawn('mbw', r2(Math.sin(a) * 19), 6 + rnd(3), r2(CAVE.z + Math.cos(a) * 19), 0, 0, {}); e.vx = e.vz = 0; e.bt = w.t; } };
-function nodeDown(w, b, i) { b.h.n[i] = 0; w.emit('mbn', { x: r2(NODE[i][0]), y: r2(NODE[i][1]), z: r2(NODE[i][2]) }); const l = b.h.n.filter(v => v > 0).length; if (l) return tell(w, `핏줄을 터뜨렸습니다. 남은 핏줄 ${l}개`, 'good', 'good'); if (b.h.o >= 0) { b.h.o = r2(w.t + 16); b.h.nt = b.h.o; } drops(w, b, HRT[0], HRT[2], 9); tell(w, '돌껍질이 벌어졌습니다. 심장을 쏘세요!', 'big', 'win'); }
+function nodeDown(w, b, i) { b.h.n[i] = 0; w.emit('mbn', { x: r2(NODE[i][0]), y: r2(NODE[i][1]), z: r2(NODE[i][2]) }); const l = b.h.n.filter(v => v > 0).length; if (l) return tell(w, `핏줄을 터뜨렸습니다. 남은 핏줄 ${l}개`, 'good', 'good'); if (b.h.o >= 0) { b.h.o = r2(w.t + HEART_OPEN); b.h.nt = b.h.o; } drops(w, b, HRT[0], HRT[2], 9); tell(w, '돌껍질이 벌어졌습니다. 심장을 쏘세요!', 'big', 'win'); }
 function heartDown(w, b, _, by) { b.h.h = 0; for (const c of crew(w)) if (c.ko > 0) c.ko = .05; stage(w, 'calm'); for (const e of [...w.ents.values()]) if (e.k === 'mbw') w.kill(e); }
 
 // ---------- 단계 넘기기 ----------
@@ -157,18 +158,29 @@ const spotFor = (w, b) => { if (b.s === 'p3' || b.s === 'calm') { const i = PILL
 
 // ---------- 매 틱 ---------- 공격마다 누가 맞았는지
 const on = (w, c) => c.y - GY(c.x, c.z), LOS = (w, o, x, y, z) => { const dx = x - o[0], dy = y - o[1], dz = z - o[2], L = Math.hypot(dx, dy, dz) || 1; return w.ray(o[0], o[1], o[2], dx / L, dy / L, dz / L, L, -1, 'los').t >= L - .4; };
+export function coverPillar(b, c, spin = false) {
+  const y = spin ? c.y + .9 : HRT[1], dx = c.x - HRT[0], dy = spin ? 0 : c.y + topOf(c) * .7 - y, dz = c.z - HRT[2], L = Math.hypot(dx, dy, dz);
+  if (!L) return -1;
+  let found = -1;
+  for (let i = 0; i < POST.length; i++) if (b.p[i] > 0 && POST[i].some(o => rayBox(o, HRT[0], y, HRT[2], dx / L, dy / L, dz / L, L) < L)) found = i;
+  return found;
+}
+export function rootAt(a, c) {
+  const X = c.x - a.x, Z = c.z - a.z, f = -Math.sin(a.y) * X - Math.cos(a.y) * Z, s = Math.abs(Math.cos(a.y) * X - Math.sin(a.y) * Z);
+  return f > -.5 && f < ROOT.L && s < ROOT_WIDTH && c.y - GY(c.x, c.z) < 2.2;
+}
 const RUN = {
-  sp(w, b, a, t) { if (t >= SPK.d && !a.h) { a.h = 1; for (const c of alive(w)) if (D(c, a.x, a.z) < a.r + .25 && on(w, c) < 2.4) { hit(w, c, 36, '돌가시'); fling(w, c, (c.x - a.x) * 1.6, 5.2, (c.z - a.z) * 1.6); } } return t < 3.2; },
+  sp(w, b, a, t) { if (t >= SPK.d && !a.h) { a.h = 1; for (const c of alive(w)) if (D(c, a.x, a.z) < spikeRadius(a) && on(w, c) < 2.4) { hit(w, c, 36, '돌가시'); fling(w, c, (c.x - a.x) * 1.6, 5.2, (c.z - a.z) * 1.6); } } return t < 3.2; },
   mt(w, b, a, t) { if (t >= MET.d && !a.h) { a.h = 1; for (const c of alive(w)) { const d = D(c, a.x, a.z); if (d < a.r && on(w, c) < 4) { hit(w, c, 44 * (1 - .35 * d / a.r), '떨어진 돌'); fling(w, c, (c.x - a.x) / (d || 1) * 6, 3.6, (c.z - a.z) / (d || 1) * 6); } } } return t < 2.6; },
   rg(w, b, a, t) { const R = t * RING.v; a.l ||= {}; for (const c of alive(w)) if (!a.l[c.id] && Math.abs(D(c, a.x, a.z) - R) < RING.w && on(w, c) < RING.h) { a.l[c.id] = 1; hit(w, c, 30, '땅울림'); const L = D(c, a.x, a.z) || 1; fling(w, c, (c.x - a.x) / L * 5, 4, (c.z - a.z) / L * 5); } return R < 62; },
-  rt(w, b, a, t) { if (t >= ROOT.d && !a.h) { a.h = 1; for (const c of alive(w)) { const X = c.x - a.x, Z = c.z - a.z, f = -Math.sin(a.y) * X - Math.cos(a.y) * Z, s = Math.abs(Math.cos(a.y) * X - Math.sin(a.y) * Z); if (f > -.5 && f < ROOT.L && s < ROOT.w + .3 && on(w, c) < 2.2) { hit(w, c, 46, '달의 뿌리'); fling(w, c, Math.cos(a.y) * 5 * Math.sign(Math.cos(a.y) * X - Math.sin(a.y) * Z || 1), 4.4, 0); } } } return t < ROOT.d + ROOT.up + .8; },
+  rt(w, b, a, t) { if (t >= ROOT.d && !a.h) { a.h = 1; for (const c of alive(w)) { const X = c.x - a.x, Z = c.z - a.z; if (rootAt(a, c)) { hit(w, c, 46, '달의 뿌리'); fling(w, c, Math.cos(a.y) * 5 * Math.sign(Math.cos(a.y) * X - Math.sin(a.y) * Z || 1), 4.4, 0); } } } return t < ROOT.d + ROOT.up + .8; },
   bm(w, b, a, t, dt) { const e = b.e[a.e], big = b.s === 'p2', o = big ? bigC(b) : eyeC(a.e), c = w.chars.get(a.tg); if (!up(c) || !mnz(c.z)) { const n = other(w, a.tg); if (n) a.tg = n.id; } else { const X = c.x - a.x, Z = c.z - a.z, L = Math.hypot(X, Z), s = Math.min(L, (t < 1.5 ? 3.2 : a.sp) * dt * (L > 14 ? 1.5 : 1)); if (L > .05) { a.x = r4(a.x + X / L * s); a.z = r4(a.z + Z / L * s); } e.y = r4(e.y + ang(Math.atan2(o[0] - a.x, o[2] - a.z), e.y) * Math.min(1, dt * 2.6)); }
     e.c = t < 1.5 ? r2(t / 1.5) : t < a.d ? 1 : 0; if (t > 1.5 && t < a.d) { a.dt = (a.dt || 0) - dt; if (a.dt <= 0) { a.dt = .2; for (const c of alive(w)) { const y = c.y + 1, dx = a.x - o[0], dy = GY(a.x, a.z) - o[1], dz = a.z - o[2], L2 = dx * dx + dy * dy + dz * dz, k = cl(((c.x - o[0]) * dx + (y - o[1]) * dy + (c.z - o[2]) * dz) / L2, 0, 1), d = Math.hypot(o[0] + dx * k - c.x, o[1] + dy * k - y, o[2] + dz * k - c.z); if (d < 1.55 && LOS(w, o, c.x, y, c.z)) hit(w, c, 11, '달의 눈빛'); } } } if (t >= a.d) e.c = 0; return t < a.d; },
   dn(w, b, a, t, dt) { const o = bandAt(a, w.t); a.dt = (a.dt || 0) - dt; if (t > 2.6 && a.dt <= 0) { a.dt = .5; for (const c of alive(w)) { const s = c.x * a.nx + c.z * a.nz - o; if (s > BANDW) hit(w, c, 9 + Math.min(9, (s - BANDW) * 1.2), '햇빛'); else if (s < -BANDW) { hit(w, c, 7 + Math.min(8, (-s - BANDW)), '추위'); c.slow = Math.max(c.slow || 0, w.t + .7); } } } return t < a.d; },
   gs(w, b, a, t) { if (t >= FLOOR.d && t < FLOOR.d + FLOOR.on) { a.l ||= {}; a.h = 1; for (const c of alive(w)) if (!a.l[c.id] && on(w, c) < 2.3) { a.l[c.id] = 1; hit(w, c, 62, '솟아오른 땅'); fling(w, c, rnd(-3, 3), 7.5, rnd(-3, 3)); } } return t < FLOOR.d + FLOOR.on + 1; },
   fl(w, b, a, t, dt) { if (t > FLASH.d && t < a.d) { a.dt = (a.dt || 0) - dt; if (a.dt <= 0) { a.dt = .25; for (const c of alive(w)) if (lit(w, b, c)) hit(w, c, 15, '보름달 빛'); } } return t < a.d + .6; },
-  ht(w, b, a, t) { if (t >= BEAT.d && !a.h) { a.h = 1; const use = new Set; for (const c of alive(w)) { const y = c.y + topOf(c) * .7, dx = c.x - HRT[0], dy = y - HRT[1], dz = c.z - HRT[2], L = Math.hypot(dx, dy, dz); let s = -1; PILLARS.forEach((_, i) => { if (b.p[i] > 0 && POST[i].some(q => rayBox(q, ...HRT, dx / L, dy / L, dz / L, L) < L)) s = i; }); if (s >= 0) use.add(s); else { hit(w, c, 72, '심장 박동'); fling(w, c, dx / L * 9, 4, dz / L * 9); } } if (use.size) { b.p = b.p.map((n, i) => use.has(i) ? n - 1 : n); for (const i of use) { w.emit('mbp', { i, n: b.p[i] }); } } } return t < BEAT.d + BEAT.on; },
-  rb(w, b, a, t) { if (t > 1.9 && t < a.d) { const s = spinAt(a, w.t); a.l ||= {}; for (const c of alive(w)) { if (a.l[c.id] > w.t || on(w, c) > 1.55) continue; const X = c.x - HRT[0], Z = c.z - HRT[2], L = Math.hypot(X, Z), q = Math.atan2(X, Z); for (let i = 0; i < a.n; i++) { const d = Math.abs(ang(q, s + i * 6.28318 / a.n)); if (d * L > .95 || L < 1.2) continue; if (POST.some((p, j) => b.p[j] > 0 && p.some(o => rayBox(o, HRT[0], c.y + .9, HRT[2], X / L, 0, Z / L, L) < L))) break; a.l[c.id] = w.t + 1.1; hit(w, c, 38, '도는 빛줄기'); fling(w, c, -Z / L * 6 * Math.sign(a.w) * -1, 3.4, X / L * 6 * Math.sign(a.w) * -1); break; } } } return t < a.d + .5; },
+  ht(w, b, a, t) { if (t >= BEAT.d && !a.h) { a.h = 1; const use = new Set; for (const c of alive(w)) { const y = c.y + topOf(c) * .7, dx = c.x - HRT[0], dy = y - HRT[1], dz = c.z - HRT[2], L = Math.hypot(dx, dy, dz), s = coverPillar(b, c); if (s >= 0) use.add(s); else { hit(w, c, 72, '심장 박동'); fling(w, c, dx / L * 9, 4, dz / L * 9); } } if (use.size) { b.p = b.p.map((n, i) => use.has(i) ? n - 1 : n); for (const i of use) { w.emit('mbp', { i, n: b.p[i] }); } } } return t < BEAT.d + BEAT.on; },
+  rb(w, b, a, t) { if (t > 1.9 && t < a.d) { const s = spinAt(a, w.t); a.l ||= {}; for (const c of alive(w)) { if (a.l[c.id] > w.t || on(w, c) > 1.55) continue; const X = c.x - HRT[0], Z = c.z - HRT[2], L = Math.hypot(X, Z), q = Math.atan2(X, Z); for (let i = 0; i < a.n; i++) { const d = Math.abs(ang(q, s + i * 6.28318 / a.n)); if (d * L > .95 || L < 1.2) continue; if (coverPillar(b, c, true) >= 0) break; a.l[c.id] = w.t + 1.1; hit(w, c, 38, '도는 빛줄기'); fling(w, c, -Z / L * 6 * Math.sign(a.w) * -1, 3.4, X / L * 6 * Math.sign(a.w) * -1); break; } } } return t < a.d + .5; },
 };
 // 2단계: 지금 이 사람이 햇빛을 받고 있나. 떠 있는 눈과 땅 조각이 그늘을 만든다
 export function lit(w, b, c) { const y = c.y + topOf(c) * .6, o = [c.x, y, c.z]; if (sph(o, sunDir, b.b, EYES[BIG].r * 1.06) < 1e8) return false; return !PLAT.some(p => p.some(q => q.y0 > y && rayBox(q, ...o, ...sunDir, 60) < 60)); }

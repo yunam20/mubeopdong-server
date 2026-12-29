@@ -2,7 +2,7 @@
 import { VW, VH, loc, S as US } from './scale.js'; import { h, kbd } from './dom.js';
 const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2;
 const rng = s => () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const F = (s, b = 800) => `${b} ${s}px "Gothic A1","Malgun Gothic",sans-serif`;
+const F = (s, b = 800) => `${b} ${s}px "Pretendard","Malgun Gothic",sans-serif`;
 // ---------- 그리기 도구 ----------
 const lin = (x, x0, y0, x1, y1, ...c) => { const g = x.createLinearGradient(x0, y0, x1, y1); c.forEach((v, i) => g.addColorStop(i / (c.length - 1), v)); return g; };
 const rad = (x, cx, cy, r, ...c) => { const g = x.createRadialGradient(cx - r * .25, cy - r * .3, r * .05, cx, cy, r); c.forEach((v, i) => g.addColorStop(i / (c.length - 1), v)); return g; };

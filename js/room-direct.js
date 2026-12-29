@@ -27,7 +27,7 @@ export function directRoom(fb, code) {
   const gone0 = x => !sv && !!x.presence.h && !linked(x.peer) && now() - x.bt > RATE.dead, hostOf = () => { if (sv) return M.has(sv) ? sv : ''; let b = null; for (const p of M.values()) if (p.presence.h && !gone0(p) && (!b || p.presence.h < b.presence.h || p.presence.h === b.presence.h && p.peer < b.peer)) b = p; return b?.peer || ''; };
 
   // ---------- 손님 ----------
-  const later = () => { next = now() + [500, 1500, 3000, 6000, 10000][Math.min(4, tries++)]; }, over = () => { call?.end(); call = null; };
+  const later = () => { next = now() + [500, 500, 1500, 3000, 6000, 10000][Math.min(5, tries++)]; }, over = () => { call?.end(); call = null; };
   function dial(h) { S = news = null; T.clear(); fm.clear();
     const id = J(now()).replace(/\D/g, '').slice(-6) + Math.random().toString(36).slice(2, 10); seen = h; L = new Link({ peer: h, id, offer: true, big: 1e6, rate: 400, on: { msg: got, fast: gotFast, up, end: l => { if (L !== l) return; L = null; over(); if (l.was) { tries = 0; next = now() + 300; } else later(); } }, say: s => { const o = { ...s, t: h }; if (call) call.put(o); else call = fb.mail.call(o, s => L?.id === id && L.signal(s)); } });
   }

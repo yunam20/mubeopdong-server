@@ -1,6 +1,6 @@
 // 전용 서버와 손님이 같이 쓰는 것: 열쇠, 방 코드, 나간 사람 맡아 두기, 바뀐 것만 보내기.
 // 브라우저의 crypto.subtle 은 http 랜 주소에서 못 쓰므로 X25519 와 SHA-256 을 직접 계산한다 (tools/hosttest.mjs 가 node 것과 맞춰 본다).
-import { PROPS, JOBS, ENTS, WEAPONS } from './data.js'; import { ACT, HOOK, World, r2 } from './sim.js'; import { profile, PROF } from './play3.js'; import { jailRec } from './jail.js'; import { clear } from './play6.js';
+import { PROPS, JOBS, ENTS, WEAPONS, DEN, zone } from './data.js'; import { ACT, HOOK, World, r2, pick } from './sim.js'; import { profile, PROF } from './play3.js'; import { jailRec } from './jail.js'; import { clear } from './play6.js';
 
 // ---------- 열쇠 ----------
 const te = new TextEncoder(), by = s => typeof s === 'string' ? te.encode(s) : s;
@@ -50,7 +50,12 @@ export function attach(w, r, pe) {
   const c = w.addChar({ id: r.id, n: r.n, cl: r.cl, pe, m: r.m, hu: r.hu, lic: r.lic }); w.ni = Math.max(w.ni, r.id + 1); const J = JOBS[r.j], ok = J && r.j !== 'citizen' && !J.vote && r.j !== 'hoboking' && w.count(r.j) < J.max; if (ok) c.j = r.j;
   ACT.prof(w, c, { ...copy(r.p), lh: r.l }); c.pfd = 1; c.inv = copy(r.inv) || {}; c.am = copy(r.am) || {}; if (J && !ok) for (const g of J.gear || []) { delete c.inv[g]; delete c.am[g]; } w.gear(c, 0); Object.assign(c, copy(r.bag));
   let home = 0; for (const p in r.pr) if (w.pr[p] && (!w.pr[p].o || w.pr[p].o === c.id)) { w.pr[p] = { ...r.pr[p], o: c.id }; home++; } for (const [id, k, x, y, z, yw, , hp, d] of r.en) if (ENTS[k] && !w.ents.has(id)) { w.ents.set(id, { id, k, x, y, z, yw, o: c.id, hp, d: copy(d) }); w.ni = Math.max(w.ni, id + 1); } w.dirty = true;
-  if (!(c.ja > 0)) { const P = PROPS.find(p => r.pr[p.id] && r.x > p.r[0] && r.x < p.r[2] && r.z > p.r[1] && r.z < p.r[3]); if (P && w.pr[P.id].o === c.id) w.teleport(c, r.x, r.z, r.y); } return c;
+  if (!(c.ja > 0)) {
+    const P = PROPS.find(p => r.pr[p.id] && r.x > p.r[0] && r.x < p.r[2] && r.z > p.r[1] && r.z < p.r[3]);
+    if (P && w.pr[P.id].o === c.id) w.teleport(c, r.x, r.z, r.y);
+    if (c.j === 'addict' && zone(c.z) !== 1) w.teleport(c, ...pick(DEN));
+  }
+  return c;
 }
 
 // ---------- 바뀐 것만 보내기 ---------- 처음에 한 번 전부(기준), 그다음은 바로 앞과 달라진 것만. 손님이 하나라도 놓치면 기준을 다시 달라고 한다

@@ -17,7 +17,27 @@ for (let i = 0; i < 3; i++) { const y = r2(DK + (QD - DK) / 4 * (i + 1)); both('
 // 건널 판자: 모래밭 (z 43.5) 에서 옆 난간 위까지, 안쪽엔 한 칸 디딤돌
 export const PLANK = [-53.5, 43.5]; for (let i = 0; i < 10; i++) L.push(['shipd', PLANK[0], r2(43.5 + .41 * i + 2.1 - .205 * i), .56, r2(2.1 - .205 * i), -.9, r2(.2 * (i + 1)), 0]); L.push(['shipd', PLANK[0], 48.02, .5, .3, DK, 1.7, 0]);
 for (const s of [-1, 1]) for (const [z, h] of [[45.05, 1.72], [46.7, 2.62]]) L.push(['shipx', PLANK[0] + s * .74, z, .13, .13, -.9, h, 0]);
-export const GUNS = [[-55.35, 51.62], [-52.15, 51.62]].map(([x, z]) => ({ x, z, y: DK, bz: 50.62 })); for (const g of GUNS) L.push(['shipx', g.x, g.z - .02, .36, .62, DK, 2.2, 0]); // 대포: 바다(+z) 쪽을 본다. bz 쏘는 사람이 서는 데
+export const GUNS = [[-55.35, 51.9], [-52.15, 51.62]].map(([x, z]) => ({ x, z, y: DK, bz: r2(z - 1), az: 51.3 })); for (const g of GUNS) L.push(['shipx', g.x, g.z - .02, .36, .62, DK, 2.2, 0]); // 대포: 바다(+z) 쪽을 본다. bz 쏘는 사람이 서는 데
+export function gunAt(c, guns, target, r = 2.6) {
+  if (!(Math.abs(c.y - DK) < 1.2)) return -1;
+  let best = -1;
+  for (const [i, g] of guns.entries()) {
+    if (target !== undefined && target !== i) continue;
+    const d = Math.hypot(c.x - g.x, c.z - g.az);
+    if (d < r) { best = i; r = d; }
+  }
+  return best;
+}
+export function holeAt(c, holes, leaks, target, r = 2.2) {
+  if (!(Math.abs(c.y - DK) < 1.1)) return -1;
+  let best = -1;
+  for (const [i, [x, z]] of holes.entries()) {
+    if (!leaks?.[i] || target !== undefined && target !== i) continue;
+    const d = Math.hypot(c.x - x, c.z - z);
+    if (d < r) { best = i; r = d; }
+  }
+  return best;
+}
 export const KEG = [-53.75, 52.12], RACK = [-53.72, 51.5], HOLES = [[-55.9, 48.5], [-52.35, 48.5], [-51.35, 50.2], [-54.9, 49.2]], BUCKET = [-51.05, 49.35], WHEEL = [-47.75, 50.2], CHEST = [-47.05, 48.85], ROPES = [[-57.6, 51.6], [-48.6, 51.75]];
 L.push(['shipx', KEG[0], KEG[1], .27, .27, DK, 2.0, 0], ['shipx', WHEEL[0], WHEEL[1], .34, .3, QD, 4.0, 0], ['shipx', CHEST[0], CHEST[1], .3, .53, QD, 3.4, 0]);
 export const HCAN = { x: -37.4, z: 46.1, y: .02, ph: 1.24, yw: -Math.PI / 2 }; L.push(['shipx', HCAN.x, HCAN.z, .55, .75, 0, 1.5, 0], ['shipx', HCAN.x - 1.7, HCAN.z, .85, .2, 0, .4, 0]); // 사람 대포: 물가에서 동쪽을 본다

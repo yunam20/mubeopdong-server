@@ -1,9 +1,9 @@
 // 무법 신문: 동네에서 정말로 일어난 일을 모아 몇 분마다 한 장씩 나온다
-import { JOBS, EVENTS, AREAS, PROP, GANGS, money, josa } from './data.js';
+import { JOBS, AREAS, PROP, GANGS, money, josa } from './data.js';
 import { World, HOOK, rnd, pick, r2 } from './sim.js';
 import { ping } from './play3.js';
 import { GOODS } from './home.js';
-import { draw } from './play3.js'; import { areaOf } from './aft.js';
+import { nextEvent } from './play4.js'; import { areaOf } from './aft.js';
 
 const people = w => [...w.chars.values()].filter(c => !c.bot), named = (w, n) => [...w.chars.values()].find(c => c.n === n), J = c => JOBS[c.j]?.n || '';
 // 주민 한마디: 그 사람을 어떻게 생각하는지에 따라 말이 달라진다
@@ -58,7 +58,7 @@ export function publish(w) {
   const EV = [[/불덩이/, 'm:moonore'], [/오리/, 'm:i_duck'], [/돈이 내렸다/, 'm:hpal'], [/수송차/, 'm:tkvan'], [/불 꺼진/, 'm:hlamp'], [/거인/, 'h:boss'], [/달이/, 'm:rocktop'], [/둥둥/, 'm:chair'], [/대금고|금고|은행/, 'm:safe'], [/물건 사라져|도둑/, 'm:safe'], [/구역$/, 'm:gangflag'], [/좀비/, 'h:hobo'], [/법|세금|시장/, 'm:statue']];
   const more = q => { const c = q.pn && named(w, q.pn); if (!c) return ''; const B = [...w.chars.values()].filter(b => b.bot === 1 && b !== c); let s = `${c.n} 씨의 직업은 ${J(c)}${c.wt > 0 ? '이고 지금 수배 중이다' : ''}. `; if (!c.bot && HOOK.trust && B.length < 5) s += '본지 기자가 찾아갔지만 문을 열어 주지 않았다.'; else if (!c.bot && HOOK.trust) { const g = B.filter(b => HOOK.trust(w, c, b) > 20).length, a = B.filter(b => HOOK.trust(w, c, b) < -15).length; s += g + a ? `본지가 주민 ${B.length}명에게 물었더니 ${g}명은 믿을 만한 사람이라고 했고 ${a}명은 마주치기 싫다고 했다.` : `본지가 주민 ${B.length}명에게 물었지만 아직 다들 잘 모르는 사람이라고 했다.`; } else { const f = GANGS[c.gg]; s += f ? `${f.n} 소속이다. 조직에서는 할 말이 없다고 했다.` : `이웃들은 본지 기자를 보자 창문을 닫았다.`; } return s; };
   const kind = t => /^새 법/.test(t) ? 'law' : / 붙잡혀$/.test(t) ? 'jail' : /구역$/.test(t) ? 'ar' : /도둑 들어$|사라져$/.test(t) ? 'rob' : '', cnt = {}, L = (w._nw || []).sort((a, b) => b.s - a.s), top = L.filter(q => { const k = kind(q.t); return !k || (cnt[k] = (cnt[k] || 0) + 1) <= 1; }).slice(0, 5); w._nw = []; w._kc = {}; w._ns = 0; w._nq = {}; const F = FILL.slice().sort(() => Math.random() - .5); while (top.length < 3) { const f = F.pop(); top.push({ s: 1, t: f[0], b: f[1] }); }
-  { const q = top[0]; if (q) { q.b2 = more(q); if (!q.p) q.im = EV.find(([x]) => x.test(q.t))?.[1] || 'm:statue'; } } const nx = w.nxE || draw(Object.keys(EVENTS).filter(k => k !== w.lsE && FC[k]), k => EVENTS[k].w), hit = Math.random() < .75; if (hit && !w.evt) w.nxE = nx; const fc = FC[hit ? nx : pick(Object.keys(FC))] || '맑음. 별일 없겠습니다.', ads = [];
+  { const q = top[0]; if (q) { q.b2 = more(q); if (!q.p) q.im = EV.find(([x]) => x.test(q.t))?.[1] || 'm:statue'; } } const nx = nextEvent(w, FC), hit = Math.random() < .75; if (hit && !w.evt) w.nxE = nx; const fc = FC[hit ? nx : pick(Object.keys(FC))] || '맑음. 별일 없겠습니다.', ads = [];
   if (w.fc?.k && GOODS[w.fc.k]) ads.push(['구함', `${GOODS[w.fc.k][0]}. 어디서 났는지 안 묻습니다. 값 두 배. 지하 암시장.`]); if (w.ho?.l?.some(q => !q.st && !q.res)) ads.push(['구함', '조용히 일할 사람. 값은 끝나면 바로. 이름은 묻지 않습니다.']); const fr = Object.keys(PROP).filter(k => w.pr[k] && !w.pr[k].o && PROP[k].rent); if (fr.length) { const p = pick(fr); ads.push(['빈집', `${PROP[p].n}. 이웃 조용함. 프린터 콘센트 넉넉함.`]); }
   if (w.aft?.some(a => a.k === 'crat')) ads.push(['알림', '구덩이에서 별 조각을 주우실 분은 장갑을 가져오십시오.']); const jb = Object.keys(JOBS).filter(j => ['cook', 'medic', 'police', 'guard', 'miner'].includes(j) && ![...w.chars.values()].some(c => c.j === j)); if (jb.length) ads.push(['사람 구함', `${JOBS[pick(jb)].n} 자리가 비었습니다. 경험 없어도 됩니다.`]); const F2 = [['잃어버림', '왼쪽 신발. 광장 근처. 오른쪽은 있음.'], ['팝니다', '거의 새 관. 한 번 누워 봤음.'], ['구인', '같이 은행 갈 분. 저축 아님.'], ['사과', '어제 총 쏜 사람입니다. 그쪽인 줄 몰랐습니다.'], ['배웁니다', '기타. 소음에 관대한 이웃 구함.']]; while (ads.length < 4) ads.push(F2.splice(Math.floor(rnd(F2.length)), 1)[0]);
   const G = Object.keys(GANGS).map(g => [GANGS[g].n, Object.values(w.ar || {}).filter(a => a?.g === g).length]).sort((a, b) => b[1] - a[1]); w.nws = { n: (w.nws?.n || 0) + 1, d: w.day || 1, ck: r2(w.ck), l: top.map(({ s, ...q }) => q), ad: ads.slice(0, 4), fc, g: G, st: [S0.ko, S0.ja, S0.cs] }; w.dirty = true; w._nT = w.t + 420;

@@ -11,11 +11,12 @@ export { DK, QD, FD };
 export const SDECK = DECK.filter(b => !(b[0] === 'shipd' && b[2] < 47.9 || b[2] < 47.3 || b[1] > -40 || b[1] < -70)).map(b => [b[0], r2(b[1] + DX), r2(b[2] + DZ), ...b.slice(3)]); // 건널 판자와 물가의 사람 대포는 뺀다
 export const RAIL = [r2(-53.5 + DX), r2(47.7 + DZ), .56, .13]; // 건널 판자 자리에 채워 넣는 난간
 SDECK.push(['shipx', RAIL[0], RAIL[1], RAIL[2], RAIL[3], -1, 1.98, 0]);
-export const GUNS = G0.map(g => ({ x: r2(g.x + DX), z: r2(g.z + DZ), y: g.y, bz: r2(g.bz + DZ) })), WHL = mv(WHEEL), KEGP = mv(KEG), HARP = mv([-57.15, 48.75]), BUCK = mv(BUCKET), ROPE = ROPES.map(mv);
+export const GUNS = G0.map(g => ({ x: r2(g.x + DX), z: r2(g.z + DZ), y: g.y, bz: r2(g.bz + DZ), az: r2(g.az + DZ) })), WHL = mv(WHEEL), KEGP = mv(KEG), HARP = mv([-57.15, 48.75]), BUCK = mv(BUCKET), ROPE = ROPES.map(mv);
 SDECK.push(['shipx', HARP[0], HARP[1], .5, .16, FD, 3.5, 0]); // 작살 꽂이: 앞 갑판
-export const HOLES = [...H0, [-53.2, 49.05], [-52.1, 51.0]].map(mv); // 물이 새는 데 여섯
+export const HOLES = [...H0, [-53.2, 49.05], [-52.65, 50.2]].map(mv); // 물이 새는 데 여섯
 export const LAD = [mv([-54.6, 46.9]), mv([-52.4, 46.9]), mv([-54.0, 53.45]), mv([-50.6, 53.45])]; // 물에서 붙잡고 올라오는 줄
-export const SPAWNS = [[-54.6, 49.3], [-53, 49.4], [-51.6, 51.2], [-54, 50.9]].map(mv); // 떠날 때 서는 자리
+export const LAD_TOP = [[-54.6, 48.7], [-52.4, 48.7], [-54, 50.65], [-51.5, 50.4]].map(mv);
+export const SPAWNS = [[-54.6, 49.3], [-53, 49.4], [-51.6, 50], [-54, 50.65]].map(mv); // 떠날 때 서는 자리
 export const onB = (x, z, y = 9) => x > SB.x - 11.6 && x < SB.x + 7.4 && Math.abs(z - SB.z) < 2.85 && y > .55; // 배 위에 있나
 export const inSea = c => sbz(c.x, c.z) && !onB(c.x, c.z, c.y) && c.y < .5;
 

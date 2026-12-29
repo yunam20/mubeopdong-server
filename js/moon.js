@@ -23,6 +23,7 @@ export const MST = { rise: 15.5, tear: 10, fall: 12.5, calm: 15, lost: 7 }; // �
 export const mbLives = n => 6 + 2 * Math.max(0, n - 4); // 다시 일어날 수 있는 횟수. 네 명이 기준이고, 사람이 적어도 달은 약해지지 않는다
 export const mbScale = n => 3.2 + .72 * Math.max(0, n - 4); // 네 명 몫의 체력. 더 오면 더 는다
 export const RING = { v: 11.5, h: .85, w: 1.0 }, SPK = { d: 1.15, r: 2.3 }, MET = { d: 1.9, r: 3.3 }, ROOT = { d: 1.45, L: 15, w: 1.5, up: 1.7 }, FLOOR = { d: 3.8, on: 1.6 }, FLASH = { d: 3.6, on: 4.6 }, BEAT = { d: 2.7, on: .7 };
+export const spikeRadius = a => a.r + .25, ROOT_WIDTH = ROOT.w + .3, HEART_OPEN = 16;
 export const bandAt = (a, t) => a.o + a.A * Math.sin(Math.max(0, t - a.t - 2.6) * 6.2832 / a.T) * Math.min(1, Math.max(0, t - a.t - 2.6) / 1.5); // 낮과 밤 경계의 자리
 export const BANDW = 7.5, sunDir = [.10, .988, .118]; // 2단계 햇빛은 거의 머리 위에서 내려온다
 export const spinAt = (a, t) => a.a + a.w * Math.max(0, t - a.t - 1.9) + a.w * .28 * Math.sin(Math.max(0, t - a.t - 1.9) * .9); // 도는 빛줄기의 각도

@@ -79,7 +79,7 @@ ACT.note = (w, c, k) => { k = Math.round(num(k, 36, 96, 60)); if (!spot(c, 'pian
 
 // ---------- 영화관: 누구나 유튜브 주소를 넣으면 같은 화면을 같이 본다 ----------
 export const FILMS = [['aqz-KE-bpKQ', 'Big Buck Bunny'], ['WhWc3b3KhnY', 'Spring'], ['eRsGyueVLvQ', 'Sintel'], ['PVGeM40dABA', 'Coffee Run'], ['_cMxraX_5RE', 'Sprite Fright'], ['UXqq0ZvbOnk', 'Charge'], ['mN0zPOpADL4', 'Agent 327'], ['Y-rmzh0PI3c', 'Cosmos Laundromat'], ['SkVqJ1SGeL0', 'Caminandes 3']];
-const next = w => { const q = w.cin?.q || [], f = q.shift(); w.cinI = (w.cinI ?? Math.floor(rnd(FILMS.length))) + 1; const [id, n, by, bi] = f || [...FILMS[w.cinI % FILMS.length], '', 0]; w.cin = { id, n, by, bi, t0: r2(w.t), d: 0, q, sk: [] }; };
+const next = w => { const q = w.cin?.q || [], f = q.shift(); w.cinI = (w.cinI ?? Math.floor(rnd(FILMS.length))) + 1; const [id, n, by, bi] = f || [...FILMS[w.cinI % FILMS.length], '', 0]; w.cin = { id, n, by, bi, t0: r2(w.t), d: 0, q, sk: [] }; if (bi) w.emit('ach', { to: bi, k: 'movie' }); };
 const seats = w => [...w.chars.values()].filter(c => !c.bot && inRect(CINE, c.x, c.z));
 ACT.cine = (w, c, op, a, b, t) => {
   if (!inRect(CINE, c.x, c.z)) return; const v = w.cin;

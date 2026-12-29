@@ -132,7 +132,7 @@ export class Brain {
     if (r < .42) return this.go(rnd(DANCE.x0 + .5, DANCE.x1 - .5), rnd(DANCE.z0 + .5, DANCE.z1 - .5), () => { c.em = 'dance'; this.wait = rnd(10, 26); }) || this.roam();
     if (r < .52) return this.go(pick([7.6, 9, 10.4, 13, 14.4, 15.8]), -23, () => { this.look = 0; this.wait = rnd(8, 18); if (Math.random() < .2) w.say(c, pick(['한 판만 더', '아 거의 다 맞았는데', '이 기계 고장났음'])); }) || this.roam();
     if (r < .62) { const b = [...w.ents.values()].find(e => e.k === 'ball'); if (b) return this.go(b.x, b.z, null, 1) || this.roam(); }
-    if (r < .7) { const s = pick([[-6.5, 2.4, Q], [.6, 2.4, -Q], [-3, -2.6, 0]]); return this.go(s[0] + Math.sin(s[2]) * -.9, s[1] + .9, () => { if (![...w.chars.values()].some(o => o.st && Math.hypot(o.st[0] - s[0], o.st[2] - s[1]) < .6)) { c.st = [s[0], .45, s[1], s[2] + Math.PI]; } this.wait = rnd(10, 25); }) || this.roam(); }
+    if (r < .7) { const s = pick([[-6.5, 2.4, Q], [.6, 2.4, -Q], [-3, -2.6, 0]]); return this.go(s[0] + Math.sin(s[2]) * -.9, s[1] + .9, () => { if (!w.seatBusy(c, s[0], .45, s[1])) { c.st = [s[0], .45, s[1], s[2] + Math.PI]; } this.wait = rnd(10, 25); }) || this.roam(); }
     this.roam();
   }
   area() { // 사는 동네가 있는 사람은 거기서, 나머지도 가끔 새 동네로 놀러 간다
@@ -200,7 +200,7 @@ function aside(w, a, c, nx, nz, d, L, dt) { // a 가 c 를 비켜 간다. (nx, n
 export function tickBots(w, dt) {
   for (const c of w.chars.values()) {
     if (!c.bot) continue; if (!c.ai) c.ai = c.zb >= 3 ? HOOK.brain(w, c) : c.zb === 2 ? HOOK.giant(w, c) : c.zb ? new Zed(w, c) : new Brain(w, c); if (c.ko > 0 || c.ja > 0 || c.fz > w.t || c.dn > w.t || c.rd || c.rol || w.ice) { c.fl = 0; continue; }
-    if (!c.st) c.ai.move(dt); else c.fl = 0; if ((c.ai.tk -= dt) <= 0) { c.ai.tk = .25; if (c.st && c.ai.wait <= .3) { c.x = c.st[0] - Math.sin(c.st[3]) * .7; c.z = c.st[2] - Math.cos(c.st[3]) * .7; c.st = null; } c.ai.think(); }
+    if (!c.st) c.ai.move(dt); else c.fl = 0; if ((c.ai.tk -= dt) <= 0) { c.ai.tk = .25; if (c.st && !c.brd && !c.fw && c.ai.wait <= .3) { const p = w.rise(c.st, c); c.x = p.x; c.y = p.y; c.z = p.z; c.st = null; } c.ai.think(); }
   }
   // 서로 비켜 간다: 마주 오면 오른쪽으로, 앞사람이 느리면 옆으로. 서 있는 사람은 조금만 밀리고, 막혀서 헤매는 사람(soft)은 잠깐 그냥 지나간다. 사람이 다가오면 봇이 비켜 준다
   const Sp = []; for (const c of w.chars.values()) if (c.ko <= 0 && !c.st && !c.vh && !c.mo && !c.brd && !(c.ja > 0) && !(c.gh > 0) && !c.pg && !(c.gb && w.chars.has(c.gb)) && c.zb !== 2 && c.zb !== 27) Sp.push(c);

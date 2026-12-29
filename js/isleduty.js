@@ -33,13 +33,14 @@ function off(w, c, m, paid) { // 근무 끝. 배를 타고 돌아온 사람만 �
 { const o = ACT.door; ACT.door = (w, c, i, ...a) => { const D = doors[i], d = w.dr[i]; if (!c.ig || !D || !d || !isz(D.z) || d.o || !d.l) return o(w, c, i, ...a); if (c.ib || D2(c, D.x, D.z) > 4) return; d.l = 0; d.o = 1; d.t = w.t + 5; w.snd('door', D.x, D.z); }; } // 섬의 잠긴 문을 열쇠로 연다. 5초 뒤에 다시 잠긴다
 
 // ---------- 붙잡기 ---------- 0.8초 동안 손이 닿는 거리에 붙어 있어야 한다. 따라 뛰면서 잡을 수 있다
+export const canGrab = (w, c, t, r = 2.6) => t && !t.ib && !(t.ko > 0) && w.dist(c, t) <= r && Math.abs(c.y - t.y) < 1.8 && w.sees(c, t) && w.reach(c, t);
 ACT.inab = (w, c, id) => {
-  const t = w.chars.get(id); if (work(w, c) && t && run1(w, t) && !(t.ko > 0) && w.dist(c, t) < 2.6 && w.sees(c, t)) { w.progress(c, 'inb', .8, t.id, '붙잡는 중'); return w.snd('iwhis', c.x, c.z); } if (!work(w, c) || !t?.il || t.ib || t.ko > 0 || t.il.so > w.t || w.dist(c, t) > 2.6 || !w.sees(c, t)) return; if (t._dyn > w.t) return w.note(c, '방금 놓친 사람입니다. 잠시 뒤에 다시 하세요.'); if (!t.il.es && !bad(w, t)) return w.note(c, `${t.n} 님은 어긴 규칙이 없습니다.`);
+  const t = w.chars.get(id); if (!work(w, c) || !canGrab(w, c, t)) return; if (run1(w, t)) { w.progress(c, 'inb', .8, t.id, '붙잡는 중'); return w.snd('iwhis', c.x, c.z); } if (!t.il || t.il.so > w.t) return; if (t._dyn > w.t) return w.note(c, '방금 놓친 사람입니다. 잠시 뒤에 다시 하세요.'); if (!t.il.es && !bad(w, t)) return w.note(c, `${t.n} 님은 어긴 규칙이 없습니다.`);
   w.progress(c, 'inb', .8, t.id, '붙잡는 중'); w.snd('iwhis', c.x, c.z); no(w, t, '교도관이 붙잡으려 합니다.');
 };
-function chase(w, c) { const p = c.pg, t = w.chars.get(p.a); if (t && (t.il || run1(w, t)) && !t.ib && w.dist(c, t) <= 3.2) { p.x = r2(c.x); p.z = r2(c.z); return; } c.pg = null; if (t) t._dyn = w.t + 6; no(w, c, '놓쳤습니다.'); }
+function chase(w, c) { const p = c.pg, t = w.chars.get(p.a); if (canGrab(w, c, t, 3.2) && (t.il || run1(w, t))) { p.x = r2(c.x); p.z = r2(c.z); return; } c.pg = null; if (t) t._dyn = w.t + 6; no(w, c, '놓쳤습니다.'); }
 DONE.inb = (w, c, id) => {
-  const t = w.chars.get(id); if (c.ig && t && run1(w, t)) { w.snd('cuff', t.x, t.z); c.ig = { ...c.ig, n: c.ig.n + 1 }; foil(w, '젠장, 거의 다 왔는데.'); return reward(w, c, 150, `${josa(t.n, '을')} 담 앞에서 붙잡았습니다.`); } if (!c.ig || !t?.il || t.ib) return; const y = t.il.es ? 'es' : bad(w, t), oil = t.il.it === 'grease'; if (!y) { t._dyn = w.t + 6; return no(w, c, `${t.n} 님이 제자리로 돌아갔습니다.`); } if (oil) { t._dyn = w.t + 6; no(w, c, '기름을 발라 놓아서 손에서 미끄러졌습니다.'); }
+  const t = w.chars.get(id); if (!c.ig || !canGrab(w, c, t, 3.2)) return; if (run1(w, t)) { w.snd('cuff', t.x, t.z); c.ig = { ...c.ig, n: c.ig.n + 1 }; foil(w, '젠장, 거의 다 왔는데.'); return reward(w, c, 150, `${josa(t.n, '을')} 담 앞에서 붙잡았습니다.`); } if (!t.il) return; const y = t.il.es ? 'es' : bad(w, t), oil = t.il.it === 'grease'; if (!y) { t._dyn = w.t + 6; return no(w, c, `${t.n} 님이 제자리로 돌아갔습니다.`); } if (oil) { t._dyn = w.t + 6; no(w, c, '기름을 발라 놓아서 손에서 미끄러졌습니다.'); }
   if (y !== 'es') grab(w, t, y, c); else if (oil) { set(t, { it: '' }); w.snd('squeak', t.x, t.z); ok(w, t, '기름을 발라 둔 덕에 손에서 빠져나왔습니다.'); } else { retake(w, t, '교도관에게 붙잡혔습니다.'); reward(w, c, 150, '탈옥하던 사람을 잡았습니다.'); } if (!oil) c.ig = { ...c.ig, n: c.ig.n + 1 };
 };
 
@@ -121,7 +122,7 @@ function scheme(w, S, h, G) {
   if (s?.d !== S.d) { if (S.p !== 1) return; const L = [0, 1, 2, 3, 4].filter(i => w.chars.has(h.m[i])), B = [1, 2].filter(i => !S.bx[i]); if (!L.length) return; const k = B.length && Math.random() < .35 ? 'box' : 'hide'; s = h.sc = { d: S.d, k, m: pick(L), h: Math.random() < .5 ? 0 : 1, it: k === 'box' ? [] : ['sheet', pick(['coat', 'head', 'knife'])], i: k === 'box' ? pick(B) : 0, s: 0, run: 0, at: w.t + rnd(6, 20), lt: 0 }; return; }
   const t = mateOf(w); if (s.s > 1) return; if (!t) { h.sc.s = 2; return; } if (!s.s) { if (w.t < s.at) return; s.s = 1; if (s.k === 'box') { if (S.bx[s.i]) return void (s.s = 2); S.bx[s.i] = { o: t.id, bd: 1, wt: 58 + Math.floor(rnd(0, 26)), in: 0 }; } return; }
   if (s.k === 'box') { if (S.p === 4) flee(w, '짐 상자에 숨어'); return; } if (S.p !== 4) { if (s.run) { s.s = 2; s.run = 0; calm(w, t); } return; }
-  if (!s.run) { if (w.t - h.pt < 6 + s.h * 4) return; s.run = 1; t.ai._sp ||= t.ai.spot; t.ai.sn = 1; t.ai.path = null; t.em = ''; for (const c of G) if (c.z < 612 && c.z > 584 && c.x < -8) { ping(w, c, 'doorc'); w.note(c, '감방동에서 문 여는 소리가 났습니다.'); } }
+  if (!s.run) { if (w.t - h.pt < 4 + s.h) return; s.run = 1; t.ai._sp ||= t.ai.spot; t.ai.sn = 1; t.ai.path = null; t.em = ''; for (const c of G) if (c.z < 612 && c.z > 584 && c.x < -8) { ping(w, c, 'doorc'); w.note(c, '감방동에서 문 여는 소리가 났습니다.'); } }
   const P = [MID, HOLE.a, ROPEP.a][s.run - 1]; t.ai.spot = () => [P[0], P[1], undefined, '', s.run === 2 ? 1 : 0]; if (inPool(w, S, t.x, t.z) >= 0 && S.tw) { if ((s.lt += .5) >= 1) { const g = G.find(c => c.ig.t); foil(w, '불빛 치워!'); if (g) reward(w, g, 120, `탐조등에 걸린 ${josa(t.n, '이')} 손을 들었습니다.`); return; } } else s.lt = 0;
   if (D2(t, ...P) > 1.1) { s.w = 0; return; } if (s.run === 1) { s.run = 2; t.ai.path = null; return; } if (!s.w) { s.w = w.t + (s.run === 2 ? 2.5 : 5); w.snd(s.run === 2 ? 'im_metal' : 'iclang', t.x, t.z); return; } if (w.t < s.w) return; s.w = 0; if (s.run === 2) { s.run = 3; w.teleport(t, ...HOLE.b); t.ai.path = null; } else flee(w, '남쪽 담을 넘어');
 }

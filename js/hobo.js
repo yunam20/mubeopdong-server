@@ -3,7 +3,7 @@
 // c.bgs = { s 명당 번호(-1 판잣집), h 판잣집, x z 앉은 자리, m 앉아서 번 돈, f 지금 앞에 선 사람 }  w.hob = { sp 명당마다 얼굴이 팔린 정도, kg 왕초 살림, pr 시위, cp 신고 }
 import { EVENTS, PROPS, PROP, ENTS, SPOTS, money, josa, zone, floorAt } from './data.js';
 import { ACT, DONE, HOOK, World, rnd, pick, r2, num, clean, spend, nearChar, stars, inRect } from './sim.js';
-import { doors } from './world.js'; import { ping, gain, draw } from './play3.js'; import { openAt } from './play4.js'; import { POI } from './ai.js'; import { npc } from './play6.js';
+import { doors } from './world.js'; import { ping, gain, draw } from './play3.js'; import { nextEvent, openAt } from './play4.js'; import { POI } from './ai.js'; import { npc } from './play6.js';
 import { Walker, openTalk } from './gigs.js'; import { DEAL, ask } from './deal.js'; import { HOMES, vacant } from './home.js'; import { worth } from './rich.js'; import { BR } from './brew.js'; import { areaOf } from './aft.js'; import { ROUTES } from './truck.js';
 import { SPOT, WAY, PAS, GRAB, GOODG, BADG, RE, KICKED, PASSBY, SIGNS, toneOf, PLEA, PRAISE } from './hobodata.js';
 
@@ -133,7 +133,7 @@ DEAL.hbeg = {
 const when = s => s < 40 ? '곧' : s < 90 ? '1분쯤 뒤에' : `${Math.round(s / 60)}분쯤 뒤에`, cenP = p => { const d = doors.find(d => d.p === p); return d ? [d.x, d.z] : [(PROP[p].r[0] + PROP[p].r[2]) / 2, (PROP[p].r[1] + PROP[p].r[3]) / 2]; };
 export const RUM = {
   rt(w) { const R = w.rit; return R?.t0 && R.who.some(i => w.chars.get(i)?.rts) ? { id: 'rtz' + Math.round(R.t0), h: '잠든 사람들', t: '전철 선로 건너 대피소에 사람이 누워 자고 있답니다', x: 10, z: 104.1, u: w.t + 200, v: 75 } : { id: 'rt', h: '이상한 꿈', t: '전철 선로 건너 대피소에서 버섯차를 마시면 다 같이 같은 꿈을 꾼답니다', x: 10, z: 104.1, u: w.t + 240, v: 40 }; },
-  ev(w) { const T = w.evT; if (w.evt || !(T > 14) || T > 460) return 0; const k = w.nxE ||= draw(Object.keys(EVENTS).filter(k => k !== w.lsE), k => EVENTS[k].w), E = EVENTS[k]; return { id: 'ev' + Math.round((w.t + T) / 20), h: '곧 벌어질 일', t: `${when(T)} 동네에 큰일이 있답니다. ${E.n}`, u: w.t + T + (k === 'truck' ? 45 : 8), v: k === 'truck' ? 85 : 55 }; },
+  ev(w) { const T = w.evT; if (w.evt || !(T > 14) || T > 460) return 0; const k = w.nxE = nextEvent(w), E = EVENTS[k]; return { id: 'ev' + Math.round((w.t + T) / 20), h: '곧 벌어질 일', t: `${when(T)} 동네에 큰일이 있답니다. ${E.n}`, u: w.t + T + (k === 'truck' ? 45 : 8), v: k === 'truck' ? 85 : 55 }; },
   br(w) { const o = w.brw?.od, f = o && w.chars.get(o.f); return f && o.u - w.t > 40 ? { id: 'br' + o.f, h: '술 찾는 손님', t: `${areaOf(f.x, f.z)}에서 ${BR[o.k].n} ${o.n}병을 ${money(o.m)}에 산답니다`, x: f.x, z: f.z, u: o.u, v: 60 } : 0; },
   hm(w, c) { const L = Object.keys(HOMES).filter(p => vacant(w, p) && !known(c, 'hm' + p)); if (!L.length) return 0; const p = pick(L), [x, z] = cenP(p), v = Math.round(worth(w, p) / 50) * 50; return { id: 'hm' + p, h: '비어 있는 집', t: `${PROP[p].n} 주인이 나갔답니다${v > 100 ? `. 살림이 ${money(v)}어치쯤` : ''}`, x, z, u: w.t + 200, v: 65 }; },
   pr(w, c) { const L = PROPS.filter(p => { const o = w.pr[p.id].o; return o && o !== c.id && !known(c, 'pr' + p.id) && [...w.ents.values()].some(e => ENTS[e.k].pr && inRect(p.r, e.x, e.z)); }); if (!L.length) return 0; const p = pick(L), [x, z] = cenP(p.id); return { id: 'pr' + p.id, h: '프린터 도는 집', t: `${p.n}에서 밤새 종이 뽑는 소리가 난답니다`, x, z, u: w.t + 240, v: 70 }; },
