@@ -2,7 +2,8 @@
 import { HATS, BACKS, PETS, VEHS, SKINS } from './goods.js';
 // ---------- 직업 숙련도 ----------  그 직업으로 한 일의 수가 쌓이면 오른다. 10이 끝
 export const JRANK = [0, 8, 24, 55, 105, 180, 290, 440, 640, 900], JMAX = JRANK.length, JPAY = .03;
-export const jrankN = n => { let r = 1; while (r < JMAX && n >= JRANK[r]) r++; return r; };
+export const jobPoints = (n = 0) => Math.round(n * 100) / 100;
+export const jrankN = n => { n = jobPoints(n); let r = 1; while (r < JMAX && n >= JRANK[r]) r++; return r; };
 export const jrank = (c, j = c?.j) => jrankN(c?.jx?.[j] || 0);
 export const JGIFT = r => r >= JMAX ? 15000 : r * r * 40; // 숙련도가 오를 때 받는 돈
 // ---------- 환생 ----------

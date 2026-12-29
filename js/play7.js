@@ -1,5 +1,5 @@
 // 부수면 돈이 쏟아지는 기계, 저절로 줍는 돈, 직업 숙련도, 모으기, 환생
-import { ENTS, GEAR, JOBS, WEAPONS, LVMAX, WARES, COLS, COLK, COLT, colTier, colPay, extraPts, jrank, jrankN, JMAX, JGIFT, RBMAX, RBGIFT, PROPS, rentOf, SKINS, HATS, VEHS, money } from './data.js';
+import { ENTS, GEAR, JOBS, WEAPONS, LVMAX, WARES, COLS, COLK, COLT, colTier, colPay, extraPts, jobPoints, jrank, jrankN, JMAX, JGIFT, RBMAX, RBGIFT, PROPS, rentOf, SKINS, HATS, VEHS, money } from './data.js';
 import { ACT, DONE, HOOK, rnd, r2, dims } from './sim.js';
 import { ping, gain, track, ach, lvl, own, openCrate } from './play3.js';
 const up = c => c.ko <= 0 && c.ja <= 0 && !c.brd && !c.zb, wrap = (k, f) => { const o = ACT[k]; ACT[k] = (w, c, ...p) => { const m = c.m, r = o(w, c, ...p); f(w, c, m, ...p); return r; }; };
@@ -29,7 +29,7 @@ function sweep(w) { // 바닥에 흩어진 돈은 밟기만 해도 줍는다
 
 // ---------- 직업 숙련도 ----------
 export function skill(w, c, n = 1) {
-  if (!c || c.bot || !JOBS[c.j]) return; const a = jrank(c); c.jx = { ...c.jx, [c.j]: Math.min(9999, (c.jx?.[c.j] || 0) + n) }; const b = jrank(c); if (b <= a) return;
+  if (!c || c.bot || !JOBS[c.j]) return; const a = jrank(c); c.jx = { ...c.jx, [c.j]: Math.min(9999, jobPoints((c.jx?.[c.j] || 0) + n)) }; const b = jrank(c); if (b <= a) return;
   const m = JGIFT(b); c.m += m; ping(w, c, 'bigwin'); w.emit('jup', { to: c.id, j: c.j, r: b, m }); if (b === 5) w.later(3.4, () => w.chars.has(c.id) && !c.hin && openCrate(w, c, 'skin2', 1)); if (b >= JMAX) { ach(w, c, 'jmax'); w.all(`${c.n} 님이 ${JOBS[c.j].n} 숙련도를 끝까지 올렸습니다!`, 'good'); }
 }
 HOOK.track = (o => (w, c, k, n) => { o(w, c, k, n); if (k === 'ore' && c?.j === 'miner' && Math.random() < .12) skill(w, c); })(HOOK.track); HOOK.work = (w, c) => skill(w, c);

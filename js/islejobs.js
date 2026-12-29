@@ -13,6 +13,7 @@ import { HJ, mineL } from './contract.js';
 import { WHY, blow, inside, BOOK } from './islefol.js';
 import { X, H, D2, pris, set, start, phase, solo, role, role2, gateOpen, no, ok, cut, GOODS } from './isle.js';
 import { riders, seatFree, sit, ashore } from './islesea.js';
+import { hark } from './isle2.js';
 import './isle3.js';
 import { FERRY, RAFTP, RAFTS, BEDS, BUILD, WALL, YARD, INNER, TAKE, SEAL, LANDZ, landX, inI, land, seatsOf } from './isledata.js';
 ENTS.ijpk = { n: '꾸러미', s: [.6, .45, .5], hp: 9999, loose: 1, mdl: 1, ev: 1 }; ENTS.ijrp = { n: '밧줄', s: [.1, 2.3, .1], hp: 9999, loose: 1, mdl: 1, ev: 1 };
@@ -27,7 +28,7 @@ const K = w => w._ij ||= { cd: {}, nx: {}, ill: {}, R: {}, sick: {}, tl: {}, gd:
 export const kindOf = c => c && !c.zb && Object.keys(JB).find(k => JB[k].includes(c.j)) || '', mine = (w, c) => (w.iod || []).find(q => q.to === c.id) || null, orderOf = (w, c) => (w.iod || []).find(q => q.k === 'toss' && q.by === c.id) || null;
 const mate = (w, q) => w.isl ? w.chars.get(H(w).m[q.m]) || null : null, bend = (t, f) => { if (!t?.ai) return; t.ai._s0 ||= t.ai.spot; t.ai.spot = f; t.ai.path = null; }, free = t => { if (!t?.ai?._s0) return; t.ai.spot = t.ai._s0; t.ai._s0 = null; t.ai.path = null; t.st = null; t.em = ''; t.fl = 0; };
 const day = (w, p, s) => { const S = start(w); if (S.w8) phase(w, p, s); return S; }; // 갇힌 사람이 없어도 섬의 하루가 돌게 한다
-export const watch = (w, c, R = 13, co = .3) => all(w).find(g => g !== c && fit(g) && !(g.stg > w.t) && isz(g.z) && !g.ib && (g.ig && !g.bot || g.bot === 3 && /^(pguard|pwarden)$/.test(g.lk)) && inView(w, g, c, R, co)) || null; // 지금 이 사람을 보는 교도관
+export const watch = (w, c, R = 13, co = .3, hear = true) => all(w).find(g => g !== c && fit(g) && !(g.stg > w.t) && isz(g.z) && !g.ib && (g.ig && !g.bot || g.bot === 3 && /^(pguard|pwarden)$/.test(g.lk)) && inView(w, g, c, R, co, hear)) || null; // 지금 이 사람을 보는 교도관
 const tell = (w, k, m) => { for (const c of men(w)) if (kindOf(c) === k && !c.il) { w.note(c, m, 'good'); ping(w, c, 'notice'); } };
 
 // ---------- 뱃사공의 목록 ----------
@@ -81,7 +82,7 @@ export function step(w, c) {
   }
   if (q?.k === 'call') { const t = `왕진: ${q.bn}`; if (!sea) return { t, s: `뱃사공에게 왕진 배를 태워 달라고 하세요. ${left}초 안에`, m: TOWN }; if (c.ib) return { t, s: '섬으로 가는 중', m: 0 }; if (!inI(INNER, c.x, c.z)) return { t, s: '정문 앞 교도관에게 왕진을 왔다고 말하세요', m: [4.2, 573.1, '정문 교도관', 2.4] }; return { t, s: q.op ? '진찰하고 어떻게 할지 고르세요' : `의무실에 누운 사람을 보세요. ${left}초 안에`, m: q.op ? 0 : [BEDS[q.b][0], BEDS[q.b][1], q.bn, 1.8] }; }
   const T = huntOf(w, c); if (!T) return null; const t = `섬 표적: ${T.n}`; if (!sea) return q || T.h.i === c.htr ? { t, s: '경찰서 면회 장부에서 자수하거나, 서류함에서 교도관 옷을 훔쳐 섬에 들어가세요', m: q ? [...BOOK, '면회 장부', 2.2] : 0 } : null; if (!c.il && !c.ifk) return null;
-  if (!knifeOf(c)) return { t, s: c.il ? w.isl?.p === 1 ? '주방에서 일하고 식칼을 챙기세요' : '작업 시간에 주방에서 식칼을 챙기거나 조달꾼에게 사세요' : '주방에서 식칼을 챙기세요', m: [...TAKE.knife, '식칼', 1.6] }; return { t, s: T.t ? '교도관이 안 볼 때 등 뒤에 2초 붙어 있으세요' : '지금은 섬에 없습니다', m: T.t ? [T.t.x, T.t.z, T.n, 2.6, 1] : 0 };
+  if (!knifeOf(c)) return { t, s: c.il ? w.isl?.p === 1 ? '주방에서 일하고 식칼을 챙기세요' : '작업 시간에 주방에서 식칼을 챙기거나 조달꾼에게 사세요' : '주방에서 식칼을 챙기세요', m: [...TAKE.knife, '식칼', 1.6] }; return { t, s: T.t ? '목격자를 피해 등 뒤에서 E를 누르고 2초간 붙어 있으세요' : '지금은 섬에 없습니다', m: T.t ? [T.t.x, T.t.z, T.n, 2.6, 1] : 0 };
 }
 
 // ---------- 해적: 삯 ---------- 해적이 모는 배로 달아나 동네에 닿으면 태워 준 값을 낸다. 같은 사람에게서는 10분에 한 번
@@ -214,18 +215,62 @@ ACT.ijkn = (w, c) => { if (!c.ifk || c.il || knifeOf(c) || c.pg || !fit(c) || !h
 export const behind = (c, t) => t.em === 'lie' || t.em === 'sit' && 0 || (-Math.sin(t.yw) * (c.x - t.x) - Math.cos(t.yw) * (c.z - t.z)) / (D2(c, t.x, t.z) || 1) < -.25; // c 가 t 의 등 뒤에 있나
 export const markOf = (w, c, t) => { const T = huntOf(w, c); if (!T || !t) return null; if (T.q) return T.t === t ? T : null; const q = mineL(w, c).find(q => q.t === t.id); return q && t.il && !t.il.hk ? { h: q, t, n: t.n } : null; };
 const near = (w, c, t, r) => fit(t) && !t.ib && !t.il?.so && isz(t.z) && D2(c, t.x, t.z) < r && Math.abs(c.y - t.y) < 1.4 && w.sees(c, t) && w.clear(c.x, c.y + 1.2, c.z, t.x, t.y + 1, t.z, 'wall', .3);
+export function stabHint(w, c, t) {
+  if (c.pg?.k === 'ijst') return '표적이 돌아보지 않게 계속 붙어 있으세요.';
+  if (c._ijs > w.t) return `${sec(c._ijs - w.t)}초 뒤에 다시 시도하세요.`;
+  if (!inside(c) || c.ifk?.bl || c.il?.so) return '지금은 표적에게 접근할 수 없습니다.';
+  if (!near(w, c, t, 1.7)) return '장애물을 피해 표적에게 더 가까이 가세요.';
+  return behind(c, t) ? '' : '등 뒤로 가야 합니다.';
+}
+const watchingGuard = (w, c) => watch(w, c, 14, .2, false);
 ACT.ijstab = (w, c, id) => {
-  const t = w.chars.get(id); if (!t || t === c || !fit(c) || c.pg || c.ib || c.il?.so || !isz(c.z) || !inside(c) || c.ifk?.bl || !knifeOf(c) || w.t < (c._ijs || 0) || !markOf(w, c, t) || !near(w, c, t, 1.7)) return; if (!behind(c, t)) return no(w, c, '등 뒤로 가야 합니다.');
-  c._ijs = w.t + 2.5; const g = watch(w, c, 14, .2); if (g) return caught(w, c, t, g); c.pg = { k: 'ijst', d: IJ.hold, e: 0, a: id, l: '등 뒤에 붙는 중', x: r2(c.x), z: r2(c.z) }; w.snd('cloth', c.x, c.z); if (!t.bot) { w.note(t, '등 뒤에 누가 바짝 붙었습니다. 돌아보세요!', 'bad'); ping(w, t, 'cloth'); }
+  const t = w.chars.get(id); if (!t || t === c || !fit(c) || c.pg || c.ib || !isz(c.z) || !knifeOf(c) || !markOf(w, c, t)) return;
+  const reason = stabHint(w, c, t); if (reason) return no(w, c, reason);
+  c._ijs = w.t + 2.5; const g = watchingGuard(w, c); if (g) return caught(w, c, t, g); c.pg = { k: 'ijst', d: IJ.hold, e: 0, a: id, l: '등 뒤에 붙는 중', x: r2(c.x), z: r2(c.z) }; w.snd('cloth', c.x, c.z); if (!t.bot) { w.note(t, '등 뒤에 누가 바짝 붙었습니다. 돌아보세요!', 'bad'); ping(w, t, 'cloth'); }
 };
 function stabs(w) { // 붙어 있는 동안: 돌아보거나 멀어지면 놓치고, 교도관이 보면 들킨다
-  for (const c of w.chars.values()) if (c.pg?.k === 'ijst') { const t = w.chars.get(c.pg.a); if (!t || !near(w, c, t, 2) || !behind(c, t) || !knifeOf(c)) { c.pg = null; c._ijs = w.t + 3; no(w, c, '놓쳤습니다. 다시 등 뒤로 가세요.'); continue; } c.pg.x = r2(c.x); c.pg.z = r2(c.z); if ((c._ijw = (c._ijw || 0) + 1) % 5) continue; const g = watch(w, c, 14, .2); if (g) caught(w, c, t, g); }
+  for (const c of w.chars.values()) if (c.pg?.k === 'ijst') { const t = w.chars.get(c.pg.a); if (!t || !near(w, c, t, 2) || !behind(c, t) || !knifeOf(c)) { c.pg = null; c._ijs = w.t + 3; no(w, c, '놓쳤습니다. 다시 등 뒤로 가세요.'); continue; } c.pg.x = r2(c.x); c.pg.z = r2(c.z); if ((c._ijw = (c._ijw || 0) + 1) % 5) continue; const g = watchingGuard(w, c); if (g) caught(w, c, t, g); }
 }
-function caught(w, c, t, g) { c.pg = null; w.say(g, '칼이다! 막아!', 'yell'); if (!c.ifk) X.alarm(w, `${josa(c.n, '이')} 칼을 뽑았습니다!`); if (!t.bot) w.note(t, `${c.n} 님이 등 뒤에서 칼을 뽑았습니다!`, 'bad'); if (c.il) { set(c, { it: '', kl: 1 }); return solo(w, c, '칼을 뽑다 들켰습니다. 달아나도 별이 더 붙습니다.'); } c.ifk = { ...c.ifk, it: '' }; c._ijk = 1; blow(w, c, '칼을 뽑다 들켰습니다.'); }
+function expose(w, c, why, alert) {
+  if (c.il) {
+    X.alarm(w, alert);
+    set(c, { it: '', kl: 1 });
+    return solo(w, c, why + ' 달아나도 별이 더 붙습니다.');
+  }
+  c.ifk = { ...c.ifk, it: '' }; c._ijk = 1; blow(w, c, why);
+}
+function caught(w, c, t, g) {
+  c.pg = null;
+  if (g.bot) w.say(g, '칼이다! 막아!', 'yell');
+  if (!t.bot) w.note(t, `${c.n} 님이 등 뒤에서 칼을 뽑았습니다!`, 'bad');
+  expose(w, c, '칼을 뽑다 들켰습니다.', `${josa(c.n, '이')} 칼을 뽑았습니다!`);
+}
+const bystanders = new Set(['pris', 'pdealer', 'pold', 'pcook', 'pdebt']);
+function witness(w, c, t) {
+  let player;
+  for (const p of w.chars.values()) {
+    if (p === c || p === t || !isz(p.z) || p.ko > 0 || p.stg > w.t || p.ib || p.il?.so || p.il?.sk || p.em === 'lie') continue;
+    if (p.bot && !bystanders.has(p.lk)) continue;
+    if (!inView(w, p, c, 11, .3, false) || !w.sees(p, t)) continue;
+    if (p.bot) return p;
+    player ||= p;
+  }
+  return player;
+}
 DONE.ijst = (w, c, id) => {
-  const t = w.chars.get(id), T = t && markOf(w, c, t); if (!T || !knifeOf(c) || !near(w, c, t, 2) || !behind(c, t)) return; const g = watch(w, c, 14, .2); if (g) return caught(w, c, t, g); if (c.il) set(c, { it: '' }); else c.ifk = { ...c.ifk, it: '' }; w.snd('hb_dagger', t.x, t.z); w.emit('f', { id: c.id, w: 'hand', h: [[r2(t.x), r2(t.y + 1.1), r2(t.z), 1]] });
-  if (T.q) { const h = H(w), i = h.m.indexOf(t.id); w.emit('ko', { id: t.id, by: c.id, n: t.n, bn: '', w: '식칼', yw: r2(c.yw), f: 2, hd: 0 }); t.hp = 0; t.ko = 14; t.em = ''; t.st = null; w.later(12, () => { if (w.chars.get(t.id) === t) w.removeChar(t); }); if (i >= 0) { (h.mx ||= {})[i] = w.isl.d + 2; } return win(w, T.q, c, IJ.kill, `${josa(t.n, '을')} 처리했습니다.`); }
-  set(t, { hk: 1 }); w.knock(t, c, '식칼'); HOOK.fell?.(w, t, c, '식칼'); const H0 = w.ho; if (H0) for (const k of [`n:${t.n}`, t.pe && t.pe !== 'me' ? `p:${t.pe}` : '']) if (k) H0.cd[k] = r2(Math.max(H0.cd[k] || 0, w.t + t.ja + 900)); // 갇혀 있는 동안에는 다시 표적이 되지 않는다
+  const t = w.chars.get(id), T = t && markOf(w, c, t); if (!T || !knifeOf(c) || !near(w, c, t, 2) || !behind(c, t)) return; const g = watchingGuard(w, c); if (g) return caught(w, c, t, g);
+  const seen = witness(w, c, t);
+  if (c.il) set(c, { it: '' }); else c.ifk = { ...c.ifk, it: '' }; w.snd('hb_dagger', t.x, t.z); w.emit('f', { id: c.id, w: 'hand', h: [[r2(t.x), r2(t.y + 1.1), r2(t.z), 1]] });
+  if (T.q) { const h = H(w), i = h.m.indexOf(t.id); w.emit('ko', { id: t.id, by: c.id, n: t.n, bn: '', w: '식칼', yw: r2(c.yw), f: 2, hd: 0 }); t.hp = 0; t.ko = 14; t.em = ''; t.st = null; w.later(12, () => { if (w.chars.get(t.id) === t) w.removeChar(t); }); if (i >= 0) { (h.mx ||= {})[i] = w.isl.d + 2; } win(w, T.q, c, IJ.kill, `${josa(t.n, '을')} 처리했습니다.`); }
+  else {
+    set(t, { hk: 1 }); w.knock(t, c, '식칼'); HOOK.fell?.(w, t, c, '식칼'); const H0 = w.ho; if (H0) for (const k of [`n:${t.n}`, t.pe && t.pe !== 'me' ? `p:${t.pe}` : '']) if (k) H0.cd[k] = r2(Math.max(H0.cd[k] || 0, w.t + t.ja + 900)); // 갇혀 있는 동안에는 다시 표적이 되지 않는다
+  }
+  if (seen) {
+    if (seen.bot) w.say(seen, '교도관님! 여기 사람을 찔렀어요!', 'yell');
+    else w.note(seen, `${josa(c.n, '이')} ${josa(t.n, '을')} 찌르는 것을 목격했습니다.`, 'bad');
+    hark(w, t.x, t.z);
+    expose(w, c, `${josa(seen.n, '이')} 칼부림을 목격했습니다.`, `${josa(c.n, '이')} ${josa(t.n, '을')} 찔렀습니다!`);
+  }
 };
 function pause(w, dt) { // 표적이 섬에 있는 동안에는 청부의 시계가 멈춘다. 칼을 뽑다 들킨 가짜 교도관은 섬을 나가도 별이 붙는다
   for (const q of w.ho?.l || []) { const t = w.chars.get(q.t); if (!t?.il || t.il.hk) continue; q.u = r2(q.u + dt); if (t.hmk && t._hm) { t.hmk.u = r2(t.hmk.u + dt); t._hm.t += dt; } }

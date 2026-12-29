@@ -48,7 +48,7 @@ ACT.islip = (w, c) => { const q = c.il; if (busyC(c) || !mine(c) || !canSlip(w, 
 ACT.iunslip = (w, c) => { const q = c.il; if (!q?.gr || q.es || !mine(c)) return; set(c, { gr: 0, rt: 0 }); w.note(c, '준비물을 다시 숨겼습니다.'); };
 
 // ---------- 밤 ----------
-export const hark = (w, x, z, R = 30) => { let b = null, bd = R; for (let r = 0; r < 4; r++) { const g = role(w, r); if (!g?.ai || g.ai.ch) continue; const d = D2(g, x, z); if (d < bd) { bd = d; b = g; } } if (b) { b.ai.ord = { p: [x + rnd(-.4, .4), z + (x > 24 && x < 27 ? -.6 : .2), PI], u: w.t + 9 }; b.ai.path = null; w.say(b, pick(['무슨 소리지?', '거기 누구야?']), 'say'); } return b; }; // 소리를 들은 교도관이 보러 온다
+export const hark = (w, x, z, R = 30) => { let b = null, bd = R; for (let r = 0; r < 4; r++) { const g = role(w, r); if (!g?.ai || g.ai.ch || g.ko > 0 || g.stg > w.t || g.ib) continue; const d = D2(g, x, z); if (d < bd) { bd = d; b = g; } } if (b) { b.ai.ord = { p: [x + rnd(-.4, .4), z + (x > 24 && x < 27 ? -.6 : .2), PI], u: w.t + 9 }; b.ai.path = null; w.say(b, pick(['무슨 소리지?', '거기 누구야?']), 'say'); } return b; }; // 소리를 들은 교도관이 보러 온다
 ACT.ihole = (w, c, s) => { const q = c.il; s = s ? 1 : 0; if (!q || c.pg || q.so || c.ib || !near(c, s ? HOLE.b : HOLE.a, 1.9)) return; w.progress(c, 'iho', 1.8, s, '철망 밑으로 기는 중'); w.snd('cloth', c.x, c.z); };
 DONE.iho = (w, c, s) => { if (!c.il) return; w.teleport(c, ...(s ? HOLE.a : HOLE.b)); c.yw = s ? 0 : PI; w.snd('im_metal', c.x, c.z); };
 ACT.irope = (w, c) => { const q = c.il, S = w.isl; if (!q || c.pg || !near(c, ROPEP.a, 2)) return; if (S.rp > w.t) return ACT.iclimb(w, c); if (!(q.pt & 1) || !q.gr) return no(w, c, '담에 걸 줄이 없습니다.'); w.progress(c, 'irp', 6, 0, '담에 줄 던지는 중', { h: 'irope', mn: 2.5, lv: 2 }); };
