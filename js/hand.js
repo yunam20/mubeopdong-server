@@ -3,6 +3,7 @@
 import { ACT, DONE, HOOK, World, r2, num } from './sim.js';
 import { ENTS, PROP, WEAPONS, zone } from './data.js';
 import { doors } from './world.js';
+import { loadScore, loadWeight } from './isleload.js';
 
 // 손일 종류: { h 화면 이름, mn 아무리 빨라도 걸리는 초, lv(w, c, a) 어려움 1~5 }
 export const HAND = {
@@ -23,7 +24,21 @@ export const woundOf = t => { const k = t.hwp || '', g = WEAPONS[k]; return g?.g
   if (k === 'heal') p.o = { w: woundOf(this.chars.get(a) || {}) }; if (c.j === 'thief' && ['lock', 'code', 'pry', 'grab'].includes(p.h)) p.th = 1;
 }; }
 const fin = (w, c, q) => { const p = c.pg; p.q = num(q, 0, 1, .5); p.at = Math.max(w.t, p.t0 + p.mn); };
-ACT.hdone = (w, c, q) => { const p = c.pg; if (!p?.h || p.at) return; fin(w, c, q); };
+ACT.hdone = (w, c, q, round, mask) => {
+  const p = c.pg; if (!p?.h || p.at) return;
+  if (round !== undefined && (p.h !== 'iload' || round !== p.s)) return;
+  if (p.h === 'iload') {
+    const kg = loadWeight(p.o, mask);
+    if (round !== p.s || kg === null) {
+      c.pg = null;
+      if (c.il) c.il = { ...c.il, bz: '' };
+      return w.note(c, '짐을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.', 'bad');
+    }
+    q = loadScore(kg - p.o.t);
+    p.kg = kg;
+  }
+  fin(w, c, q);
+};
 // 손이 미끄러졌을 때: 소리가 나고, 도구가 상하고, 들킬 수도 있다
 ACT.hbad = (w, c, n) => {
   const p = c.pg; if (!p?.h || p.at || w.t - (c.skT || -9) < .25) return; c.skT = w.t; p.bad = (p.bad || 0) + 1; const x = ['pick', 'pry', 'hdoor'].includes(p.k) ? doors[p.a] : p.k === 'hack' ? w.ents.get(p.a) : null, X = x || c;

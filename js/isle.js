@@ -3,6 +3,7 @@
 import { ENTS, WEAPONS, isz, money, josa } from './data.js';
 import { World, ACT, DONE, HOOK, rnd, pick, r2, num, spend, tied } from './sim.js';
 import { doors } from './world.js';
+import { LOAD_TOLERANCE, loads, loadPass } from './isleload.js';
 import { Brain } from './ai.js';
 import { npc } from './play6.js';
 import { openTalk, inView } from './gigs.js';
@@ -174,7 +175,7 @@ function night(w, S, h) { for (const c of pris(w)) { if (!isz(c.z) && !c.ib || !
 function one(w, S, h, c, dt) { // 갇힌 사람 하나
   const q = c.il; c.jd = null; if (!(c.ja > 0)) { c.il = null; c.ib = null; c.pg = null; return; } if (c.ko > 0) return; if (!isz(c.z) && !c.ib) { if (!q.es) { w.teleport(c, ...cellP(q.c)); } return; }
   if (q.es) { c.ja = Math.max(1, left(c)); c._isk = ''; } else { c._isv = (c._isv ?? q.sv) + dt; if (Math.floor(c._isv) !== q.sv) set(c, { sv: Math.floor(c._isv) }); c.ja = left(c); if (c.ja <= 0) { if (c.ib) c.ja = .5; else return letgo(w, c); } } if (c.ja <= 0) c.ja = .5; if (tied(c)) c.w = 'hand'; if (c.vh) c.vh = '';
-  if (c.pg) { const p = c.pg; if (Math.hypot(c.x - p.x, c.z - p.z) > 1.3) { c.pg = null; set(c, { bz: '' }); w.note(c, '중단되었습니다.'); } else if (p.h ? HOOK.hand(w, c, p) : (p.e = Math.round((p.e + dt) * 1e4) / 1e4) >= p.d) { if (!p.h) c.hq = undefined; c.pg = null; if (c.il) set(c, { bz: '' }); DONE[p.k]?.(w, c, p.a); if (!c.il) return; } }
+  if (c.pg) { const p = c.pg; if (Math.hypot(c.x - p.x, c.z - p.z) > 1.3) { c.pg = null; set(c, { bz: '' }); w.note(c, '중단되었습니다.'); } else if (p.h ? HOOK.hand(w, c, p) : (p.e = Math.round((p.e + dt) * 1e4) / 1e4) >= p.d) { if (!p.h) c.hq = undefined; c.pg = null; if (c.il) set(c, { bz: '' }); DONE[p.k]?.(w, c, p.a, p.kg); if (!c.il) return; } }
   if (c.ib || c.il.es) return; if (c.il.so) { if (w.t > c.il.so) { set(c, { so: 0 }); w.dr[DR.solo[1 + (c._iso || 0)]].l = 0; seat(w, c); ok(w, c, '독방에서 나왔습니다.'); } else if (D2(c, ...SOLOP[c._iso || 0]) > 4) w.teleport(c, ...SOLOP[c._iso || 0]); return; }
   if ((!inI(INNER, c.x, c.z, .8) || !c._iin && inI([-3, 574, 8, 582], c.x, c.z)) && !(c.il.nw > w.t && c.z > 550 && c.z < 583)) { if (c.il.nw && !c._iin) { c._iin = 1; w.teleport(c, 1, 584); set(c, { nw: r2(w.t + 12) }); w.note(c, '교도관이 안으로 떠밀었습니다.'); } else seat(w, c); return; } if (inI(INNER, c.x, c.z) && c.z > 583) c._iin = 1;
   if (S.w8 || c.il.nw > w.t || S.rt) return; const good = place(w, c); if (good && inI(VISIT, c.x, c.z, 1)) c._ivt = w.t; if (!good && doors.some((D, i) => w.dr[i].l && !w.dr[i].o && D2(c, D.x, D.z) < 2.4 && canOut(w, c, i))) c._idl = w.t; if (good) { if (c.il.wr) set(c, { wr: 0 }); } else if (!c.il.wr) set(c, { wr: r2(Math.max(w.t + 8, (c._ivt || 0) + 18, h.pt + LATE[S.p])) });
@@ -184,13 +185,14 @@ function one(w, S, h, c, dt) { // 갇힌 사람 하나
 
 // ---------- 작업 ---------- 하루에 줄일 수 있는 시간은 정해져 있다. 잘하면 담배도 생긴다
 const WLAB = { wash: ['iwash', '빨래 나누는 중', 5], saw: ['isaw', '판자 자르는 중', 5], pot: ['ipot', '솥 젓는 중', 7], load: ['iload', '상자 무게 맞추는 중', 5] };
-const loads = (t, n = 7) => { const a = r2(t * rnd(.32, .5)), b = r2(t * rnd(.18, .3)), l = [R$(a), R$(b), R$(t) - R$(a) - R$(b)]; while (l.length < n) l.push(R$(rnd(6, 34))); return l.sort(() => Math.random() - .5); };
 const busyAt = (w, c, k, i) => [...w.chars.values()].some(o => o !== c && !o.bot && o.pg?.k === 'iwk' && o.pg.a === `${k}|${i}`);
 ACT.iwork = (w, c, k, i) => {
   const W = Object.hasOwn(WORKS, k) && WORKS[k], S = w.isl, q = c.il, p = W ? W.at[i] : null; if (!Array.isArray(p) || !S || !q || c.pg || q.es || q.so || D2(c, p[0], p[1]) > 2) return; if (S.p !== 1) return no(w, c, '작업 시간이 아닙니다.'); if (q.wk >= CUT.work) return w.note(c, '오늘 몫은 다 했습니다.'); if (busyAt(w, c, k, i)) return no(w, c, '다른 사람이 쓰고 있습니다.');
-  const L = WLAB[k], t = R$(rnd(70, 130)); set(c, { bz: L[1] }); w.progress(c, 'iwk', 9, `${k}|${i}`, L[1], { h: L[0], mn: L[2], lv: 1 + Math.min(3, Math.floor(q.wk / 30)), o: k === 'load' ? { t, l: loads(t), b: 0, n: '상자' } : undefined });
+  const L = WLAB[k], t = R$(rnd(70, 130)), lv = 1 + Math.min(3, Math.floor(q.wk / 30)); set(c, { bz: L[1] }); w.progress(c, 'iwk', 9, `${k}|${i}`, L[1], { h: L[0], mn: L[2], lv, o: k === 'load' ? { t, l: loads(t, Math.min(9, 6 + lv)), b: 0, n: '상자' } : undefined });
 };
-DONE.iwk = (w, c, a) => { const k = String(a).split('|')[0], q = c.il, s = num(c.hq ?? .8, 0, 1, .5); if (!q || w.isl?.p !== 1) return; if (k === 'pot') w.isl.fd = R$(w.isl.fd * .5 + s * 50); const n = Math.min(CUT.work - q.wk, 8 + 18 * s); if (n > 0) { set(c, { wk: r2(q.wk + n), wp: k }); cut(w, c, n, `${WORKS[k].v}, ${R$(s * 100)}점.`); gain(w, c, 3); } if (s >= .8 && (c._icg = (c._icg || 0) + 1) <= 4) { set(c, { cg: c.il.cg + 1 }); ok(w, c, '일을 잘해서 담배 한 개비를 받았습니다.'); } };
+DONE.iwk = (w, c, a, kg) => { const k = String(a).split('|')[0], q = c.il, s = num(c.hq ?? .8, 0, 1, .5); if (!q || w.isl?.p !== 1) return;
+  if (k === 'load' && (s < loadPass || w.hands && !Number.isFinite(kg))) return no(w, c, `목표 무게에서 ±${LOAD_TOLERANCE}kg 이내로 맞춰야 합니다. 감형 없이 작업이 끝났습니다.`);
+  if (k === 'pot') w.isl.fd = R$(w.isl.fd * .5 + s * 50); const n = Math.min(CUT.work - q.wk, 8 + 18 * s); if (n > 0) { set(c, { wk: r2(q.wk + n), wp: k }); cut(w, c, n, `${WORKS[k].v}, ${R$(s * 100)}점.`); gain(w, c, 3); } if (s >= .8 && (c._icg = (c._icg || 0) + 1) <= 4) { set(c, { cg: c.il.cg + 1 }); ok(w, c, '일을 잘해서 담배 한 개비를 받았습니다.'); } };
 ACT.itake = (w, c, k) => { const T = Object.hasOwn(TAKE, k) && TAKE[k], q = c.il; if (!T || !q || c.pg || q.es || q.so || D2(c, ...T) > 2.2) return; if (w.isl.p !== 1) return no(w, c, '작업 시간에만 챙길 수 있습니다.'); if (q.wp !== ITEMS[k].w) return no(w, c, '여기서 일을 한 판 해야 손댈 틈이 납니다.'); if (q.it) return no(w, c, `이미 ${josa(ITEMS[q.it].n, '을')} 숨기고 있습니다.`); set(c, { bz: '슬쩍하는 중' }); w.progress(c, 'itk', 2.4, k, `${ITEMS[k].n} 숨기는 중`); };
 DONE.itk = (w, c, k) => { const q = c.il; if (!q || q.it || !ITEMS[k]) return; set(c, { it: k, hd: 0 }); w.snd('cloth', c.x, c.z); ok(w, c, `${josa(ITEMS[k].n, '을')} 숨겼습니다. 식당 앞 몸수색을 조심하세요.`); };
 // 몸수색: 두 줄 가운데 하나를 고른다. 소장이 바라보는 쪽 줄이 깐깐하다
@@ -218,8 +220,8 @@ const nearBox = (c, i) => PACK[i] && Math.abs(c.x - PACK[i][0]) < 2 && Math.abs(
 ACT.ifit = (w, c, i) => { const q = c.il, S = w.isl; if (!q || c.pg || q.es || !(i === 1 || i === 2) || !nearBox(c, i) || S.bx[i]) return; if (q.cl & 1) return no(w, c, '한 번 들킨 뒤로 상자마다 못을 박아 놓았습니다. 이번에는 안 됩니다.'); if (q.it !== 'board') return w.note(c, '목공소에서 자른 바닥판이 있어야 합니다.'); c._isk = 'box'; set(c, { bz: '바닥판 끼우는 중' }); w.progress(c, 'ifitb', 7, i, '바닥판 끼우는 중', { h: 'ifit', mn: 4, lv: 2 }); };
 DONE.ifitb = (w, c, i) => { const q = c.il, S = w.isl; if (!q || q.it !== 'board' || S.bx[i]) return; if ((c.hq ?? 1) < .4) return no(w, c, '판이 안 맞습니다. 다시 해 보세요.'); set(c, { it: '' }); S.bx[i] = { o: c.id, bd: 1, wt: 0, in: 0 }; w.snd('im_wood', ...PACK[i]); ok(w, c, `빈 칸이 생겼습니다. 이제 몸무게 ${wtOf(c)}kg만큼 짐을 덜어 내세요.`); };
 ACT.iweigh = (w, c, i) => { const q = c.il, S = w.isl, b = S?.bx[i]; if (!q || c.pg || q.es || !b || !nearBox(c, i) || good(w, i)) return; const t = wtOf(w.chars.get(b.o) || c); c._isk = 'box'; set(c, { bz: '짐 덜어 내는 중' }); w.progress(c, 'iwt', 7, i, '짐 덜어 내는 중', { h: 'iload', mn: 4, lv: 2, o: { t, l: loads(t), b: 0, n: '덜어 낸 짐' } }); };
-export const good = (w, i) => { const b = w.isl?.bx[i], o = b && w.chars.get(b.o); return !!b && !!o && Math.abs(b.wt - wtOf(o)) <= 2.01; };
-DONE.iwt = (w, c, i) => { const b = w.isl.bx[i], o = b && w.chars.get(b.o); if (!o) return; const s = num(c.hq ?? .95, 0, 1, .5), t = wtOf(o); b.wt = R$(t + (Math.random() < .5 ? -1 : 1) * (1 - s) * 10); w.snd('im_wood', ...PACK[i]); if (good(w, i)) ok(w, c, '무게가 맞습니다. 배가 닿으면 이 상자에 들어가세요.'); else no(w, c, `저울이 ${Math.abs(b.wt - t)}kg ${b.wt > t ? '모자랄' : '넘칠'} 겁니다. 다시 맞추세요.`); };
+export const good = (w, i) => { const b = w.isl?.bx[i], o = b && w.chars.get(b.o); return !!b && !!o && Math.abs(b.wt - wtOf(o)) <= LOAD_TOLERANCE; };
+DONE.iwt = (w, c, i, kg) => { const b = w.isl.bx[i], o = b && w.chars.get(b.o); if (!o || w.hands && !Number.isFinite(kg)) return; const t = wtOf(o); b.wt = kg ?? t; w.snd('im_wood', ...PACK[i]); if (good(w, i)) ok(w, c, '무게가 맞습니다. 배가 닿으면 이 상자에 들어가세요.'); else no(w, c, `저울이 ${Math.abs(b.wt - t)}kg ${b.wt > t ? '모자랄' : '넘칠'} 겁니다. 다시 맞추세요.`); };
 ACT.ibox = (w, c, i) => { const q = c.il, S = w.isl, b = S?.bx[i]; if (!q || c.pg || q.es || !b || b.in || !nearBox(c, i)) return; if (S.p !== 3) return no(w, c, '운동장 시간에만 자리를 비울 틈이 납니다.'); if (!X.dock(w)) return no(w, c, '아직 배가 안 왔습니다. 너무 일찍 들어가면 들킵니다.'); c._isk = 'box'; set(c, { bz: '상자에 들어가는 중' }); w.progress(c, 'ibox', 2, i, '상자에 들어가는 중'); };
 DONE.ibox = (w, c, i) => { const b = w.isl.bx[i]; if (!c.il || !b || b.in || !X.dock(w)) return; b.in = c.id; c.pg = null; w.teleport(c, ...PACK[i]); c.ib = { k: 'box', s: i, e: 0 }; set(c, { es: 1, rt: 1, wr: 0, bz: '' }); w.snd('im_wood', c.x, c.z); ok(w, c, '상자 속에 숨었습니다. 저울을 지나 배에 실릴 때까지 기다리세요.'); };
 
