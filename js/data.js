@@ -131,7 +131,8 @@ add('statue', -3, 1.5); add('cart', -11, 7.4, Math.PI); add('lawb', -9.5, -3.9);
 add('goal', -14.4, -0.1, H); add('goal', 7.4, -0.1, -H);
 // 거리
 for (const [x, z] of [[-13, -11.2], [5, -11.2], [18, -11.2], [-15.2, -5.6], [8.2, -5.6], [-15.2, 10], [8, 10], [-3.2, 13], [14, 13], [-2, 25.6]]) add('lamp', x, z);
-add('car', -22, -6.8, H); add('car', 22.5, -9.9, H + 0.05); add('car', 11, 10.7, H - 0.04);
+export const CLINIC_CAR = [30.05, -20.6, -.015];
+add('car', -22, -6.8, H); add('car', ...CLINIC_CAR); add('car', 11, 10.7, H - 0.04);
 add('dump', -24.8, 2); add('dump', -3.2, 16.6, H); add('dump', 0.2, 25.5, H); add('tires', -1.4, 26.2); add('tires', -23, 2.3); add('pallet', -3.2, 22.6);
 add('cont', -23, 11.6);
 add('chess', -8.6, 5.2); add('chess', 3.2, 6.2); add('vend', -15.25, 13.5, Math.PI);

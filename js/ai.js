@@ -19,7 +19,7 @@ export const BJOB = {}; // 다른 파일에서 얹는 할 일: 갱단 싸움, �
 export const hotB = B => !!(B.foe || B.al > B.w.t || B.raidP || B.job === 'rstare' || B.job === 'rwarn' || B.job === 'pgrd' || B.job === 'raid' || B.c.hunt); // 지금 싸우거나 겨누는 중. 화면은 이때만 총을 올려 든다
 export class Brain {
   constructor(w, c) { this.w = w; this.c = c; this.pace = 1.36 + (c.id * 37 % 25) / 100; this.reset(); this.sayT = rnd(4, 40); this.adT = rnd(10, 90); }
-  reset() { this.path = null; this.pi = 0; this.goal = null; this.on = null; this.wait = rnd(.5, 3); this.foe = 0; this.foeT = 0; this.run = 0; this.raidP = null; this.job = null; this.stuck = 0; this.sE = 0; this.soft = 0; this.halt = 0; this.trail = null; this.cid = 0; this.nud = 0; this.nook = null; this.look = null; this.tk = rnd(.2); }
+  reset() { this.path = null; this.pi = 0; this.goal = null; this.on = null; this.wait = rnd(.5, 3); this.foe = 0; this.foeT = 0; this.run = 0; this.raidP = null; this.job = null; this.stuck = 0; this.sE = 0; this.sx = this.c.x; this.sz = this.c.z; this.soft = 0; this.halt = 0; this.trail = null; this.cid = 0; this.nud = 0; this.nook = null; this.look = null; this.tk = rnd(.2); }
   go(x, z, on, run = 0, opt) { // 지상과 지하 사이는 맨홀로
     const c = this.c, w = this.w; if (zone(z) === zone(c.z)) return this.leg(x, z, on, run, opt); if (zone(z) > 2 || zone(c.z) > 2) return false; const s = SPOTS.filter(s => s.k === 'port' && !s.hide && zone(s.z) === zone(c.z)).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0];
     return this.leg(s.x + rnd(-.5, .5), s.z + (ugz(s.z) ? 1 : .8), () => { w.snd('hatch', s.x, s.z); w.teleport(c, s.to[0] + rnd(-.6, .6), s.to[1] + rnd(.4)); if (!this.leg(x, z, on, run, opt)) this.wait = 1; }, run, opt);
@@ -290,7 +290,16 @@ function clearBody(w, c) {
 const nudge = (w, b, vx, vz, dt) => { const x = b.x, z = b.z; if (w.slide(b, vx, vz, dt, .3, 1.7)) clearBody(w, b); if (b.ai) b.ai.nud = (b.ai.nud || 0) + Math.hypot(b.x - x, b.z - z); };
 function aside(w, a, c, nx, nz, d, L, dt) { // a 가 c 를 비켜 간다. (nx, nz) 는 a 에서 c 쪽
   const mv = a.fl & 3, hx = -Math.sin(a.yw), hz = -Math.cos(a.yw), f = mv ? hx * nx + hz * nz : 0, over = L - d; let vx = 0, vz = 0; if (over > 0) { const v = Math.min(1.1, over * 5 + .15) * (mv ? .6 : c.fl & 3 ? .3 : .5), k = mv ? 1 : 0, along = -(hx * nx + hz * nz) * v; vx = -nx * v; vz = -nz * v; if (k && along < 0) { vx -= hx * along * .8; vz -= hz * along * .8; } }
-  if (f > .35) { const same = c.fl & 3 && Math.cos(a.yw - c.yw) > .3, rx = -hz, rz = hx, q = rx * nx + rz * nz, sd = same || !(c.fl & 3) && Math.abs(q) > .25 ? q > 0 ? -1 : 1 : 1, u = (a.fl & 2 ? 1.5 : .85) * f * (over > 0 ? 1 : 1 - (d - L) / .6); vx += rx * sd * u; vz += rz * sd * u; } // rx, rz 는 a 의 오른쪽
+  if (f > .35) {
+    const same = c.fl & 3 && Math.cos(a.yw - c.yw) > .3, rx = -hz, rz = hx, q = rx * nx + rz * nz;
+    let sd = same || !(c.fl & 3) && Math.abs(q) > .25 ? q > 0 ? -1 : 1 : 1;
+    if (d < L + .52 && Math.abs(q) < .6) {
+      const p = { x: a.x, y: a.y, z: a.z };
+      if (w.slide(p, rx * sd, rz * sd, .35, .3, 1.7) && ((p.x - a.x) * rx + (p.z - a.z) * rz) * sd < .24) sd = -sd;
+    }
+    const u = (a.fl & 2 ? 3.8 : 1.85) * f * (over > 0 ? 1 : 1 - (d - L) / .6);
+    vx += rx * sd * u; vz += rz * sd * u;
+  }
   if (vx || vz) nudge(w, a, vx, vz, dt);
 }
 export function tickBots(w, dt) {
@@ -324,8 +333,8 @@ export function tickBots(w, dt) {
     }
     if (!a.bot || !c.bot) { const h = a.bot ? c : a, b = a.bot ? a : c, g = a.bot ? -1 : 1; if (d < L + .05) { HOOK.bump?.(w, h, b, nx * g, nz * g); } aside(w, b, h, -nx * g, -nz * g, d, L, dt); if (d >= L) continue; const v = Math.min(h.fl & 3 ? 2.4 : 1.1, (L - d) * 7 + .2); nudge(w, b, nx * g * v, nz * g * v, dt); continue; }
     if (d > .36 && (a.ai?.soft > w.t || c.ai?.soft > w.t)) continue; aside(w, a, c, nx, nz, d, L, dt); aside(w, c, a, -nx, -nz, d, L, dt);
-    if (d < .36 * s && !(a.ai?.soft > w.t || c.ai?.soft > w.t)) {
-      const v = Math.min(1.35, (.44 * s - d) * 4);
+    if (d < .46 * s && !(a.ai?.soft > w.t || c.ai?.soft > w.t)) {
+      const v = Math.min(2.1, (.46 * s - d) * 10);
       nudge(w, a, -nx * v, -nz * v, dt);
       nudge(w, c, nx * v, nz * v, dt);
     }

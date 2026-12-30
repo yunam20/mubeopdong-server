@@ -10,7 +10,7 @@ import { selectDelay } from './jobwork.js';
 import { TEMP, TEMPS, APPR, REACT, tempOf } from './talkdata.js';
 
 export const GIGS = {}; // 직업 → 일감들
-export const RATE = { citizen: 4.4, police: 5.2, chief: 5.4, mayor: 4, gundealer: 4.8, gangster: 4.6, mobboss: 3.6, thief: 7.1, medic: 4.05, cook: 4.9, guard: 5.4, hobo: 3.9, boxer: 8.8, ninja: 5.8, pirate: 4.5, scient: 4.5, gnome: 4.6, addict: 4.8, hoboking: 5.4, hitman: 5.15, miner: 3.9 }; // 걸리는 시간 1초에 얼마
+export const RATE = { citizen: 4.4, police: 5.2, chief: 5.4, mayor: 4, gundealer: 4.8, gangster: 4.6, mobboss: 3.6, thief: 8.8, medic: 4.05, cook: 4.9, guard: 5.4, hobo: 3.9, boxer: 8.8, ninja: 5.8, pirate: 4.5, scient: 4.5, gnome: 4.6, addict: 4.8, hoboking: 5.4, hitman: 5.15, miner: 3.9 }; // 걸리는 시간 1초에 얼마
 ENTS.gob = { n: '물건', s: [.5, .4, .5], hp: 9999, loose: 1, mdl: 1, ev: 1 };
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), CR = c => (c.fl & 8 ? 1 : 0), face = (c, o) => { c.yw = Math.atan2(-(o.x - c.x), -(o.z - c.z)); };
 export const inView = (w, n, c, R = 11, co = .3, hear = true) => {
