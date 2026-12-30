@@ -12,7 +12,7 @@ export async function directory(url = ROOMS, ids) {
   return rows;
 }
 
-export function channel({ url = ROOMS, code, list = '', requireOpen = false, sk = '', WS = globalThis.WebSocket, log = message => {} }) {
+export function channel({ url = ROOMS, code, list = '', requireOpen = false, joinOnly = false, sk = '', WS = globalThis.WebSocket, log = message => {} }) {
   const id = routeOf(code), key = newKey(), me = sk ? svPeer(code) : peerOf(id, key);
   const endpoint = url.replace(/^http/, 'ws') + '/v1/connect/' + id + (sk ? '?server=1' : '');
   const api = { me, on: false, out: 0, in: 0, send, start, close };
@@ -46,7 +46,7 @@ export function channel({ url = ROOMS, code, list = '', requireOpen = false, sk 
       let m;
       try { m = JSON.parse(data); } catch { return; }
       if (m.type === 'hello' && !api.on) {
-        const hello = { type: 'join', key, list, requireOpen: requireOpen && !joined };
+        const hello = { type: 'join', key, list, requireOpen: requireOpen && !joined, joinOnly: joinOnly && !joined };
         if (sk) {
           hello.pub = pubOf(sk);
           hello.proof = proof(sk, m.challenge, code, m.challenge);

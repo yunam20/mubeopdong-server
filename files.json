@@ -1,5 +1,5 @@
 {
- "v": 1798631729,
+ "v": 1798633660,
  "files": {
   "README.md": "67f2f1fddf5dd14acb731eda8e5298c4b37b26a1ddd047c0aa4ec28e59db10cc",
   "js/aft.js": "6180412eb57fd776750dc404dd3d38232c6215f58aa85b037a19253718a54d4a",
@@ -96,7 +96,7 @@
   "js/memo.js": "53e6a286ab1d8ad0e1eeed0279bf04104306c44c2e53416396496f6aef15a965",
   "js/moon.js": "441da02319665a04594b638358838e3b055401ebc4855a578bb9301a8e7f41a6",
   "js/moonboss.js": "3b99aaee43f4ebb7b4e0c61ca8fbd04b13ac448fa20593d9c775bcebd5fe002c",
-  "js/net.js": "d58cbe4217416c31bae844a05efcc400e67bf82eaabfad7f63d93a2dd9c6cbd9",
+  "js/net.js": "0ed0032290822a4ad8eaf669daeda17a89ad9812e6369b5ce7b798bcf59ca424",
   "js/newb.js": "7530257ccaa0948aad4da66d7a9de88da255aedb6e55dd535bdc62ef220a1826",
   "js/news.js": "634ebe39730bbcd8bf4d77eae37cd4f4ecb4e8d76dc937bc5b7eb214b82b920d",
   "js/ninja.js": "819f1d96f897cbe67944e435f34506e523b00c08f66030a3a7d841d57ef12252",
@@ -137,7 +137,7 @@
   "js/ritekeep.js": "8a15317e008d0be679b38be9962ac994be671190c23e3121ca4e4f2ea95fa577",
   "js/room-address.js": "6eb111a778bd7c2cdee23ec59227c3e61ad5951e9744c9e785517ae94cfb60a2",
   "js/room-direct.js": "26470d2bfaa966d2fbfb7b201a12028d728a8f9549b5c2e396f4171fb7f3b6a5",
-  "js/room-signal.js": "d3be5bfd0e84524beeeecf6749bb48f48a1eec9de833ca53e228b5fc7a6eae5b",
+  "js/room-signal.js": "b898f122f2aa1eb79e06c92d4f9794a21ebf2342f2e794da70e07c8c9f4f66d3",
   "js/roombox.js": "dea84cbde5af9e12fde3bb61a459b98b8dc221e5ee60f146d4569f9c23cb3fe5",
   "js/rtc.js": "5a8710a05f8752aef2ab1c478651ede2918864583ac1ece5ea9525e6d3992265",
   "js/scale.js": "81cbdbca24159de210dc0961d38f00b7848167cf147ef447b7405f740e81e52d",

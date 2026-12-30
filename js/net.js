@@ -18,7 +18,7 @@ function wsRoom(url, code) {
     ws.onclose = () => { open = false; };
   });
 }
-export const available = async () => { if (location.search.includes('tabs')) return 'tabs'; if (window.claude?.use) { const r = await Promise.race([window.claude.use('room').catch(() => null), new Promise(f => setTimeout(() => f(null), 8000))]); if (r) return r; }
+export const available = async () => { if (new URLSearchParams(location.search).has('tabs')) return 'tabs'; if (window.claude?.use) { const r = await Promise.race([window.claude.use('room').catch(() => null), new Promise(f => setTimeout(() => f(null), 8000))]); if (r) return r; }
   if (!/^https?:$/.test(location.protocol)) return null;
   if (!location.hostname.endsWith('.pages.dev')) {
     try { const r = await fetch('mubeop-relay'); if (r.ok && await r.text() === 'ok') return 'ws'; } catch { }
