@@ -2,6 +2,7 @@
 // w.rp[집] = { lv 봇 집 단계, nx 다음에 커질 때, hd 단단해진 것, fx 다시 세우기 시작할 때, s 지금 습격, sh 보호가 끝날 때, ban 다시 못 터는 사람,
 //             pw 전기가 돌아올 때, pc 다시 끊을 수 있을 때, al 경보가 멎을 때, ky 열쇠를 가진 사람, lost 부서진 것, cam 카메라에 찍힌 사람 }
 import { ENTS, PROPS, PROP, money, zone, josa } from './data.js';
+import { blockAt, street, milestone } from './reputation.js';
 import { doors } from './world.js';
 import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect, propAt, nearEnt, nearDoor, spend, dims, haul } from './sim.js'; import { newb } from './newb.js';
 import { ping, gain, track } from './play3.js';
@@ -62,6 +63,7 @@ function finish(w, p) {
   for (const i of S.by) { const c = w.chars.get(i); if (c && !c.bot && !c.sg && !S.out.includes(i) && w.t > S.u - .5) w.note(c, '시간이 다 됐습니다. 이번 습격은 끝났습니다.', 'bad'); }
   if (o.bot === 1) return after(w, p, S); if (o.bot) return; const T = things(w, p); if ((S.v >= Math.max(200, (S.v + T.cash) * .25) || S.out.length || R.lost?.length) && fresh(w, R, S)) R.sh = r2(w.t + SHIELD);
   let dv = 0; for (const e of w.ents.values()) if (e.k === 'mbag' && e.d.p === p) dv += e.d.v || 0; const rep = { t: r2(w.t), ck: r2(w.ck), p, n: names(w, S.by).slice(0, 5), c: S.by.length, h: S.h.slice(0, 4), v: Math.round(Math.max(0, S.v - dv)), rb: Math.round(S.rb || 0), k: S.out.length, l: (R.lost || []).filter(q => q.t >= S.t0).length, tip: weak(w, p, T)[0]?.[1] || '' };
+  if (rep.v <= rep.rb && !rep.l && rep.c > 0 && (rep.k || rep.rb)) milestone(w, o, 'guard');
   for (const c of told(w, p, 1)) { c.rrp = [rep, ...(c.rrp || [])].slice(0, 4); w.emit('rdrep', { to: c.id, p, v: rep.v, rb: rep.rb, k: rep.k, l: rep.l }); if (rep.v <= rep.rb) { gain(w, c, 60 + rep.k * 25); ping(w, c, 'win'); } }
 }
 const DEFW = /폭행|살인|총기|손괴/; { const o = World.prototype.crime; World.prototype.crime = function (c, why, ...r) { if (c && !c.bot && DEFW.test(why)) for (const p in this.rp) if (this.rp[p].s && gap(PROP[p].r, c) < 12 && !zone(c.z) && mate(this, c, p)) return; return o.call(this, c, why, ...r); }; } // 내 집을 지키는 것은 죄가 아니다
@@ -179,10 +181,64 @@ for (const k of ['rent', 'home']) { const o = ACT[k]; ACT[k] = (w, c, p) => { co
 
 // ---------- 내 집 손보기 ----------
 const mine = (w, c, p) => PROP[p] && w.pr[p]?.o === c.id;
+export const BUSINESS = [
+  { n: '미개설', pay: 0, cost: 0 },
+  { n: '작업실', pay: 40, cost: 600 },
+  { n: '납품소', pay: 85, cost: 950 },
+];
+export function business(w, p) {
+  const P = PROP[p], a = blockAt(...cen(P.r)), area = street(w, a), R = w.rp?.[p], r = w.pr[p], level = r.biz === 2 ? 2 : r.biz === 1 ? 1 : 0;
+  const status = R?.s ? '습격 중' : !powered(w, p, things(w, p)) ? '전기 끊김' : R?.lost?.length || dmgOf(w, p).length ? '수리 필요' : '';
+  const factor = area.heat >= 3 ? .8 : area.trade >= 3 ? 1.2 : 1;
+  const value = n => Math.round(BUSINESS[n].pay * factor);
+  return { level, n: BUSINESS[level].n, next: BUSINESS[level + 1], pay: value(level), due: (r.order === 1 || r.order === 2) && r.order <= level ? value(r.order) : 0, status, district: `${a.n} · ${area.state}` };
+}
+export function expandWhy(w, c, p) {
+  if (typeof p !== 'string' || !Object.hasOwn(PROP, p) || !mine(w, c, p)) return '소유자만 사업장을 확장할 수 있습니다.';
+  const b = business(w, p);
+  if (!b.next) return '이미 최대 규모입니다.';
+  if (!up(c) || c.hc || c.il || c.pg || c.bot) return '지금은 사업장을 확장할 수 없습니다.';
+  if (zone(c.z) || gap(PROP[p].r, c) > 6) return '해당 건물에 가서 확장하세요.';
+  if (b.status) return b.status + ' · 정상 영업이 가능할 때 확장하세요.';
+  if (c.owe) return '밀린 집세를 먼저 내세요.';
+  if (c.m < b.next.cost) return `현금 ${money(b.next.cost - c.m)}이 더 필요합니다.`;
+  return '';
+}
+ACT.bizup = (w, c, p, level) => {
+  const why = expandWhy(w, c, p);
+  if (why) return w.note(c, why, 'bad');
+  const r = w.pr[p];
+  if (level !== (r.biz || 0)) return w.note(c, '사업장 단계가 바뀌었습니다. 다시 확인하세요.');
+  const next = BUSINESS[level + 1];
+  if (!spend(w, c, next.cost)) return;
+  r.biz = level + 1;
+  w.snd('hammer', c.x, c.z); w.note(c, `${PROP[p].n} · ${next.n} 개설. 합법 일감을 마치면 납품을 준비합니다.`, 'good');
+};
+HOOK.orderGoods = (w, c) => {
+  if (c.owe) return;
+  const stores = PROPS.filter(p => {
+    const r = w.pr[p.id]; return r.o === c.id && r.biz && !r.order;
+  }).map(p => [p, business(w, p.id)]).filter(([, b]) => !b.status).sort((a, b) => b[1].pay - a[1].pay);
+  if (!stores.length) return;
+  const [p, b] = stores[0]; w.pr[p.id].order = b.level;
+  w.note(c, `${p.n} 납품 준비 완료 · 집세 낼 때 약 ${money(b.pay)} 정산`, 'good');
+};
+HOOK.shipOrders = (w, c, properties) => {
+  if (c.owe || c.ja > 0 || c.il || c.bot) return;
+  for (const p of properties) {
+    const r = w.pr[p.id]; if (r.o !== c.id || !r.order || !(r.order <= r.biz)) continue;
+    const b = business(w, p.id);
+    if (!b.due) continue;
+    if (b.status) { w.note(c, `${p.n} 납품 보류 · ${b.status}`); continue; }
+    const stage = r.order; r.order = 0;
+    c.m += b.due; w.note(c, `${p.n} 납품 대금 +${money(b.due)} · ${b.district}`, 'good');
+    if (stage === 2) milestone(w, c, 'shop');
+  }
+};
 ACT.lockup = (w, c, p) => { if (!mine(w, c, p)) return; const g = gradeOf(w, DR[p][0]); if (g > 3) return; if (!spend(w, c, LKP[g + 1])) return; w.pr[p].lk = g + 1; w.snd('hammer', c.x, c.z); w.note(c, `${LKN[g + 1]}로 바꿨습니다. 따기도 뜯기도 더 어렵습니다.`, 'good'); };
 ACT.boxl = (w, c, p) => { if (!mine(w, c, p) || w.pr[p].bx || !spend(w, c, BOXP)) return; w.pr[p].bx = 1; w.snd('lock', METER[p].x, METER[p].z); w.note(c, '두꺼비집에 자물쇠를 채웠습니다.', 'good'); };
 ACT.hkey = (w, c, p, id) => { const t = w.chars.get(id); if (!mine(w, c, p) || !t || t === c || t.bot) return; const R = RP(w, p), k = R.ky || []; if (k.includes(id)) { R.ky = k.filter(i => i !== id); w.note(t, `${PROP[p].n} 열쇠를 돌려줬습니다.`); return w.note(c, `${t.n} 님에게서 열쇠를 돌려받았습니다.`); } if (R.s) return; if (k.length >= 4) return w.note(c, '열쇠는 4개까지입니다.', 'bad'); R.ky = [...k, id]; w.note(t, `${c.n} 님이 ${PROP[p].n} 열쇠를 줬습니다. 문과 키패드 문을 열 수 있습니다.`, 'big'); ping(w, t, 'chip'); w.note(c, `${t.n} 님에게 열쇠를 줬습니다.`, 'good'); };
-const REB = k => isMach(k) ? .55 + SCRAP : .6; const hpMax = e => ENTS[e.k].hp * (e.d.hv ? 1.6 : 1); export const dmgOf = (w, p) => { const o = w.pr[p]?.o, l = []; for (const e of w.ents.values()) if (e.o === o && e.hp < hpMax(e) - 1 && !ENTS[e.k].loose && inRect(PROP[p].r, e.x, e.z, 1.2)) l.push(e); return l; }, fixCost = (w, p) => Math.round(dmgOf(w, p).reduce((s, e) => s + Math.max(1, ENTS[e.k].price * FIXK * (1 - e.hp / hpMax(e))), 0) + (w.rp?.[p]?.lost || []).reduce((s, q) => s + ENTS[q.k].price * REB(q.k), 0));
+const REB = k => isMach(k) ? .55 + SCRAP : .6; const hpMax = e => ENTS[e.k].hp * (e.d.hv ? 1.6 : 1); export const dmgOf = (w, p) => { const o = w.pr[p]?.o, l = []; for (const e of w.ents.values()) if (e.o === o && e.hp < hpMax(e) - 1 && !ENTS[e.k].loose && inRect(PROP[p].r, e.x, e.z, 1.2)) l.push(e); return l; }, fixCost = (w, p) => Math.round((w.pr[p].biz === 2 ? .85 : w.pr[p].biz ? .92 : 1) * dmgOf(w, p).reduce((s, e) => s + Math.max(1, ENTS[e.k].price * FIXK * (1 - e.hp / hpMax(e))), 0) + (w.rp?.[p]?.lost || []).reduce((s, q) => s + ENTS[q.k].price * REB(q.k), 0));
 ACT.fixall = (w, c, p) => { // 금 간 것은 고치고 부서진 것은 있던 자리에 다시 세운다
   if (!mine(w, c, p)) return; const R = RP(w, p); if (R.s) return w.note(c, '습격이 끝나야 고칠 수 있습니다.', 'bad'); if (gap(PROP[p].r, c) > 6 || zone(c.z)) return w.note(c, '집에 가서 고치세요.', 'bad'); const D = dmgOf(w, p), n = D.length + (R.lost?.length || 0), v = fixCost(w, p); if (!n) return w.note(c, '고칠 것이 없습니다.'); if (!spend(w, c, v)) return;
   for (const e of D) e.hp = hpMax(e); for (const q of R.lost || []) { const E = ENTS[q.k]; if (E.max && w.mine(c, q.k) >= E.max) { c.m += Math.round(E.price * REB(q.k)); continue; } const d = {}; for (const k of ['u', 'f', 'code', 'tx']) if (q[k] !== undefined) d[k] = q[k]; if (q.k === 'turr') { d.am = 40; d.a = q.yw; } w.spawn(q.k, q.x, q.y, q.z, q.yw, c.id, d); } R.lost = []; w.dirty = true; w.snd('hammer', c.x, c.z); w.note(c, `${n}군데를 고쳤습니다. -${money(v)}`, 'good');

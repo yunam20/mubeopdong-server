@@ -2,7 +2,7 @@
 import { AREAS, ENTS, SPOTS, RACE, fuelOf, josa, money, mnz, ugz, zone, floorAt } from './data.js';
 import { World, ACT, DONE, HOOK, rnd, pick, r2, num, spend, calmIn, outside } from './sim.js';
 import { PROF, owns, ping, ach, track } from './play3.js'; import { flagAt } from './play4.js'; import { doors } from './world.js'; import { ROUTES } from './truck.js';
-import { VEHS, OLDV, isOldV, RAILL, RAILY, RUN, seatAt, midOf } from './ridedata.js';
+import { VEHS, massOf, OLDV, isOldV, RAILL, RAILY, RUN, seatAt, midOf } from './ridedata.js';
 
 export const RD = { park: 150, lend: 120, down: 1.9, bot: 45, call: 240, dead: .3, hop: 4 }; // 세워 두는 초, 남이 탈 수 있는 초, 넘어져 있는 초, 봇이 같이 타는 초, 비행접시를 다시 부르기까지
 export const RAILS = [[6.3, -40, Math.PI / 2], [10.9, -40, Math.PI / 2], [-80, 28.4, Math.PI / 2], [-75.4, 28.4, Math.PI / 2]];
@@ -116,7 +116,7 @@ HOOK.rideTick = (w, c, dt) => { // 사람마다
   if (d > .01 && c._rsq > 5.9) hitWalker(w, c, V, (c.x - L[0]) / d, (c.z - L[1]) / d, c._rsq); // 고르게 한 빠르기로 본다. 손님 위치는 띄엄띄엄 오고, 올라탈 때는 자리가 튄다
 };
 function hitWalker(w, c, V, ux, uz, s) { // 사람을 들이받으면 둘 다 넘어진다. 다치게 하지는 못한다
-  const [mx, mz] = midOf(c), k = V.nose - (V.cz || 0) - .25; for (const v of w.chars.values()) { if (v === c || v.rd || v.vh || !up(v) || v.pf || v.hin || v.mo || v.gh || v.st || v.dn > w.t || v.rmT > w.t || v.zb === 2 || Math.abs(v.y - c.y) > 1.4 || Math.hypot(v.x - mx - ux * k, v.z - mz - uz * k) > .62 + V.half * .5 || !w.open(c.x, c.y + .9, c.z, v, 'hit')) continue; v.rmT = w.t + 5; HOOK.fling(w, v, ux * s * .42, 2.6, uz * s * .42); w.snd('thud', v.x, v.z); if (v.bot) w.say(v, pick(['앞을 봐요!', '아야!', '눈은 어디다 뒀어요?', '이봐요!'])); if (V !== VEHS.sofac && V !== VEHS.throne) return fall(w, c, Math.atan2(-ux, -uz), 2.4); }
+  const [mx, mz] = midOf(c), k = V.nose - (V.cz || 0) - .25; for (const v of w.chars.values()) { if (v === c || v.rd || v.vh || !up(v) || v.pf || v.hin || v.mo || v.gh || v.st || v.dn > w.t || v.rmT > w.t || v.zb === 2 || Math.abs(v.y - c.y) > 1.4 || Math.hypot(v.x - mx - ux * k, v.z - mz - uz * k) > .62 + V.half * .5 || !w.open(c.x, c.y + .9, c.z, v, 'hit')) continue; v.rmT = w.t + 5; const tangent = ((v.x - mx) * uz - (v.z - mz) * ux) / (.62 + V.half * .5), speed = Math.min(4.65, s * .42 * massOf(V)) * (1 - .32 * Math.abs(tangent)); HOOK.fling(w, v, (ux + .48 * tangent * uz) * speed, 1.45 + .34 * speed, (uz - .48 * tangent * ux) * speed); w.snd('thud', v.x, v.z); if (v.bot) w.say(v, pick(['앞을 봐요!', '아야!', '눈은 어디다 뒀어요?', '이봐요!'])); if (V !== VEHS.sofac && V !== VEHS.throne) return fall(w, c, Math.atan2(-ux, -uz), 2.4); }
 }
 const forced = (w, c, V) => !up(c) || c.zb || c.pf || c.hin || c.brd ? '-' : lootOf(c) ? '큰 물건을 들어서 내렸습니다.' : fightAt(w, c, 12) ? '구역 싸움이 벌어져서 내렸습니다.' : mnz(c.z) ? '-' : loadOf(c) && V && !V.load ? '무거운 짐을 들어서 내렸습니다.' : '';
 function botRoll(w, c, dt) { // 봇이 탄 카트는 방장이 굴린다

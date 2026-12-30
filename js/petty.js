@@ -1,6 +1,7 @@
 // 가벼운 털이 셋(규칙): 현금 인출기 뜯기, 자판기 동전통 털기, 밤에 문 닫은 가게 털기. 훔친 돈은 경찰을 따돌려야 내 돈이 된다
 // w.pty 는 모두가 본다: a 인출기 [언제 고쳐지나, 남은 돈다발], v 자판기 [언제 다시 차나], c 가게가 닫혔나, b 상자 ('' 닫힘, 'x' 빈 것, 물건 이름). w._pt 는 방장만 안다
-import { SPOTS, PLACED, money, zone } from './data.js';
+import { SPOTS, PLACED, money, zone, WEAPONS } from './data.js';
+import { danger, send } from './react.js';
 import { PSHOP, PKEY, PBOX } from './pettydata.js';
 import { doors } from './world.js';
 import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect } from './sim.js';
@@ -24,11 +25,58 @@ export const shut = w => w.ck >= 22 || w.ck < 6;
 export const Pt = w => w.pty?.a ? w.pty : w.pty = { a: ATMS.map(() => [0, 0]), v: VENDS.map(() => 0), c: 0, b: PBOX.map(() => '') };
 const O = w => w._pt ||= { nz: [], lk: [], dy: [], last: [], who: [], gd: [], cl: {}, rep: {}, pay: {}, in: [], was: null, T: 0 };
 export const inShop = (o, p, m = 0) => !!PSHOP[p]?.r && !zone(o.z) && inRect(PSHOP[p].r, o.x, o.z, m), shopOf = o => PKEY.find(p => inShop(o, p)) || '', doorOf = i => DR[i], boxOn = (w, s) => !!w.pty?.c && w.pty.b[s.i] !== 'x';
-const WHY = { a: '현금 인출기 파손', v: '자판기 털이', s: '가게 털이' }, PETTY = new Set(Object.values(WHY)), man = c => !c.bot, thief = c => c.j === 'thief';
+const WHY = { a: '현금 인출기 파손', v: '자판기 털이', s: '가게 털이', t: '상점 강도' }, PETTY = new Set(Object.values(WHY)), man = c => !c.bot, thief = c => c.j === 'thief';
 const lootAt = (w, c, v) => { c.loot = (c.loot || 0) + v; c._lt = w.t; c._lx = c.x; c._lz = c.z; }, by = (w, c, m, r) => up(c) && !c.pg && Math.abs(c.y - m.y) < 1.2 && D(c, m.fx, m.fz) < r && w.clear(c.x, c.y + 1.3, c.z, m.fx, m.y + 1.25, m.fz, 'wall', .3);
 const cant = (w, c) => w.gov(c) ? '공무원은 할 수 없습니다.' : c.bagv || c.hb || c.hc || c.sg ? '들고 있는 것부터 처리하세요.' : '';
 // 신고: 가까운 경찰 봇 둘이 뛰어오고 사람 경찰에게는 자리가 뜬다. 같은 자리 신고는 1분에 한 번
 function report(w, c, x, z, why, key) { const _ = O(w); if (c) _.rep[c.id] = w.t; if (_.cl[key] > w.t) return; _.cl[key] = w.t + 60; callCops(w, null, x, z, why); if (c) w.note(c, '신고가 들어갔습니다. 경찰이 옵니다.', 'bad'); }
+
+const clerks = new Map(SPOTS.filter(s => s.npc && (PSHOP[s.k] || ['motor', 'conv', 'junk'].includes(s.k))).map(s => [s.k, {
+  x: s.x + (s.dx || 0), y: s.y || 0, z: s.z + (s.dz || 0), n: s.n
+}]));
+export function tillReason(w, c, k, during = false) {
+  const b = clerks.get(k), q = w.pty?.till?.[k];
+  if (!b || !up(c) || c.bot || c.vh || c.pf || c.st || c.hin || c.brd || c.rg || c.hid || c.gh > 0) return '지금은 점원을 위협할 수 없습니다.';
+  if (PSHOP[k] && (w.pty?.c || shut(w))) return '영업이 끝났습니다.';
+  if (during && (q?.p !== c.id || !(q.u > w.t) || q.paid)) return '이미 끝난 강도입니다.';
+  if (!during && q?.next > w.t) return q.u > w.t ? '점원이 손을 들고 있습니다.' : '계산대가 비었습니다.';
+  if (!c.inv[c.w] || !danger(c.w)) return '무기를 들고 있어야 합니다.';
+  const m = cant(w, c);
+  if (m || c.loot > 0) return m || '훔친 돈을 먼저 챙기세요.';
+  const x = b.x - c.x, z = b.z - c.z, d = Math.hypot(x, z);
+  if (d > (WEAPONS[c.w].gun ? 4.2 : 2.6) || Math.abs(b.y - c.y) > 1.2) return '계산대에 더 가까이 가세요.';
+  if (!w.clear(c.x, c.y + 1.53, c.z, b.x, b.y + 1.31, b.z, 'wall', .15)) return '점원과의 사이가 막혔습니다.';
+  if (!(-x * Math.sin(c.yw) - z * Math.cos(c.yw) >= d * .76) || !(Math.abs(c.pt || 0) < 1.1)) return '점원을 계속 바라보세요.';
+  return '';
+}
+ACT.holdup = (w, c, k) => {
+  if (c.pg || !clerks.has(k)) return;
+  const m = tillReason(w, c, k);
+  if (m) return w.note(c, m, 'bad');
+  const b = clerks.get(k), till = Pt(w).till ||= {};
+  till[k] = { p: c.id, u: r2(w.t + 13), next: r2(w.t + 75) };
+  w.progress(c, 'holdup', thief(c) ? 4.8 : 6, k, '계산대에서 돈을 받는 중');
+  w.note(c, '점원이 손을 들고 비상벨을 눌렀습니다. 무기를 든 채 점원을 바라보세요.', 'bad');
+  w.snd('alarm', b.x, b.z);
+  w.crime(c, WHY.t, 140, 1);
+  send(w, { x: b.x, z: b.z, why: WHY.t }, c, b.n);
+};
+DONE.holdup = (w, c, k) => {
+  const m = tillReason(w, c, k, true);
+  if (m) return w.note(c, m, 'bad');
+  const q = w.pty.till[k], v = Math.floor(rnd(155, 211));
+  q.paid = 1; q.next = r2(w.t + 360);
+  lootAt(w, c, v);
+  w.snd('cash', c.x, c.z);
+  w.note(c, `훔친 돈 ${money(v)}. 현장을 떠나 수배를 풀면 내 돈이 됩니다.`, 'good');
+};
+function watchTills(w) {
+  if (!w.pty?.till) return;
+  for (const c of w.chars.values()) if (c.pg?.k === 'holdup') {
+    const m = tillReason(w, c, c.pg.a, true);
+    if (m) { c.pg = null; w.note(c, '강도 중단 · ' + m, 'bad'); }
+  }
+}
 
 // ---------- 현금 인출기 ----------  앞판을 뜯고, 돈다발을 하나씩 당긴다. 하나 꺼낼 때마다 시끄러워진다
 const callAt = w => PT.call + (w.dark > w.t ? 25 : 0); // 정전이면 경보가 약하다
@@ -47,7 +95,7 @@ ACT.ptatm = (w, c, i) => {
 };
 DONE.ptatm = (w, c, i) => { const A = ATMS[i], s = Pt(w).a[i], _ = O(w); if (!A || s[0] > w.t) return; s[0] = r2(w.t + PT.atm); s[1] = PT.val.length; _.gd[i] = w.t + PT.push; _.dy[i] = Math.random() < .4 ? pick([2, 3, 4]) : -1; w.snd('breach', A.x, A.z); c._lt = w.t; w.crime(c, WHY.a, 100, 1); din(w, c, i, PT.plate); pull(w, c, i); };
 DONE.ptcash = (w, c, i) => {
-  const A = ATMS[i], s = Pt(w).a[i]; if (!A || !(s[1] > 0) || !(s[0] > w.t)) return; const v = Math.round(worth(w, i) * rnd(.94, 1.06) * (.75 + .25 * (c.hq ?? .8))); s[1]--; lootAt(w, c, v); O(w).last[i] = w.t; w.emit('grab', { id: c.id, v, k: 'm', t2: c.loot, x: r2(c.x), z: r2(c.z) }); w.crime(c, WHY.a, 100, 1); if (man(c)) gain(w, c, 5);
+  const A = ATMS[i], s = Pt(w).a[i]; if (!A || !(s[1] > 0) || !(s[0] > w.t)) return; if ((c.hq ?? .8) <= 0) return w.note(c, '돈다발을 놓쳤습니다. 초록불에 당기고 노란불에 놓으세요.', 'bad'); const v = Math.round(worth(w, i) * rnd(.94, 1.06) * (.75 + .25 * (c.hq ?? .8))); s[1]--; lootAt(w, c, v); O(w).last[i] = w.t; w.emit('grab', { id: c.id, v, k: 'm', t2: c.loot, x: r2(c.x), z: r2(c.z) }); w.crime(c, WHY.a, 100, 1); if (man(c)) gain(w, c, 5);
   const n = s[1]; din(w, c, i, PT.each); if (s[1] > 0) return pull(w, c, i); if (!n) w.note(c, '기계를 다 비웠습니다. 도망치세요!', 'big');
 };
 // 염료 팩이 든 다발: 값은 더 나가지만 한 번이라도 놓치면 터져서 그 다발과 챙긴 돈의 3분의 1을 못 쓰게 된다
@@ -108,7 +156,7 @@ const boxOk = (w, c, i) => { const b = PBOX[i]; if (!b || !w.pty?.c || !up(c) ||
 const rustle = (w, c, b) => { const g = watchOf(w); if (g?.ai && D(g, b.x, b.z) < (c.fl & 8 ? 3.5 : 8)) g.ai.hear?.(b.p, 1); }; // 경비가 가까울 때 상자를 뒤지면 듣는다. 앉아서 하면 덜 들린다
 ACT.ptbox = (w, c, i) => { const b = boxOk(w, c, i); if (!b) return; const k = w.pty.b[i], G = GOODS[k]; if (!k) { w.progress(c, 'ptbox', thief(c) ? 1.1 : 1.6, i, '상자 여는 중'); rustle(w, c, b); return w.snd('grabm', b.x, b.z); } if ((c.sw?.w || 0) + G[2] > bagMax(c)) return w.note(c, `너무 무겁습니다. ${bagMax(c)}kg까지 듭니다.`, 'bad'); w.progress(c, 'ptgrab', .5 + G[2] * .1, i, `${G[0]} 챙기는 중`); };
 DONE.ptbox = (w, c, i) => { const b = PBOX[i], P = Pt(w); if (!P.c || P.b[i] || !inShop(c, b.p)) return; const k = P.b[i] = inside(w, i); w.crime(c, WHY.s, 100); w.note(c, k === 'x' ? '빈 상자입니다.' : `${GOODS[k][0]}, ${money(GOODS[k][1])}어치 ${GOODS[k][2]}kg`, k === 'x' ? '' : 'good'); };
-DONE.ptgrab = (w, c, i) => { const b = PBOX[i], P = Pt(w), k = P.b[i], G = GOODS[k]; if (!P.c || !G || !inShop(c, b.p)) return; P.b[i] = 'x'; const s = c.sw || { w: 0, v: 0, l: [], m: '' }, l = [...s.l, [k, 'pt_' + b.p]], big = l.map(q => q[0]).sort((x, y) => GOODS[y][2] - GOODS[x][2])[0]; c.sw = { w: r2(s.w + G[2]), v: s.v + G[1], l, m: GOODS[big][2] >= 7 ? big : '' }; O(w).hit[b.p] = 1; w.snd('swap', c.x, c.z); w.note(c, `${G[0]}, 가방 ${c.sw.w}kg. 암시장에 팔 수 있습니다.`, 'good'); w.crime(c, WHY.s, 100); if (man(c)) gain(w, c, 3); };
+DONE.ptgrab = (w, c, i) => { const b = PBOX[i], P = Pt(w), k = P.b[i], G = GOODS[k]; if (!b || !P.c || !inShop(c, b.p) || D(c, b.x, b.z) > 2.2) return; if (!G) return w.note(c, '이미 가져간 물건입니다.'); if ((c.sw?.w || 0) + G[2] > bagMax(c)) return w.note(c, '가방에 자리가 없습니다.', 'bad'); P.b[i] = 'x'; const s = c.sw || { w: 0, v: 0, l: [], m: '' }, l = [...s.l, [k, 'pt_' + b.p]], big = l.map(q => q[0]).sort((x, y) => GOODS[y][2] - GOODS[x][2])[0]; c.sw = { w: r2(s.w + G[2]), v: s.v + G[1], l, m: GOODS[big][2] >= 7 ? big : '' }; O(w).hit[b.p] = 1; w.snd('swap', c.x, c.z); w.note(c, `${G[0]}, 가방 ${c.sw.w}kg. 암시장에 팔 수 있습니다.`, 'good'); w.crime(c, WHY.s, 100); if (man(c)) gain(w, c, 3); };
 
 // ---------- 야간 경비 ----------  뒷골목을 돌며 문고리를 잡아 보고, 열린 문이 있으면 들어와 비춰 본다. 총은 없다
 const WALK = [['paint'], ['wear'], ['pet'], [67, 8.2], [53, 8.4], [40, 8]], ZB = 26, mine = c => c.zb === ZB && c.tag === 'pwatch';
@@ -143,7 +191,7 @@ export class Watch extends Walker {
 BJOB.ptbot = (B, w, c) => { const i = B.pi2, A = ATMS[i], s = Pt(w).a[i]; if (B.ps === 0) { B.ps = 1; B.pu = w.t + 70; if (!B.go(A.fx, A.fz, () => { B.ps = 2; B.face(A); })) B.job = null; return; } if (B.ps === 1) { if (!B.path || w.t > B.pu) B.job = null; return; } if (B.ps === 2) { B.ps = 3; c.inv.crowbar = 1; c.w = 'crowbar'; c.yw = Math.atan2(-(A.x - c.x), -(A.z - c.z)); ACT.ptatm(w, c, i); if (!c.pg) B.job = null; return; } if (s[1] > 0 && brokeAt(w, i) && c.wt > 0 && D(c, A.fx, A.fz) < 1.7) return ACT.ptatm(w, c, i); c.w = 'hand'; B.flee(); };
 
 // ---------- 매 틱 ----------
-{ const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); const _ = O(w); if ((_.T -= dt) > 0) { return; } _.T += .5; if (_.T < 0) _.T = .5; atms(w); shops(w); settle(w); if (w.bm?.l && !w.bm.l.some(q => q[0] === 'crowbar')) w.bm.l.push(['crowbar', 120, 3]); }; }
+{ const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); const _ = O(w); if ((_.T -= dt) > 0) { return; } _.T += .5; if (_.T < 0) _.T = .5; atms(w); shops(w); watchTills(w); settle(w); if (w.bm?.l && !w.bm.l.some(q => q[0] === 'crowbar')) w.bm.l.push(['crowbar', 120, 3]); }; }
 
 // ---------- 시험용 치트 ----------
 export function cheatPetty(w, me, k) {

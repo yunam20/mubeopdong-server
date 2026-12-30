@@ -13,14 +13,14 @@ const list = w => w._dng ||= [];
 function mark(w, x, z, lv, by, o = {}) {
   if (zone(z) > 1) return null; let d = list(w).find(d => zone(d.z) === zone(z) && Math.hypot(d.x - x, d.z - z) < 9 && w.t - d.t < 12);
   if (!d) { d = { id: w._dgN = (w._dgN || 0) + 1, t0: w.t, n: 0, lv: 0, cop: 0 }; list(w).push(d); if (list(w).length > 8) list(w).shift(); }
-  d.x = x; d.z = z; d.t = w.t; d.n++; d.nw = 1; d.lv = Math.max(d.lv, lv); if (by) d.by = by.id; Object.assign(d, o); return d;
+  d.x = x; d.z = z; d.t = w.t; d.n++; d.nw = 1; d.lv = Math.max(d.lv, lv); if (lv < 3) d.noise = w.t; if (by && (!d.v || lv === 3)) d.by = by.id; Object.assign(d, o); return d;
 }
 // 근처에 방금 위험한 일이 있었나: 농담, 광고, 수다를 멈추고 그리로 놀러 가지 않는다
 HOOK.tense = (w, x, z, r = 25, s = 25) => list(w).find(d => w.t - d.t < s && zone(d.z) === zone(z) && Math.hypot(d.x - x, d.z - z) < r) || null;
 { const o = World.prototype.emit; World.prototype.emit = function (t, e) {
   if (t === 'f') { const c = this.chars.get(e.id), g = c && WEAPONS[e.w]; if (g?.gun && !g.quiet && !g.toy && !c.pf && !c.rg && !c.hin && !c.brd) mark(this, c.x, c.z, 1, c); }
   else if (t === 'boom') mark(this, e.x, e.z, 2, null);
-  else if (t === 'ko') { const v = this.chars.get(e.id), by = this.chars.get(e.by); if (v && !v.pf && !v.hin && !v.brd && !v.zb && v.j !== 'addict' && zone(v.z) < 2) { const S = []; if (by) for (const b of this.chars.values()) if (b.bot === 1 && b !== v && b !== by && up(b) && H(b, v.x, v.z) < 16 && zone(b.z) === zone(v.z) && this.sees(b, by)) S.push(b.id); mark(this, v.x, v.z, 3, by, { v: v.id, vn: v.n, bx: v.x, bz: v.z, kn: e.bn === '누군가' ? '' : e.bn, cop: by && this.cop(by) ? 1 : 0, just: by && HOOK.defending?.(this, by) ? 1 : 0, sw: S, mur: 0, doc: 0 }); } }
+  else if (t === 'ko') { const v = this.chars.get(e.id), by = this.chars.get(e.by); if (v && !v.pf && !v.hin && !v.brd && !v.zb && v.j !== 'addict' && zone(v.z) < 2) { const S = []; if (by) for (const b of this.chars.values()) if (b.bot === 1 && b !== v && b !== by && up(b) && H(b, v.x, v.z) < 16 && zone(b.z) === zone(v.z) && this.sees(b, by) && this.sees(b, v)) S.push(b.id); mark(this, v.x, v.z, 3, by, { v: v.id, vn: v.n, bx: v.x, bz: v.z, kn: e.bn === '누군가' ? '' : e.bn, cop: by && this.cop(by) ? 1 : 0, just: by && HOOK.defending?.(this, by) ? 1 : 0, sw: S, mur: 0, doc: 0 }); } }
   return o.call(this, t, e);
 }; }
 
@@ -31,6 +31,7 @@ const glance = (w, b, d, s) => { const B = b.ai; if (B.path) { B.halt = w.t + s;
 function startle(w, b, d) { // 한 사람의 첫 반응
   const B = b.ai, D = H(b, d.x, d.z), by = w.chars.get(d.by), see = w.clear(b.x, b.y + 1.5, b.z, d.x, 1.3, d.z, 'wall', .6); if (by === b) return; const E = see ? D : D * 1.8 + 2, N = numb(w, b);
   if (N.d !== d.id) { N.d = d.id; N.n = Math.min(6, N.n + 1); if (N.n === 1) N.t = w.t; } const k = N.n - 1; // 0 이면 처음 겪는 일
+  if (B.job === 'call') return;
   if (!able(b)) { if (b.bot === 1 && b.ai?.c === b && up(b) && !b.pf && !b.zb && !hotB(B) && !w.cop(b) && B.path && !(B.raidP || b.wt > 0) && E < FAR && k < 3 && !(B.halt > w.t - 8)) { B.halt = w.t + rnd(.8, 1.8); B.hy = yawTo(b, d); } return; }
   if (['pgo', 'pduck', 'phand', 'plook', 'pgrd'].includes(B.job)) { B.pu = Math.max(B.pu, w.t + 2.5); return; } if (w.cop(b)) { if (E < FAR) glance(w, b, d, 1.2); return; } if (by && mate(w, b, by)) return glance(w, b, d, 1.5);
   if (E > HEAR || k > 2 && E > 6) { if (E < FAR && Math.random() < 1 - k * .25) { glance(w, b, d, rnd(1.5, 3.4)); if (E > 14) yell(w, b, 'far', .12); const e = B.path?.[B.path.length - 1]; if (e && !B.job && Math.hypot(e.x - d.x, e.z - d.z) < 11) w.later(rnd(1.6, 2.8), () => { if (B.path && !B.job && !B.foe) { B.path = null; B.on = null; B.wait = .3; } }); } return; } // 그쪽으로 가던 사람은 발길을 돌린다
@@ -73,7 +74,7 @@ function step(w) {
   const L = list(w); if (!L.length) return; w._dng = L.filter(d => w.t - d.t < 45);
   for (const d of w._dng) {
     if (d.nw) { d.nw = 0; d.hd ||= {}; const R = d.lv === 2 ? 40 : d.n > 1 || d.lv === 1 ? FAR : 14; for (const b of w.chars.values()) { if (b.bot !== 1 || !up(b) || zone(b.z) !== zone(d.z) || d.hd[b.id] > w.t) continue; const q = H(b, d.x, d.z); if (q > R || d.lv === 3 && d.n < 2 && !w.sees(b, w.chars.get(d.v) || b)) continue; d.hd[b.id] = w.t + 6; w.later(rnd(.08, .3) + q * .012, () => { if (w.chars.has(b.id) && up(b)) startle(w, b, d); }); }
-      if (!d.cop && !d.cc) { const s = w.chars.get(d.by); if (!s || !w.cop(s)) { d.cc = 1; const C = [...w.chars.values()].filter(b => w.cop(b) && able(b) && zone(b.z) === zone(d.z) && H(b, d.x, d.z) < 45 && numb(w, b).n < 5).sort((a, b) => H(a, d.x, d.z) - H(b, d.x, d.z)).slice(0, 2); for (const b of C) w.later(rnd(.5, 1.2), () => { if (able(b)) b.ai.come({ x: d.x, z: d.z }); }); } } }
+      if (!d.cop && !d.cc && w.t - (d.noise ?? -99) < 2) { const s = w.chars.get(d.by); if (!s || !w.cop(s)) { d.cc = 1; const C = [...w.chars.values()].filter(b => w.cop(b) && able(b) && zone(b.z) === zone(d.z) && H(b, d.x, d.z) < 45 && numb(w, b).n < 5).sort((a, b) => H(a, d.x, d.z) - H(b, d.x, d.z)).slice(0, 2); for (const b of C) w.later(rnd(.5, 1.2), () => { if (able(b)) b.ai.come({ x: d.x, z: d.z }); }); } } }
     if (d.v && !d.mur && w.t - d.t > CALM) { d.mur = 1; witness(w, d); gather(w, d); } if (d.G) murmur(w, d);
   }
 }

@@ -145,12 +145,12 @@ const gs = new Float32Array(W * H), from = new Int32Array(W * H), stamp = new Ui
 export function crossing(a, dir) { // dir 0:E 1:W 2:S 3:N → 가장자리 값
   return dir === 0 ? edgeE[a] : dir === 1 ? edgeE[a - 1] : dir === 2 ? edgeS[a] : edgeS[a - W];
 }
-export function freeCell(x, z, dyn) {
-  const c = cell(x, z); if (c >= 0 && !solid[c] && !(dyn && dyn[c])) return c;
+export function freeCell(x, z, dyn, start) {
+  const c = cell(x, z); if (c >= 0 && !solid[c] && !(dyn && dyn[c])) { if (!start || !hits(SAT, x, z, Math.floor(x) + .5, Math.floor(z) + .5, .1)) return c; }
   let best = -1, bd = 1e9; const ci = Math.floor(x) - NX, cj = Math.floor(z) - NZ;
   for (let j = cj - 3; j <= cj + 3; j++) for (let i = ci - 3; i <= ci + 3; i++) {
     if (i < 0 || j < 0 || i >= W || j >= H) continue; const k = i + j * W; if (solid[k] || (dyn && dyn[k])) continue;
-    const X = NX + i + .5, Z = NZ + j + .5, d = Math.hypot(X - x, Z - z); if (d < bd && sameRoom(x, z, X, Z)) { bd = d; best = k; }
+    const X = NX + i + .5, Z = NZ + j + .5, d = Math.hypot(X - x, Z - z) + (start && hits(SAT, x, z, X, Z, .1) ? 6 : 0); if (d < bd && sameRoom(x, z, X, Z)) { bd = d; best = k; }
   }
   return best;
 }
@@ -174,7 +174,7 @@ export function clearWalk(x0, z0, x1, z1, dyn) {
   return !cutBy(dyn, x0, z0, x1, z1, .24) && !hits(SAT, x0, z0, x1, z1, .2);
 }
 export function findPath(ax, az, bx, bz, dyn, opt = {}) {
-  const s = freeCell(ax, az), e = freeCell(bx, bz, opt.ent && !opt.near ? null : dyn); if (s < 0 || e < 0) return null;
+  const s = freeCell(ax, az, null, true), e = freeCell(bx, bz, opt.ent && !opt.near ? null : dyn); if (s < 0 || e < 0) return null;
   run++; const ei = e % W, ej = (e / W) | 0, heap = [[0, s]]; gs[s] = 0; stamp[s] = run; from[s] = -1;
   const h = c => { const dx = Math.abs(c % W - ei), dz = Math.abs(((c / W) | 0) - ej); return Math.max(dx, dz) + .41 * Math.min(dx, dz); };
   const push = n => { let i = heap.length; heap.push(n); while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break;[heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };

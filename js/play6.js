@@ -1,6 +1,8 @@
 // 직업 일감: 표시된 곳에서 직업에 맞는 일을 하고 돈을 받는다. 이어서 하면 더 준다
 import { JOBS, AREAS, PLAZA, PROP, money, ugz, zone, ORES, WEAPONS, floorAt, JPAY, jrank, rbk } from './data.js';
-import { JOBW, WKB, WKX } from './jobwork.js';
+import { JOBW, WKB, WKX, REST, workRest } from './jobwork.js';
+export { REST };
+import { communityWork } from './reputation.js';
 import { doors } from './world.js'; import { inner } from './doorway.js';
 import { ACT, DONE, HOOK, rnd, pick, r2, giveWare } from './sim.js';
 import { ping, gain, track } from './play3.js';
@@ -29,11 +31,12 @@ class Hurt extends Brain { think() { } hitBy() { } scared() { } come() { } loot(
 const LOOKS = ['gangster', 'citizen', 'hobo', 'thief', 'miner'], SICK = ['citizen', 'hobo', 'miner', 'cook', 'citizen'];
 export const npc = (w, c, zb, n, x, z, o = {}) => { const q = w.addChar({ bot: 3, tmp: 1, zb, j: 'citizen', tag: pick(zb === 7 ? SICK : LOOKS), n, m: 0, hu: 100, x, z, y: Math.max(0, floorAt(x, z)), yw: rnd(6.28), cl: Math.floor(rnd(9)), ...o }); q.inv = { hand: 1, [q.w]: 1 }; q.am = {}; q.tgt = c.id; q.ai = zb === 6 ? new Thug(w, q) : new Hurt(w, q); return q; };
 export const clear = (w, c) => { HOOK.gigend?.(w, c); const f = c.wk?.f && w.chars.get(c.wk.f); if (f && f.tmp && f.ko <= 0) w.removeChar(f); c.wk = null; };
-const JK = { chief: .85, police: .95, scient: 1.55, boxer: 1.42, thief: 1.65, mobboss: 1.2, gangster: 1.2, guard: 1.35, miner: 1.25, hobo: 1.12, ninja: 1.08, addict: .92, hitman: .95 }; // 직업끼리 벌이가 너무 벌어지지 않게 맞춘 값
+const JK = { chief: .8, police: .85, scient: 1.65, boxer: 1.33, thief: 1.65, mobboss: 1.35, gangster: 1.2, guard: 1.17, miner: 1.25, hobo: 1.3, ninja: 1.08, addict: 1.32, hitman: 1.21, gundealer: 1.12, gnome: 1.1 }; // 직업끼리 벌이가 너무 벌어지지 않게 맞춘 값
 export const evenPay = (c, m) => { const j = JK[c.j] || 1, p = m * j; return Math.round((p < 110 ? 60 + p * .4545 : p > 300 ? 300 + (p - 300) * .25 : p) / j); }; // 반복 일감 한 번의 값: 너무 짜거나 너무 후한 것이 없게 고르게 한다. 본업에는 안 쓴다
 export const workPay = (c, m) => Math.round(m * (JK[c.j] || 1) * (1 + WKB * Math.min(WKX, c.wn || 0)) * (1 + JPAY * (jrank(c) - 1)) * rbk(c) * (c.bak === 'eclipse' ? 1.1 : 1));
 
 function assign(w, c) {
+  if (c.wish && HOOK.requested?.(w, c)) return;
   if (HOOK.gig?.(w, c)) return;
   let J = JOBW[c.j]; if (!J || J.ore) return; if (J.vs) { const l = [[J.v], ...J.vs].filter(v => v[0] !== c.wkv), v = pick(l); c.wkv = v[0]; J = { ...J, v: v[0], at: v[1] || J.at }; } const foe = J.foe && Math.random() < J.foe, zn = J.at === 'ug' ? 1 : 0, at = !zone(c.z) === !zn ? [c.x, c.z] : zn ? [0, 80] : [0, 0], lo = J.near ? 11 : 20, hi = J.near ? 42 : 85;
   const all = list[foe && J.at !== 'poi' ? 'poi' : J.at](w).map(p => [...p, Math.hypot(p[0] - at[0], p[1] - at[1])]).filter(p => p[2] !== c.wkl || J.at === 'ug' || J.at === 'beach' || J.at === 'poi'), l = all.filter(p => p[3] > lo && p[3] < hi), q = pick(l.length ? l : all); let [x, z, n, L] = q;
@@ -42,11 +45,11 @@ function assign(w, c) {
   if (foe) { const g = pick(J.fw), f = npc(w, c, 6, pick(J.fn), x, z, { w: g }); f.hp = J.hp; f.dm = J.dm; c.wk.f = f.id; } else if (J.npc) { const f = npc(w, c, 7, pick(J.npc), x, z, { dn: r2(w.t + 9999) }); f.em = 'sit'; c.wk.f = f.id; c.wk.h = 1; }
 }
 // 일감 하나가 끝나면 쉬었다가 다음 일감이 들어온다. 껐다 켜거나 일부러 망쳐도 줄지 않는다
-export const REST = { ok: 180, bad: 60 }; export const rest = (w, c, s = REST.ok) => { c.wkT = Math.max(c.wkT || 0, w.t + s); c.wcd = Math.ceil(c.wkT); };
+export const rest = (w, c, s = workRest(c.j, jrank(c))) => { c.wkT = Math.max(c.wkT || 0, w.t + s); c.wcd = Math.ceil(c.wkT); };
 const waitT = s => s >= 60 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}` : `${s}초`;
 export function finish(w, c, k = 1) {
   if (HOOK.gigwin?.(w, c, k)) return;
-  const J = JOBW[c.j], q = c.wk; if (!q) return; const m = Math.round(workPay(c, q.m) * k); c.m += m; if (!q.main) c.wn = Math.min(99, (c.wn || 0) + 1); c.wk = null; if (!q.main) rest(w, c); ping(w, c, 'cash'); w.note(c, `${q.v} +${money(m)}${!q.main && c.wn > 1 ? ` (${c.wn}번 연속)` : ''}`, 'good'); if (!q.main && c.wo && !J.ore && c.jx?.[c.j] > 0) w.note(c, `다음 일감은 ${waitT(REST.ok)} 뒤에 들어옵니다.`); gain(w, c, 14); track(w, c, 'work'); HOOK.work?.(w, c);
+  const J = JOBW[c.j], q = c.wk; if (!q) return; const m = Math.round(workPay(c, q.m) * k); c.m += m; if (!q.main) c.wn = Math.min(99, (c.wn || 0) + 1); c.wk = null; if (!q.main) rest(w, c); w.emit('snd', { to: c.id, n: 'cash', job: 1 }); w.note(c, `${q.v} +${money(m)}${!q.main && c.wn > 1 ? ` (${c.wn}번 연속)` : ''}`, 'good'); if (!q.main && c.wo && !J.ore && c.jx?.[c.j] > 0) w.note(c, `다음 일감은 ${waitT(Math.ceil(c.wkT - w.t))} 뒤에 들어옵니다.`); gain(w, c, 14); track(w, c, 'work'); HOOK.work?.(w, c); if (m > 0 && !J.cr) communityWork(w, c, q, HOOK);
   if (J.cr && !q.f) w.crime(c, J.cr, 60); const R = Math.random();
   if (c.j === 'mayor') w.tr = Math.min(9000, w.tr + 80); if (c.j === 'scient') c.coin = Math.round(((c.coin || 0) + .012) * 1e4) / 1e4; if (c.j === 'addict' && !(c.hot > w.t)) c.hp = Math.min(100, c.hp + 25);
   if ((c.j === 'hobo' || c.j === 'hoboking') && R < .1) { const g = pick(['med', 'pick']); giveWare(c, g); w.note(c, `${{ med: '구급상자', pick: '락픽' }[g]}도 주웠습니다.`, 'good'); }
@@ -55,7 +58,7 @@ export function finish(w, c, k = 1) {
 // 일감 받기와 그만두기
 ACT.work = (w, c, f) => { // f 게시판에서 누름. 하는 중이거나 쉬는 중에 J 를 잘못 눌러 날리지 않게 두 번 눌러야 그만둔다
   const J = JOBW[c.j]; if (!J) return; const cd = Math.ceil((c.wcd || 0) - w.t), on = c.gig || c.wk; if (!f && !(c._wo2 > w.t) && (on || c.wo && cd > 0 && !J.ore)) { c._wo2 = w.t + 4; return w.note(c, on ? `${c.gig?.n || c.wk.v}: 그만두려면 한 번 더 누르세요.` : `다음 일감은 ${waitT(cd)} 뒤에 들어옵니다. 일감을 그만 받으려면 한 번 더 누르세요.`); } c._wo2 = 0;
-  if (c._g?.G.main) { const n = c.gig.n; clear(w, c); return w.note(c, `${n}: 그만뒀습니다.`); } if (c.wo) { if (c.gig || c.wk) rest(w, c, REST.bad); clear(w, c); c.wo = 0; c.wn = 0; return w.note(c, '일감을 그만 받습니다.'); } if (busyBig(w, c)) return w.note(c, '지금은 받을 수 없습니다.', 'bad');
+  if (c._g?.G.main) { const n = c.gig.n; clear(w, c); return w.note(c, `${n}: 그만뒀습니다.`); } if (c.wo) { if (c.gig || c.wk) rest(w, c, REST.bad); clear(w, c); c.wo = 0; c.wn = 0; c.wish = ''; return w.note(c, '일감을 그만 받습니다.'); } if (busyBig(w, c)) return w.note(c, '지금은 받을 수 없습니다.', 'bad');
   if (!c.bot && !(c.jx?.[c.j] > 0) && !c._fj?.[c.j]) { (c._fj ||= {})[c.j] = 1; c.wcd = 0; } /* 처음 해 보는 직업의 첫 일감은 앞 직업의 쉬는 시간을 안 물려받는다 */ c.wo = 1; c.wj = c.j; c.wn = 0; c.wkT = c.wcd || 0; ping(w, c, 'notice'); if (J.ore || c.wkT > w.t) w.note(c, J.s, 'big'); if (c.wkT > w.t && !J.ore) return w.note(c, `다음 일감은 ${waitT(Math.ceil(c.wkT - w.t))} 뒤에 들어옵니다.`); if (!J.ore) assign(w, c);
 };
 ACT.wdo = (w, c) => { const q = c.wk, J = JOBW[c.j]; if (!q || q.f && !q.h || c.pg || !J || Math.hypot(q.x - c.x, q.z - c.z) > 3.6 || c.y > 3) return; w.progress(c, 'work', J.d, 0, `${q.v} 중`); if (c.j === 'pirate') w.snd('mine', c.x, c.z); };

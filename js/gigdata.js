@@ -33,7 +33,7 @@ G('citizen',
 // ---------- 경찰, 서장 (사건 수사는 case.js) ----------
 const DESK = [-.4, -16.4, '경찰서 접수대']; // 경찰서 접수대 안쪽
 const COPG = [
-  { id: 'case', n: '사건 수사', main: 1, k: .86, s: [{ k: 'scene' }, { k: 'sus', w: 1.05 }, { k: 'nab' }], end: [] },
+  { id: 'case', n: '사건 수사', main: 1, k: .65, s: [{ k: 'scene' }, { k: 'sus', w: 1.05 }, { k: 'nab' }], end: [] },
   { id: 'drunk', n: '시끄러운 사람', s: [
     { k: 'talk', at: 'poi', p: 'd', who: ['취한 아저씨', '소리 지르는 사람'], look: 'hobo', per: 'ask', need: 58, no: 'f', ok: (w, c) => { ap(w, .5); } }, { k: 'do', p: 'd', x: 1, v: '집에 보내기', d: .8, line: ['알았어요, 간다고요', '조용히 할게요...'], go: 'end' },
     { k: 'fight', id: 'f', x: 1, p: 'd', wp: ['hand', 'bat'], hp: 85, v: '붙잡기', cry: ['경찰이면 다야?', '내가 뭘 잘못했는데!'] }], end: [] },

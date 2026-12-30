@@ -57,7 +57,7 @@ function tidy(w, q) { // 섬 사람을 제자리로 돌리고 꾸러미와 밧�
   const h = K(w), t = w.chars.get(q.t); for (const i of [q.e, h.s[q.id]?.rp]) { const e = i && w.ents.get(i); if (e) w.kill(e); } delete h.gd[q.id]; delete h.s[q.id]; q.e = 0; if (q.by) return; for (const c of [t, mate(w, q)]) if (c?.bot) { if (c._vp) { if (isz(c.z)) w.removeChar(c); } else if (q.k === 'pick' && w.isl && c === t) { w.removeChar(c); H(w).m[q.m] = 0; } else free(c); } q.t = 0; if (w.isl?.sg && q.k === 'pick') w.isl.sg = 0;
 }
 const cool = (w, c, k) => { K(w).cd[pk(c) + k] = w.t + IJ.rest; };
-function win(w, q, c, m, why) { cool(w, c, q.k); mark(c, 'isl'); if (m > 0) { c.m += m; ping(w, c, 'cash'); gain(w, c, q.k === 'kill' ? 80 : 30); } w.note(c, m > 0 ? `${why} +${money(m)}` : why, 'big'); off(w, q); }
+function win(w, q, c, m, why) { cool(w, c, q.k); mark(c, 'isl'); if (m > 0) { c.m += m; w.emit('snd', { to: c.id, n: 'cash', job: 1 }); gain(w, c, q.k === 'kill' ? 80 : 30); } w.note(c, m > 0 ? `${why} +${money(m)}` : why, 'big'); off(w, q); }
 function lose(w, q, c, why, quit) {
   if (c) { cool(w, c, q.k); w.note(c, quit ? why : `부탁 실패: ${why}`, 'bad'); } if (!q.by) return off(w, q); const o = w.chars.get(q.by); tidy(w, q); if (q.k === 'call' && !o?.il?.sk || !o) return off(w, q); Object.assign(q, { to: 0, s: 0, u: 0, ...(q.k === 'toss' ? { n: 2 } : { ex: ['', '', ''], op: 0 }) }); if (q.k === 'toss') w.note(o, `${c ? c.n + ' 님이 ' : ''}꾸러미를 못 넣었습니다. 맡을 사람을 다시 찾습니다.`, 'bad');
 }

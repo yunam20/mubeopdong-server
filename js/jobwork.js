@@ -23,3 +23,14 @@ export const JOBW = {
   hoboking: { v: '빈 병 줍기', vs: [['상납금 걷기'], ['명당자리 살피기'], ['쓰레기통 뒤지기']], at: 'poi', d: 1.2, b: 19, r: 0.65, near: 1, s: '빈 병을 주워 팝니다. 식구들이 벌어 온 돈의 몫은 월급날에 들어옵니다.' },
 };
 export const WKB = .06, WKX = 5; // 이어서 할 때마다 6%, 다섯 번까지
+export const REST = { ok: 30, bad: 35 };
+const title = {
+  citizen: '동네 해결사', police: '수사관', chief: '수사 지휘관', mayor: '행정관', gundealer: '무기 감정사',
+  gangster: '행동대장', mobboss: '협상가', thief: '금고 전문가', hitman: '해결사', medic: '전문의', cook: '주방장',
+  guard: '경호대장', miner: '채굴 반장', hobo: '거리 안내인', hoboking: '골목 대장', boxer: '챔피언', ninja: '잠입 전문가',
+  pirate: '항해사', scient: '연구원', gnome: '보물지기', addict: '지하 안내인'
+};
+export const position = (j, r) => r < 2 ? '수습' : (r >= 8 ? '전설의 ' : r >= 5 ? '베테랑 ' : '') + (title[j] || '일꾼');
+export const workRest = (j, r) => (['hobo', 'addict', 'gnome', 'mobboss', 'gundealer'].includes(j) ? 24 : REST.ok) - (r >= 8 ? 8 : r >= 5 ? 5 : 0);
+export const selectDelay = r => r >= 8 ? 90 : r >= 5 ? 150 : 240;
+export const privileges = (j, r) => r < 2 ? '숙련도 2부터 다음 일감을 고를 수 있습니다.' : `할 일에서 일감 선택 · 재지정 ${selectDelay(r)}초 · 휴식 ${workRest(j, r)}초${r >= 5 ? ' · 손작업 난이도 -1' : ''}`;

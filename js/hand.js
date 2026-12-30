@@ -20,13 +20,13 @@ export const woundOf = t => { const k = t.hwp || '', g = WEAPONS[k]; return g?.g
 
 { const o = World.prototype.progress; World.prototype.progress = function (c, k, d, a, label, H) {
   o.call(this, c, k, d, a, label); H ||= HAND[k]; if (!H || !this.hands || c.bot || !c.pg) return; const p = c.pg, lv = H.lv ? typeof H.lv === 'function' ? H.lv(this, c, a) : H.lv : 1;
-  p.h = H.h; p.s = 1 + Math.floor(Math.random() * 1e6); p.lv = Math.max(1, Math.min(5, lv)); p.t0 = r2(this.t); p.mn = H.mn || 1; p.d = 9999; if (H.o) p.o = H.o;
+  p.h = H.h; p.s = 1 + Math.floor(Math.random() * 1e6); if (p.s === c._handSeed) p.s = p.s % 1e6 + 1; c._handSeed = p.s; p.lv = Math.max(1, Math.min(5, lv)); p.t0 = r2(this.t); p.mn = H.mn || 1; p.d = 9999; if (H.o) p.o = H.o;
   if (k === 'heal') p.o = { w: woundOf(this.chars.get(a) || {}) }; if (c.j === 'thief' && ['lock', 'code', 'pry', 'grab'].includes(p.h)) p.th = 1;
 }; }
 const fin = (w, c, q) => { const p = c.pg; p.q = num(q, 0, 1, .5); p.at = Math.max(w.t, p.t0 + p.mn); };
 ACT.hdone = (w, c, q, round, mask) => {
   const p = c.pg; if (!p?.h || p.at) return;
-  if (round !== undefined && (p.h !== 'iload' || round !== p.s)) return;
+  if (round !== undefined && round !== p.s) return;
   if (p.h === 'iload') {
     const kg = loadWeight(p.o, mask);
     if (round !== p.s || kg === null) {
@@ -37,11 +37,12 @@ ACT.hdone = (w, c, q, round, mask) => {
     q = loadScore(kg - p.o.t);
     p.kg = kg;
   }
+  if (!Number.isFinite(q) || q < 0 || q > 1) return;
   fin(w, c, q);
 };
 // 손이 미끄러졌을 때: 소리가 나고, 도구가 상하고, 들킬 수도 있다
-ACT.hbad = (w, c, n) => {
-  const p = c.pg; if (!p?.h || p.at || w.t - (c.skT || -9) < .25) return; c.skT = w.t; p.bad = (p.bad || 0) + 1; const x = ['pick', 'pry', 'hdoor'].includes(p.k) ? doors[p.a] : p.k === 'hack' ? w.ents.get(p.a) : null, X = x || c;
+ACT.hbad = (w, c, n, round) => {
+  const p = c.pg; if (!p?.h || p.at || round !== undefined && round !== p.s || w.t - (c.skT || -9) < .25) return; c.skT = w.t; p.bad = (p.bad || 0) + 1; const x = ['pick', 'pry', 'hdoor'].includes(p.k) ? doors[p.a] : p.k === 'hack' ? w.ents.get(p.a) : null, X = x || c;
   w.snd({ frod: 'squeak', lock: 'locked', code: 'beepno', pry: 'im_wood', dial: 'locked', pan: 'pop', mix: 'glass', ptplate: 'im_metal', ptcash: 'im_metal', ptrock: 'im_metal' }[p.h] || 'bad', X.x, X.z); HOOK.noise?.(w, c, { lock: 14, pry: 26, code: 8, dial: 10 }[p.h] || 4);
   if (p.h === 'lock' && Math.random() < .22) { c.inv.pick--; if (!(c.inv.pick > 0)) { delete c.inv.pick; c.pg = null; return w.note(c, '락픽이 모두 부러졌습니다.', 'bad'); } w.note(c, `락픽이 부러졌습니다. ${c.inv.pick}개 남음`, 'bad'); }
   if ((p.h === 'lock' || p.h === 'code' || p.h === 'pry') && Math.random() < .3) w.crime(c, p.k === 'hack' ? '키패드 해킹' : '무단 침입 시도', 70);
@@ -49,6 +50,6 @@ ACT.hbad = (w, c, n) => {
   HOOK.hbad?.(w, c, p, n);
 };
 // sim.js 의 매 틱에서 부른다. 끝났으면 true
-export const handTick = (w, c, p) => { if (w.t - p.t0 > 150) { c.pg = null; w.note(c, '너무 오래 걸려 그만뒀습니다.', 'bad'); return false; } if (!p.at || w.t < p.at) return false; c.hq = p.q; return true; };
+export const handTick = (w, c, p) => { if (w.t - p.t0 > 150) { c.pg = null; if (c.il?.bz) c.il = { ...c.il, bz: '' }; w.note(c, '너무 오래 걸려 그만뒀습니다.', 'bad'); return false; } if (!p.at || w.t < p.at) return false; if (p.h === 'wire' && p.k !== 'gig' && p.q < .45) { c.pg = null; w.note(c, '배선을 잘못 잘랐거나 시간이 지났습니다. 선을 따라 다시 확인하세요.', 'bad'); return false; } c.hq = p.q; return true; };
 HOOK.hand = handTick; HOOK.grade = gradeOf;
 void ENTS; void zone; void DONE;

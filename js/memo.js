@@ -8,15 +8,28 @@ import { BJOB } from './ai.js';
 import { up } from './play6.js';
 import { tempOf } from './talkdata.js';
 import { HOMES, routine, callCops } from './home.js';
+import { milestone, reputation } from './reputation.js';
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), cl = (v, a, b) => Math.max(a, Math.min(b, v)), bot = f => f && f.bot === 1 && !f.zb && f.n;
 export const rel = (c, f) => c.rl?.[f.n] || [0, 0, '', 0]; const base = (w, c, f) => (c.gg && c.gg === f.gg ? 18 : c.gg && f.gg ? -14 : 0) + (w.gov(c) && w.gov(f) ? 12 : 0);
-HOOK.trust = (w, c, f) => !bot(f) || c.bot ? 0 : cl(rel(c, f)[0] + base(w, c, f), -100, 100); HOOK.fear = (w, c, f) => !bot(f) || c.bot ? 0 : rel(c, f)[1];
+export const trustScore = (w, c, f) => !bot(f) || c.bot ? 0 : cl(rel(c, f)[0] + base(w, c, f) + reputation(c), -100, 100); HOOK.trust = trustScore; HOOK.fear = (w, c, f) => !bot(f) || c.bot ? 0 : rel(c, f)[1];
 HOOK.rel = (w, c, f, n, why, fr = 0) => {
   if (!bot(f) || c.bot || !n && !why && !fr) return; const R = c.rl ||= {}, o = R[f.n] || [0, 0, '', 0], k = n > 0 ? 1 - Math.max(0, o[0]) / 160 : 1; const t = cl(Math.round(o[0] + n * k), -100, 100); c.rl = { ...R, [f.n]: [t, cl(Math.round(o[1] + fr), 0, 100), why || o[2], r2(w.t)] }; const K = Object.keys(c.rl); if (K.length > 32) { K.sort((a, b) => Math.abs(c.rl[a][0]) - Math.abs(c.rl[b][0])); delete c.rl[K[0]]; }
   if (why && Math.abs(n) >= 10 && w.t - (c._rlN?.[f.n] || -99) > 6) { (c._rlN ||= {})[f.n] = w.t; w.note(c, `${josa(f.n, '이')} 기억합니다: ${why}`, n > 0 ? 'good' : 'bad'); }
-  for (const [v, m] of [[40, '이제 단골 대접을 해 줍니다'], [70, '이제 친구로 여깁니다. 싸움이 나면 도와줍니다']]) if (o[0] < v && t >= v) { w.note(c, `${f.n} 님이 ${m}.`, 'big'); ping(w, c, 'win'); } if (o[0] > -55 && t <= -55) w.note(c, `${f.n} 님이 원한을 품었습니다. 밤길을 조심하세요.`, 'bad');
+  const prior = cl(o[0] + base(w, c, f) + reputation(c), -100, 100), now = trustScore(w, c, f);
+  for (const [v, m] of [[40, '이제 단골 대접을 해 줍니다'], [70, '이제 친구로 여깁니다. 싸움이 나면 도와줍니다']]) if (prior < v && now >= v) { w.note(c, `${f.n} 님이 ${m}.`, 'big'); ping(w, c, 'win'); } if (prior > -55 && now <= -55) w.note(c, `${f.n} 님이 원한을 품었습니다. 밤길을 조심하세요.`, 'bad');
 };
-HOOK.gigdone = (o => (w, c, g, q, f) => { o?.(w, c, g, q, f); if (f) HOOK.rel(w, c, f, Math.round(5 + q * 9), `${g.n} 일을 ${q > .75 ? '아주 잘해 줌' : q > .45 ? '도와줌' : '대충 해 줌'}`); })(HOOK.gigdone);
+HOOK.gigdone = (o => (w, c, g, q, f) => {
+  o?.(w, c, g, q, f);
+  if (c.bot || !c._g || c.gig !== g || c._g.recorded) return;
+  c._g.recorded = 1;
+  if (q >= .9) milestone(w, c, 'craft');
+  if (!f) return;
+  if (q >= .8 && trustScore(w, c, f) >= 70 && !c._g.G.cr && !(c.wt > 0)) {
+    const tip = Math.min(45, Math.round(g.m * .1));
+    if (tip > 0) { c.m += tip; w.note(c, `${f.n} 님의 친구 보너스 +$${tip}`, 'good'); }
+  }
+  HOOK.rel(w, c, f, Math.round(5 + q * 9), `${g.n} 일을 ${q > .75 ? '아주 잘해 줌' : q > .45 ? '도와줌' : '대충 해 줌'}`);
+})(HOOK.gigdone);
 HOOK.gigfail = (o => (w, c, f) => { o?.(w, c, f); HOOK.rel(w, c, f, -7, '부탁한 일을 망침'); })(HOOK.gigfail);
 
 // ---------- 무엇을 기억하나 ----------

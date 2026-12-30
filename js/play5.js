@@ -1,7 +1,7 @@
 // 은행 강도와 시 금고: 경비가 지키고, 드릴이 걸리고, 버틸수록 특공대가 몰려온다
 import { ONEH, SPOTS, HP, money, ugz, zone, pkv, WEAPONS } from './data.js';
 import { doors } from './world.js';
-import { ACT, DONE, HOOK, rnd, pick, r2, spend, inRect, stars } from './sim.js';
+import { ACT, DONE, HOOK, rnd, pick, r2, spend, inRect, stars, doorInUse, nearDoor } from './sim.js';
 import { spot, ping, ach, gain, track, bump } from './play3.js';
 import { openAt } from './play4.js';
 import { guard, squad, dismiss, HOSTILE } from './guard.js';
@@ -37,9 +37,13 @@ const lost = (w, c) => { // 쓰러지거나 잡힌 사람
   if (inOn(w, c)) { const b = w.bkr; b.out = [...b.out, c.id]; const l = team(w); if (!l.length) endB(w, '은행 강도가 제압됐습니다.'); else for (const q of l) w.note(q, `${c.n} 님이 잡혔습니다. 남은 사람 ${l.length}명`, 'bad'); }
   const q = w.ctr; if (q?.by === c.id && !q.dn) { if (q.al) w.all('시 금고 강도가 제압됐습니다. 금고는 5분 동안 잠깁니다.', 'big'); w.vaultT = r2(Math.max(w.vaultT || 0, w.t + 300)); w.ctr = null; w._c = null; }
 };
+export const bankBusy = (w, me, index) => {
+  for (const c of w.chars.values()) if (c.id !== me.id && c.pg?.k === 'hs' && (index == null ? c.pg.a?.id === 'bkd' : c.pg.a?.id === 'bks' && c.pg.a.i === index)) return true;
+  return false;
+};
 HOOK.hs2 = (w, c, s) => {
-  if (s.id === 'bkd') { const b = w.bkr; if (!joinB(w, c)) return 1; if (b?.s === 'drill') { w.progress(c, 'hs', 3, { id: 'bkd' }, '드릴 고치는 중'); w.snd('hammer', c.x, c.z); return 1; } if (w.bvT > w.t) { w.note(c, `금고가 잠겼습니다. ${Math.ceil((w.bvT - w.t) / 60)}분 뒤에 다시 열 수 있습니다.`, 'bad'); return 1; } if (w.dr[BD].o) return 1; if (!c.inv.pdril) { w.note(c, '휴대용 드릴이 필요합니다. 지하 암시장에서 팝니다.', 'bad'); return 1; } w.progress(c, 'hs', 4, { id: 'bkd' }, '드릴 다는 중'); return 1; }
-  if (s.id === 'bks') { if (!joinB(w, c)) return 1; w.progress(c, 'hs', BANKW.grab * (1 - .14 * pkv(c, 'fingers')), { id: 'bks', i: s.i }, '돈 쓸어 담는 중'); return 1; } return 0;
+  if (s.id === 'bkd') { const b = w.bkr; if (bankBusy(w, c)) { w.note(c, '다른 사람이 드릴을 만지고 있습니다.'); return 1; } if (!joinB(w, c)) return 1; if (b?.s === 'drill') { w.progress(c, 'hs', 3, { id: 'bkd' }, '드릴 고치는 중'); w.snd('hammer', c.x, c.z); return 1; } if (w.bvT > w.t) { w.note(c, `금고가 잠겼습니다. ${Math.ceil((w.bvT - w.t) / 60)}분 뒤에 다시 열 수 있습니다.`, 'bad'); return 1; } if (w.dr[BD].o) return 1; if (!c.inv.pdril) { w.note(c, '휴대용 드릴이 필요합니다. 지하 암시장에서 팝니다.', 'bad'); return 1; } w.progress(c, 'hs', 4, { id: 'bkd' }, '드릴 다는 중'); return 1; }
+  if (s.id === 'bks') { if (bankBusy(w, c, s.i)) { w.note(c, '다른 사람이 이 돈을 담고 있습니다.'); return 1; } if (!joinB(w, c)) return 1; w.progress(c, 'hs', BANKW.grab * (1 - .14 * pkv(c, 'fingers')), { id: 'bks', i: s.i }, '돈 쓸어 담는 중'); return 1; } return 0;
 };
 HOOK.done2 = (w, c, a) => {
   if (a.id === 'bkd') { const b = w.bkr; if (b) { if (b.jam) { b.jam = 0; w.snd('engine', c.x, c.z); } return 1; } if (!c.inv.pdril || w.bvT > w.t) return 1; if (!--c.inv.pdril) delete c.inv.pdril; robBank(w, c, 'drill'); w.snd('engine', c.x, c.z); w.note(c, '드릴이 돌아갑니다. 걸리면 고치고, 뚫릴 때까지 버티세요. 쓰러지면 끝입니다.', 'big'); return 1; }
@@ -62,9 +66,9 @@ function hunt(w, dt) {
   const q = l.filter(c => !(w.bkr?.al && inOn(w, c)) && !(w.ctr?.al && w.ctr.by === c.id)); if (!q.length) { w._hw = Math.min(w._hw ?? 12, 12); return; } if ((w._hw = (w._hw ?? 12) - dt) > 0) return; w._hw = 36; if (n > 3) return; const c = pick(q); siege(w, [c.x, c.z], 3, [4, 3, 3], 'wsw'); w.snd('siren', c.x, c.z);
 }
 // 이 두 문은 락픽이나 쇠지렛대로 못 연다
-const block = (k, f) => { const o = ACT[k]; ACT[k] = (w, c, i, ...p) => { if (i === BD && BD >= 0) return w.note(c, '두꺼운 금고 문입니다. 휴대용 드릴로만 열립니다.', 'bad'); if (i === HD && HD >= 0) return f(w, c, i); return o(w, c, i, ...p); }; };
-const eLock = (w, c, i) => { const d = doors[i]; if (!w.dr[i].l || c.pg || D(c, d.x, d.z) > 3.4) return; if (!c.inv.crack) return w.note(c, '전자 자물쇠입니다. 키패드 크래커가 필요합니다.', 'bad'); w.progress(c, 'hdoor', 18, i, '전자 자물쇠 해킹 중'); w.crime(c, '시청 침입', 90); }; block('pick', eLock); block('pry', eLock);
-DONE.hdoor = (w, c, i) => { if (!c.inv.crack) return; if (!--c.inv.crack) delete c.inv.crack; w.dr[i].l = 0; w.dr[i].o = 1; w.dr[i].t = w.t + 60; w.snd('beepok', doors[i].x, doors[i].z); w.note(c, '금고실이 열렸습니다. 문 경보가 울립니다!', 'big'); w.snd('alarm', doors[i].x, doors[i].z); w.crime(c, '금고실 침입', 120, 1); for (const g of squad(w, 'hall')) g.ai?.alarm(c, 1); };
+const block = (k, f) => { const o = ACT[k]; ACT[k] = (w, c, i, ...p) => { if (typeof i !== 'number' || !Number.isInteger(i)) return; if (i === BD && BD >= 0) return w.note(c, '두꺼운 금고 문입니다. 휴대용 드릴로만 열립니다.', 'bad'); if (i === HD && HD >= 0) return f(w, c, i); return o(w, c, i, ...p); }; };
+const eLock = (w, c, i) => { const d = doors[i]; if (!w.dr[i].l || c.pg || D(c, d.x, d.z) > 3.4) return; if (doorInUse(w, i)) return w.note(c, '이미 다른 사람이 문을 열고 있습니다.'); if (!c.inv.crack) return w.note(c, '전자 자물쇠입니다. 키패드 크래커가 필요합니다.', 'bad'); w.progress(c, 'hdoor', 18, i, '전자 자물쇠 해킹 중'); w.crime(c, '시청 침입', 90); }; block('pick', eLock); block('pry', eLock);
+DONE.hdoor = (w, c, i) => { if (!c.inv.crack || !nearDoor(w, c, i)) return; if (!w.dr[i].l || w.dr[i].o) return w.note(c, '이미 금고실 문이 열려 있습니다.'); if (!--c.inv.crack) delete c.inv.crack; w.dr[i].l = 0; w.dr[i].o = 1; w.dr[i].t = w.t + 60; w.snd('beepok', doors[i].x, doors[i].z); w.note(c, '금고실이 열렸습니다. 문 경보가 울립니다!', 'big'); w.snd('alarm', doors[i].x, doors[i].z); w.crime(c, '금고실 침입', 120, 1); for (const g of squad(w, 'hall')) g.ai?.alarm(c, 1); };
 ACT.bvault = () => { };
 
 // ---------- 시 금고: 다이얼 세 개 ----------

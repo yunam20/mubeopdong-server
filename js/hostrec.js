@@ -48,7 +48,8 @@ export function drop(w, r) { // 맡아 둔 집과 물건을 놓아준다. 물건
 }
 export function attach(w, r, pe) {
   const c = w.addChar({ id: r.id, n: r.n, cl: r.cl, pe, m: r.m, hu: r.hu, lic: r.lic }); w.ni = Math.max(w.ni, r.id + 1); const J = JOBS[r.j], ok = J && r.j !== 'citizen' && !J.vote && r.j !== 'hoboking' && w.count(r.j) < J.max; if (ok) c.j = r.j;
-  ACT.prof(w, c, { ...copy(r.p), lh: r.l }); c.pfd = 1; c.inv = copy(r.inv) || {}; c.am = copy(r.am) || {}; if (J && !ok) for (const g of J.gear || []) { delete c.inv[g]; delete c.am[g]; } w.gear(c, 0); Object.assign(c, copy(r.bag));
+  c.inv = copy(r.inv) || {}; c.am = copy(r.am) || {}; if (J && !ok) for (const g of J.gear || []) { delete c.inv[g]; delete c.am[g]; } w.gear(c, 0); Object.assign(c, copy(r.bag));
+  ACT.prof(w, c, { ...copy(r.p), lh: r.l }); c.pfd = 1;
   let home = 0; for (const p in r.pr) if (w.pr[p] && (!w.pr[p].o || w.pr[p].o === c.id)) { w.pr[p] = { ...r.pr[p], o: c.id }; home++; } for (const [id, k, x, y, z, yw, , hp, d] of r.en) if (ENTS[k] && !w.ents.has(id)) { w.ents.set(id, { id, k, x, y, z, yw, o: c.id, hp, d: copy(d) }); w.ni = Math.max(w.ni, id + 1); } w.dirty = true;
   if (!(c.ja > 0)) {
     const P = PROPS.find(p => r.pr[p.id] && r.x > p.r[0] && r.x < p.r[2] && r.z > p.r[1] && r.z < p.r[3]);

@@ -17,12 +17,24 @@ export const FISH = [
 ];
 // ---------- 모으기 ----------  셋 중 하나, 셋 중 둘, 전부 모을 때마다 상금. 전부 모으면 퍼크 점수도 1점
 const T3 = (T, k, x) => ({ ids: () => Object.keys(T).filter(x || (() => true)), has: (c, i) => !!c.ow?.[k]?.includes(i) });
+export const KEEPS = {
+  craft: ['장인의 공구함', 'm:toolch', '일감 평가 90점 이상', 5],
+  friend: ['친구들의 연락처', 'm:phone', '서로 다른 주민과 친구 되기', 3],
+  master: ['명인의 금괴', 'm:hgold1', '한 직업에서 숙련도 8 달성', 1],
+  case: ['현장 감시 카메라', 'm:cam', '단서 3개 이상 모은 사건 해결', 1],
+  medic: ['생명의 구급함', 'm:medbox', '쓰러진 환자 치료 80점 이상', 3],
+  heist: ['그림자 금고', 'm:safe', '수배 없이 빈집 털이 완료', 2],
+  catch: ['수중 보물 상자', 'm:hcrate', '눈이 셋인 붕어나 가라앉은 보물 상자 낚기', 1],
+  shop: ['첫 지점 계산대', 'm:cashreg', '2단계 사업장에서 납품 대금 받기', 3],
+  guard: ['수호자의 방탄복', 'g:vest2', '재산 피해 없이 내 집 습격 방어', 1],
+};
 export const COLS = {
   fish: { n: '낚은 것', b: 1500, d: '하수도와 바다에서 나오는 것이 다릅니다. 제일 큰 것의 크기도 적힙니다.', ids: () => FISH.map((_, i) => String(i)), has: (c, i) => !!c.fd?.[i] },
   job: { n: '직업 숙련', b: 6000, d: '직업마다 숙련도 5를 넘기면 칸이 찹니다.', ids: () => COLS.job.l, has: (c, i) => jrank(c, i) >= 5, l: [] },
   gun: { n: '다뤄 본 무기', b: 8000, d: '한 번이라도 손에 넣은 무기를 적어 둡니다. 사든, 줍든, 뺏든 됩니다.', ids: () => COLS.gun.l, has: (c, i) => !!c.ow?.u?.includes(i), l: [] },
   s: { n: '총 색', b: 5000, d: '상자에서 나오거나, 어려운 일을 해내면 받습니다.', ...T3(SKINS, 's') }, h: { n: '모자', b: 4000, d: '꾸미기에서 사거나 상자에서 나옵니다.', ...T3(HATS, 'h') }, p: { n: '동물', b: 8000, d: '사거나, 상자에서 나오거나, 달에서 데려옵니다.', ...T3(PETS, 'p') },
   v: { n: '탈것', b: 1000, d: '손수레부터 비행접시까지. 한 번 사면 계속 내 것입니다.', ...T3(VEHS, 'v') }, b: { n: '등에 메는 것', b: 5000, d: '싸움에 보탬은 안 됩니다. T 를 눌러 보세요.', ...T3(BACKS, 'b') },
+  keep: { n: '기념품', b: 3200, d: '동네에서 쌓은 기록으로 받는 기념품입니다. 조건을 채우면 자동으로 보관합니다.', ids: () => Object.keys(KEEPS), has: (c, i) => (c.ledger?.marks?.[i] || 0) >= KEEPS[i][3] },
 };
 export const COLT = ['', '3분의 1을', '3분의 2를', '전부'], COLK = Object.keys(COLS), colN = (c, k) => COLS[k].ids().reduce((n, i) => n + (COLS[k].has(c, i) ? 1 : 0), 0), colAt = (k, t) => { const n = COLS[k].ids().length; return t >= 3 ? n : Math.ceil(n * t / 3); }, colTier = (c, k) => { const n = colN(c, k); return n >= colAt(k, 3) ? 3 : n >= colAt(k, 2) ? 2 : n >= colAt(k, 1) ? 1 : 0; }, colPay = (k, t) => COLS[k].b * [0, 1, 3, 10][t];
 // 레벨 말고 따로 얻은 퍼크 점수

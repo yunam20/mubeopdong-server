@@ -2,7 +2,7 @@
 // 길: 2번 방 포스터 뒤 땅굴(소리), 1번과 3번 방 환풍구(눈), 간수 허리의 열쇠(손). 밖에서는 친구가 뒷벽을 허물거나 줄톱을 넣어 준다
 // c.jd 는 모두에게 보이는 상태, _ 로 시작하는 것과 w._j 는 방장만 안다
 import { CELLS, DEN, ENTS, SPOTS, WEAPONS, money, zone } from './data.js';
-import { World, ACT, DONE, HOOK, BAIL, rnd, pick, r2, num, inRect, spend, stars } from './sim.js';
+import { World, ACT, DONE, HOOK, BAIL, rnd, pick, r2, num, clean, inRect, spend, stars } from './sim.js';
 import { doors } from './world.js';
 import { Brain, BJOB } from './ai.js';
 import { npc } from './play6.js';
@@ -95,8 +95,14 @@ function settle(w, c, by, o = {}) {
   const cf = {}; c._cb = c.bagv ? c.bagv - (by ? Math.round(c.bagv * .25) : 0) : 0; for (const k in WEAPONS) if (c.inv[k]) cf[k] = [c.inv[k], c.am[k] || 0]; o.call(this, c, by, L); for (const k in cf) if (c.inv[k] || k === 'moon' || k === 'bomb' || WEAPONS[k].ch) delete cf[k]; c._cf = Object.keys(cf).length ? cf : null; if (HOOK.isle?.(this, c, by, c._esc && this.t - c._esc < 180)) return; settle(this, c, by);
 }; }
 // 나갔다 들어와도 형기가 남는다 (같이 하기)
-export const jailRec = c => c?.ja > 1 ? { ja: Math.round(c.ja), jl: c.jl || 1, js: c.jd?.s || 0, jw: Math.round(c.jd?.w || 0) } : {};
-{ const o = ACT.prof; ACT.prof = (w, c, p) => { const was = c.pfd; o(w, c, p); const l = p?.lh; if (was || !l || typeof l !== 'object' || !(num(l.ja, 0, 240) > 1) || c.ja > 0) return; w.unwant(c); c.jl = Math.round(num(l.jl, 1, 3, 1)); c.ja = num(l.ja, 0, 240); w.teleport(c, ...CELLS[(w.count2 = (w.count2 | 0) + 1) % 3]); settle(w, c, null, { s: Math.round(num(l.js, c.ja, 240, c.ja)), w: num(l.jw, 0, 240) }); w.note(c, '나가 있어도 형기는 줄지 않습니다.', 'bad'); }; }
+export const jailRec = c => c?.ja > 1 ? { jwhy: c.jwhy || '', ja: Math.round(c.ja), jl: c.jl || 1, js: c.jd?.s || 0, jw: Math.round(c.jd?.w || 0) } : c?.cg > 0 ? { cg: c.cg, jwhy: c.pendingCrime || '', gdk: c._gdk ? 1 : 0 } : {};
+{ const o = ACT.prof; ACT.prof = (w, c, p) => { const was = c.pfd; o(w, c, p); const l = p?.lh; if (was || !l || typeof l !== 'object' || c.ja > 0) return;
+  if (!l.ils && num(l.cg, 0, 3) > 0) {
+    c.pendingCrime = clean(l.jwhy, 36) || '수배 중 제압'; c._gdk = l.gdk ? 1 : 0;
+    return w.jail(c, null, Math.round(num(l.cg, 1, 3)));
+  }
+  if (!(num(l.ja, 0, 240) > 1)) return;
+  c.jwhy = clean(l.jwhy, 36); w.unwant(c); c.jl = Math.round(num(l.jl, 1, 3, 1)); c.ja = num(l.ja, 0, 240); w.teleport(c, ...CELLS[(w.count2 = (w.count2 | 0) + 1) % 3]); settle(w, c, null, { s: Math.round(num(l.js, c.ja, 240, c.ja)), w: num(l.jw, 0, 240) }); w.note(c, '나가 있어도 형기는 줄지 않습니다.', 'bad'); }; }
 
 // ---------- 달아나기 ----------
 export function escape(w, c, how) {
@@ -117,7 +123,7 @@ ACT.jvent = (w, c) => {
   if (e.d.u > w.t) { const q = M.some(o => D2(o, e.x, e.z) < 2.6); w.progress(c, 'jclimb', q ? 1 : 4, i, q ? '받쳐 줘서 올라가는 중' : '환풍구로 기어오르는 중'); return; }
   if ((e.d.n || 0) + M.filter(o => o.pg?.k === 'jvent').length >= BOLTS) return w.note(c, '남은 나사가 없습니다.'); const t = c.jd?.t === 1; w.progress(c, 'jvent', t ? 3 : 5, i, '나사 푸는 중', { h: 'bolt', mn: 1.2, lv: t ? 1 : 3, o: { n: e.d.n || 0, t: t ? 1 : 0 } }); w.snd('pick', c.x, c.z);
 };
-DONE.jvent = (w, c, i) => { const e = fx(w, 'jvent', i); if (!e || !(c.ja > 0) || e.d.u > w.t) return; e.d.n = Math.min(BOLTS, (e.d.n || 0) + 1); J(w).mt[i] = w.t; w.snd('casing', e.x, e.z); noise(w, i, e.x, e.z, 5, 14); if (e.d.n < BOLTS) return w.note(c, `나사 ${BOLTS - e.d.n}개 남았습니다.`, 'good'); e.d.u = r2(w.t + 25); w.snd('im_metal', e.x, e.z); for (const o of mates(w, i)) w.note(o, '환풍구가 열렸습니다.', 'good'); };
+DONE.jvent = (w, c, i) => { const e = fx(w, 'jvent', i); if (!e || !(c.ja > 0) || e.d.u > w.t) return; if ((c.hq ?? 1) < .5) return w.note(c, '나사가 헛돌았습니다. 바늘이 빨간 칸에 닿기 전에 놓으세요.', 'bad'); e.d.n = Math.min(BOLTS, (e.d.n || 0) + 1); J(w).mt[i] = w.t; w.snd('casing', e.x, e.z); noise(w, i, e.x, e.z, 5, 14); if (e.d.n < BOLTS) return w.note(c, `나사 ${BOLTS - e.d.n}개 남았습니다.`, 'good'); e.d.u = r2(w.t + 25); w.snd('im_metal', e.x, e.z); for (const o of mates(w, i)) w.note(o, '환풍구가 열렸습니다.', 'good'); };
 DONE.jclimb = (w, c, i) => { const e = fx(w, 'jvent', i); if (c.ja > 0 && e?.d.u > w.t) { w.snd('hatch', c.x, c.z); escape(w, c, 'vent'); } };
 // 열쇠: 간수가 창살 앞에 섰을 때 허리춤에서 빼낸다. 딴 사람이 말을 걸어 주면 훨씬 쉽다
 ACT.jkey = (w, c) => { const g = guard(w), j = J(w); if (!g || !(c.ja > 0) || c.pg || c.jd?.k || c.jd?.tr || no(w, c)) return; if (!j.gk) return w.note(c, '허리에 열쇠가 없습니다.'); if (w.dist(c, g) > 2.25) return w.note(c, '손이 안 닿습니다.', 'bad'); w.progress(c, 'jkey', 3.4, g.id, '열쇠 빼내는 중', { h: 'grab', mn: 1.3, lv: j.talk?.a && j.talk.id !== c.id ? 1 : 3 }); };
@@ -131,7 +137,7 @@ DONE.jlock = (w, c) => { if (!c._cf || D2(c, -4.2, -18.42) > 2.8) return; const 
 // ---------- 방 안에서 하는 일 ----------
 export const cutLeft = c => c.jd ? Math.max(0, c.jd.s * .6 - c.jd.w) : 0; // 노역으로 줄일 수 있는 시간은 형기의 6할까지
 ACT.jwork = (w, c) => { const i = cellOf(c.x, c.z), e = i >= 0 && fx(w, 'jpress', i); if (!e || !(c.ja > 0) || c.pg || c.jd?.tr || D2(c, e.x, e.z) > 2.3 || no(w, c)) return; if (cutLeft(c) < 1) return w.note(c, '오늘 할 일은 다 했습니다.'); w.progress(c, 'jwork', 6.5, i, '번호판 찍는 중', { h: 'plate', mn: 3.5, lv: 1 + Math.min(3, Math.round(c.jd.w / 9)) }); };
-DONE.jwork = (w, c) => { if (!(c.ja > 0) || !c.jd) return; const n = r2(Math.min(cutLeft(c), c.ja - .3, 3 + 9 * num(c.hq ?? .8, 0, 1, .5))); if (!(n > 0)) return; c.jd = { ...c.jd, w: r2(c.jd.w + n) }; c.ja = r2(Math.max(.3, c.ja - n)); ping(w, c, 'good'); w.note(c, `형기 ${Math.round(n)}초를 줄였습니다.`, 'good'); gain(w, c, 3); };
+DONE.jwork = (w, c) => { if (!(c.ja > 0) || !c.jd) return; if ((c.hq ?? 1) < .5) return w.note(c, '번호판 작업은 50점부터 형기가 줄어듭니다.', 'bad'); const n = r2(Math.min(cutLeft(c), c.ja - .3, 3 + 9 * num(c.hq ?? .8, 0, 1, .5))); if (!(n > 0)) return; w.emit('snd', { to: c.id, n: 'ding', job: 1 }); c.jd = { ...c.jd, w: r2(c.jd.w + n) }; c.ja = r2(Math.max(.3, c.ja - n)); ping(w, c, 'good'); w.note(c, `형기 ${Math.round(n)}초를 줄였습니다.`, 'good'); gain(w, c, 3); };
 ACT.jhide = (w, c, k) => { const i = cellOf(c.x, c.z), e = i >= 0 && ['jtoi', 'jpress'].includes(k) && fx(w, k, i); if (!e || !(c.ja > 0) || !c.jd?.t || D2(c, e.x, e.z) > 2.4) return; if (c.jd.t === 1) { c.jd = { ...c.jd, t: 2, h: k, hc: i }; w.snd('place', e.x, e.z); return w.note(c, '줄톱을 숨겼습니다. 쓸 때는 다시 꺼내세요.'); } if (c.jd.h !== k || c.jd.hc !== i) return; c.jd = { ...c.jd, t: 1, h: '' }; w.snd('eq_blade', e.x, e.z); w.note(c, '줄톱을 꺼냈습니다.'); };
 export const sawUse = i => i === 1 ? '포스터 뒤 벽을 두 배 빨리 긁습니다' : '환풍구 나사를 빨리 풉니다'; // 가운데 방은 벽, 양옆 방은 환풍구
 const give = (w, c, m) => { c.jd = { ...c.jd, t: 1 }; ping(w, c, 'eq_blade'); w.note(c, m, 'good'); w.note(c, `줄톱: ${sawUse(cellOf(c.x, c.z))}. 뒤지기 전에 변기나 번호판 기계에 숨기세요.`); };
@@ -232,7 +238,7 @@ function jailTick(w, dt) {
   if (!P.length && !near && j.idle > 45 && !j.g && !j.o) return; people(w, j, P, near, dt); const g = guard(w);
   for (const c of P) {
     c.jd ||= { c: Math.max(0, cellOf(c.x, c.z)), s: Math.round(c.ja), w: 0, in: cellOf(c.x, c.z) >= 0 ? 1 : 0 };
-    if (c.pg) { const p = c.pg; if (Math.hypot(c.x - p.x, c.z - p.z) > 1.3) { c.pg = null; w.note(c, '중단되었습니다.'); } else if (p.k === 'jkey' && (!g || w.dist(g, c) > 3)) { c.pg = null; w.note(c, '간수가 움직였습니다.', 'bad'); } else if (p.h ? HOOK.hand(w, c, p) : (p.e = r4(p.e + dt)) >= p.d) { if (!p.h) c.hq = undefined; c.pg = null; DONE[p.k]?.(w, c, p.a); if (!(c.ja > 0)) continue; } }
+    if (c.pg) { const p = c.pg; if (Math.hypot(c.x - p.x, c.z - p.z) > 1.3) { c.pg = null; w.note(c, '작업하던 자리에서 멀어져 중단됐습니다.'); } else if (p.k === 'jkey' && (!g || w.dist(g, c) > 3)) { c.pg = null; w.note(c, '간수가 움직였습니다.', 'bad'); } else if (p.h ? HOOK.hand(w, c, p) : (p.e = r4(p.e + dt)) >= p.d) { if (!p.h) c.hq = undefined; c.pg = null; DONE[p.k]?.(w, c, p.a); if (!(c.ja > 0)) continue; } }
     if (c.jd.tr) { escort(w, c, dt); continue; } if (c.bot) { inmate(w, j, c, dt); continue; } const i = cellOf(c.x, c.z);
     if (i < 0) { if (!c.jd.in) continue; if (!inRect(BLD, c.x, c.z, .3) || c.y > 3.2) { escape(w, c, 'door'); continue; } if (!c.jd.out) c.jd = { ...c.jd, out: 1 }; } else { if (!c.jd.in) c.jd.in = 1; if (c.jd.out) c.jd = { ...c.jd, out: 0 }; }
     if (!c._rc && c.jd.s >= 45 && c.ja < c.jd.s * .62) { c._rc = 1; if (g && !j.rc && w.t - j.rcT > 25 && !hcop(w, 30)) roll(w, g); } // 사람 경찰이 없으면 간수가 한 번 부른다

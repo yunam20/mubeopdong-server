@@ -16,6 +16,7 @@ const ART = {
 };
 const still = a => [...a.b.map(q => typeof q === 'string' ? [q] : q), ...(a.w || []).map(q => q.slice(0, 4)), ...(a.f ? [[a.f.m, ...a.f.p], ...(a.f.w ? [[a.f.w[0], a.f.p[0] + a.f.w[1], a.f.p[1] + a.f.w[2], a.f.p[2] + a.f.w[3]]] : [])] : []), ...(a.cr ? [['rv_bkc', a.cr[0], a.cr[1], a.cr[2]], ['rv_bkp', a.cr[4] + .04, a.cr[1], a.cr[2] - a.cr[3]], ['rv_bkp', -a.cr[4] - .04, a.cr[1], a.cr[2] + a.cr[3]]] : [])]; // 매장과 메뉴에서 세워 둔 모습
 const V = (id, o) => { const cz = o.cz || 0; return { art: ART[id], m: ART[id] ? still(ART[id]) : [], cz, seat: [o.at[1], o.at[2] - cz, o.at[0]], stand: o.foot ? 1 : 0, ...o }; };
+export const massOf = V => V.solid ? 1.23 : V === VEHS.moto ? 1.14 : V === VEHS.scoot ? 1.05 : V === VEHS.truckh ? .98 : V === VEHS.board ? .78 : V.foot ? .86 : .92;
 export const VEHS = {
   trol: V('trol', { n: '쇼핑 카트', price: 300, sp: 6.1, ac: 9, tn: 2.7, at: [0, 0, .93], cz: .93, two: [0, .55, -.12], nose: 1.55, half: .24, foot: 1, shove: 1, load: 1, h: [.2, 1.02, .47], d: '마트에서 누가 끌고 나온 카트. 사람을 태우고 힘껏 밀어 보내거나, 직접 올라타고 굴러갑니다.' }),
   truckh: V('truckh', { n: '손수레', price: 900, sp: 6, ac: 8, tn: 2.3, at: [0, 0, 1.5], cz: 1.5, two: [0, .6, -.12], nose: 2.42, half: .42, foot: 1, load: 1, dump: 1, h: [.2, .96, 1.05], d: '짐이나 사람을 싣고 밉니다. 무거운 짐을 실어도 안 느려집니다. 급하게 꺾으면 쏟아집니다.' }),

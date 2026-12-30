@@ -1,5 +1,6 @@
 // 병원과 의사. 쓰러진 사람은 의사를 부르고, 의사는 달려가 상처에 맞는 손놀림으로 살린다
 // 병실 환자는 진찰해서 병을 맞히고 약을 짓거나 수술한다. 약을 지어 팔고, 수배자를 몰래 치료해 줄 수도 있다
+import { milestone } from './reputation.js';
 // 털이·은행·시청·대금고·달 보스·투기장에서 쓰러진 사람과 수배자는 부를 수 없다. 거기서는 예전 규칙 그대로다
 import { ENTS, PROPS, WEAPONS, money, zone } from './data.js';
 import { doors } from './world.js';
@@ -128,7 +129,7 @@ ACT.mhag = (w, c, id) => { const t = w.chars.get(id), H = calling(t) && t.hlp; i
 DONE.msave = (w, c, id) => {
   const t = w.chars.get(id); if (!t || !(t.ko > 0) || t.hlp?.s !== 2) return w.note(c, '이미 늦었습니다.', 'bad'); if (w.dist(c, t) > 4.5) { t.hlp.s = 1; return; } let q = c.hq ?? (c.bot ? .5 + rnd(.5) : .85); if (!c.bot) { if (c.inv.med > 0) { if (!--c.inv.med) delete c.inv.med; } else { q = Math.min(q, .5); w.note(c, '구급상자가 없어 맨손으로 했습니다.', 'bad'); } }
   const H = t.hlp, foe = t._hb?.includes(c.id), pay = Math.floor((t.bot ? H.p : Math.min(H.p, t.m)) * (q < .4 ? .5 : 1)); revive(w, t, q);
-  if (!foe) { if (t.bot) { const m = c.bot ? 0 : workPay(c, pay); c.m += m; if (m) w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(m)}`, 'good'); HOOK.rel?.(w, c, t, 16, '쓰러졌을 때 살려 줌'); w.say(t, pick(q < .5 ? ['살긴 했는데... 몸이 이상해요', '저 괜찮은 거 맞죠?'] : ['선생님 덕에 살았습니다', '와 진짜 죽는 줄 알았어요', '여기가 천국인가요? 아니네'])); } else { t.m -= pay; c.m += pay; w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(pay)}`, 'good'); } }
+  if (!foe) { if (q >= .8 && c.j === 'medic' && c !== t) milestone(w, c, 'medic'); if (t.bot) { const m = c.bot ? 0 : workPay(c, pay); c.m += m; if (m) w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(m)}`, 'good'); HOOK.rel?.(w, c, t, 16, '쓰러졌을 때 살려 줌'); w.say(t, pick(q < .5 ? ['살긴 했는데... 몸이 이상해요', '저 괜찮은 거 맞죠?'] : ['선생님 덕에 살았습니다', '와 진짜 죽는 줄 알았어요', '여기가 천국인가요? 아니네'])); } else { t.m -= pay; c.m += pay; w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(pay)}`, 'good'); } }
   else w.note(c, '내가 다치게 한 사람이라 돈을 받지 못합니다.', 'bad');
   if (!t.bot) w.note(t, `${c.n} 의사가 살려 줬습니다.${foe || !pay ? '' : ` -${money(pay)}`}`, 'good'); ping(w, c, 'cash');
   const R = c._svl ||= {}; if (!foe && human(c) && !(R[id] > w.t)) { R[id] = w.t + 600; gain(w, c, 18); track(w, c, 'heal', 40); skill(w, c); }

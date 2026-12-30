@@ -46,8 +46,13 @@ BJOB.grab = (B, w, c) => { if (!w.ents.has(B.ge)) { done(B); if (Math.random() <
 // ---------- 신고 ----------  경찰이나 경비가 직접 보면 바로 수배. 주민만 봤으면 물러나서 전화를 걸고, 끊기 전에 막으면 수배되지 않는다
 const TEL = new Set(['citizen', 'medic', 'cook', 'miner', 'scient', 'boxer', 'gundealer', 'mayor', 'gnome']), LAW = c => !GJ(c.j) && !['thief', 'hitman', 'addict', 'pirate', 'ninja', 'hobo', 'hoboking'].includes(c.j);
 export function call(w, b, o, why, sec, lv) {
-  const C = w._cal ||= {}, q = C[o.id]; if (q && w.chars.get(q.b)?.ai?.cq === q) { if (lv > q.lv) Object.assign(q, { lv, why, sec }); return 0; } if (!able(b)) return 0;
-  const B = b.ai, n = C[o.id] = { b: b.id, o: o.id, why, sec, lv, s: 0, u: w.t + 4.5, x: o.x, z: o.z }; set(B, 'call', { cq: n }); away(w, B, o, 9); talk(w, b, ['어머, 저 사람 봐!', '저, 저거 신고해야 돼', '봤어. 내가 다 봤어', '경찰 부를 거야!'], 'yell'); if (!o.bot) { w.note(o, `${b.n} 님이 보고 경찰에 전화하러 갑니다. 전화를 마치기 전에 막으면 신고가 안 들어갑니다.`, 'bad'); ping(w, o, 'notice'); } return 1;
+  const C = w._cal ||= {}, q = C[o.id];
+  if (q && w.chars.get(q.b)?.ai?.cq === q) {
+    if (q.b === b.id && lv > q.lv) Object.assign(q, { lv, why, sec, x: o.x, z: o.z });
+    return 0;
+  }
+  if (!able(b)) return 0;
+  const B = b.ai, n = C[o.id] = { b: b.id, o: o.id, why, sec, lv, s: 0, u: w.t + 4.5, x: o.x, z: o.z }; set(B, 'call', { cq: n }); away(w, B, o, 9); talk(w, b, why === '살인' ? ['악! 사람 죽었어요!', '사람이 쓰러졌어! 경찰 불러!'] : ['어머, 저 사람 봐!', '저, 저거 신고해야 돼', '봤어. 내가 다 봤어', '경찰 부를 거야!'], 'yell'); if (!o.bot) { w.note(o, `${b.n} 님이 보고 경찰에 전화하러 갑니다. 전화를 마치기 전에 막으면 신고가 안 들어갑니다.`, 'bad'); ping(w, o, 'notice'); } return 1;
 }
 const hang = (w, B, how) => { const q = B.cq; if (!q) return; B.cq = null; if ((w._cal || {})[q.o] === q) delete w._cal[q.o]; if (B.c.em === 'phone') B.c.em = ''; if (B.job === 'call') B.job = null; const o = w.chars.get(q.o); if (how && o && !o.bot) w.note(o, `${B.c.n} 님의 신고를 막았습니다.`, 'good'); };
 BJOB.call = (B, w, c) => {
@@ -60,17 +65,42 @@ export function send(w, q, o, by) { // 가까운 봇 경찰 둘이 달려가고,
   for (const b of L) if (!b.bot) { if (!b.tip) b.tip = { x: r2(q.x), z: r2(q.z), u: r2(w.t + 60), r: 1, t: `신고: ${q.why}`, s: `${by} 님이 봤습니다.${o ? ` ${o.n} 님입니다.` : ''} 표시된 곳으로 가세요.` }; w.note(b, `신고가 들어왔습니다. ${q.why}${o ? `, ${o.n} 님` : ''}. 지도에 표시했습니다.`, 'big'); ping(w, b, 'notice'); n++; } else if (idle(b) && n < 2) { b.ai.come({ x: q.x, z: q.z }); n++; } return n;
 }
 HOOK.witness = (w, c, why, sec, lv) => { // 경찰이 못 본 범죄: 주민은 전화하러 가고, 본 사람에게는 신고할지 묻는다
-  if (!up(c) || c.hid || zone(c.z) > 1) return; if (!c.bot) for (const q of w.chars.values()) if (q !== c && person(q) && !w.gov(q) && zone(q.z) === zone(c.z) && D(q, c) < 18 && (q.id === c._hv && w.t - c._hvT < 2 || inView(w, q, c, 18, .2))) offer(w, q, c, why, sec, lv);
-  if (c.bot) { if (w.t < (w._cbT || 0)) return; w._cbT = w.t + 30; } let b = null, bd = 11; for (const o of w.chars.values()) if (o !== c && o.bot === 1 && TEL.has(o.j) && !mate(w, o, c)) { const d = D(o, c); if (d < bd && able(o) && w.sees(o, c)) { bd = d; b = o; } } if (b) call(w, b, c, why, sec, lv);
+  if (!up(c) || c.hid || zone(c.z) > 1) return;
+  const v = why === '살인' && c.hyT === w.t && w.chars.get(c.hya);
+  const saw = b => !v || b === v || w.sees(b, v);
+  if (!c.bot) for (const q of w.chars.values()) if (q !== c && person(q) && !w.gov(q) && zone(q.z) === zone(c.z) && D(q, c) < 18 && saw(q) && (q.id === c._hv && w.t - c._hvT < 2 || inView(w, q, c, 18, .2))) offer(w, q, c, why, sec, lv);
+  const q = w._cal?.[c.id], caller = q && w.chars.get(q.b);
+  const radius = why === '살인' ? 16 : 11;
+  const active = q && caller?.ai?.cq === q && up(caller) && caller.ai.job === 'call';
+  if (active && lv <= q.lv) return;
+  if (active && D(caller, c) < radius && w.sees(caller, c) && saw(caller)) return call(w, caller, c, why, sec, lv);
+  if (q && !active) {
+    if (caller?.ai?.cq === q) hang(w, caller.ai);
+    else delete w._cal[c.id];
+  }
+  if (c.bot) { if (w.t < (w._cbT || 0)) return; w._cbT = w.t + 30; }
+  let b = null, bd = radius;
+  for (const o of w.chars.values()) if (o !== c && o.bot === 1 && TEL.has(o.j) && !mate(w, o, c) && zone(o.z) === zone(c.z)) {
+    const d = D(o, c);
+    if (d < bd && able(o) && w.sees(o, c) && saw(o)) { bd = d; b = o; }
+  }
+  if (b) {
+    if (active) { hang(w, caller.ai); caller.ai.path = null; }
+    call(w, b, c, why, sec, lv);
+  }
 };
 function offer(w, q, c, why, sec, lv) {
-  q._wit = { id: c.id, why, sec, lv, t: w.t, x: r2(c.x), z: r2(c.z) }; if (!LAW(q) || q.wt > 0 || q.gg && q.gg === c.gg || q._rpO?.[c.id] > w.t || c.hxb === q.id && w.t - (c.hxT ?? -99) < 20) return; (q._rpO ||= {})[c.id] = w.t + 60;
+  if (q.pg?.k === 'rcall' && q.pg.a !== c.id || q.q?.k === 'rep' && q.q.v !== c.id) return;
+  if (q._wit?.id === c.id && (q.pg?.k === 'rcall' || w.t - q._wit.t < 14) && q._wit.lv > lv) return;
+  q._wit = { id: c.id, why, sec, lv, t: w.t, x: r2(c.x), z: r2(c.z) };
+  if (q.q?.k === 'rep' && q.q.v === c.id) q.q.t = `${c.n} 님: ${why}`;
+  if (!LAW(q) || q.wt > 0 || q.gg && q.gg === c.gg || q._rpO?.[c.id] > w.t || c.hxb === q.id && w.t - (c.hxT ?? -99) < 20) return; (q._rpO ||= {})[c.id] = w.t + 60;
   if (why === '밀주 판매' && q._brB === w.t) return; // 방금 산 사람이 신고할 리는 없다
   ask(w, c, q, 'rep', 14, { v: c.id, t: `${c.n} 님: ${why}`, s: '눈앞에서 봤습니다. 경찰에 신고할까요?', a: '신고하기', b: '모른 척하기' });
 }
 const dial = (w, q) => { if (!q._wit || q.pg || !up(q)) return 0; q.em = 'phone'; w.progress(q, 'rcall', 3, q._wit.id, '경찰에 신고하는 중'); w.snd('radio', q.x, q.z); const o = w.chars.get(q._wit.id); if (o && !o.bot && D(o, q) < 24 && w.sees(o, q)) w.note(o, `${q.n} 님이 경찰에 전화하고 있습니다.`, 'bad'); return 1; };
 DEAL.rep = { yes(w, c) { dial(w, c); }, no() { } };
-DONE.rcall = (w, c) => { if (c.em === 'phone') c.em = ''; const q = c._wit, o = q && w.chars.get(q.id); c._wit = null; if (!q || w.t - q.t > 100) return w.note(c, '신고할 일이 지나갔습니다.', 'bad'); if (o && up(o)) w.crime(o, q.why, q.sec, 1, q.lv); const n = send(w, q, o, c.n); w.note(c, n ? `신고했습니다. 경찰 ${n}명이 갑니다.` : '신고했습니다. 지금 갈 수 있는 경찰은 없습니다.', 'good'); };
+DONE.rcall = (w, c, id) => { if (c.em === 'phone') c.em = ''; const q = c._wit, o = q && w.chars.get(q.id); c._wit = null; if (!q || q.id !== id || w.t - q.t > 100) return w.note(c, '신고할 일이 지나갔습니다.', 'bad'); if (o && up(o)) w.crime(o, q.why, q.sec, 1, q.lv); const n = send(w, q, o, c.n); w.note(c, n ? `신고했습니다. 경찰 ${n}명이 갑니다.` : '신고했습니다. 지금 갈 수 있는 경찰은 없습니다.', 'good'); };
 { const o = HOOK.cmd; HOOK.cmd = (w, c, k, r) => ['신고', '911'].includes(k) && c._wit && w.t - c._wit.t < 90 && !w.gov(c) ? (dial(w, c), true) : o?.(w, c, k, r); }
 ACT.rep = (w, c) => { if (!up(c) || w.gov(c)) return; HOOK.cmd(w, c, '신고', ''); }; // 메뉴의 신고 단추
 

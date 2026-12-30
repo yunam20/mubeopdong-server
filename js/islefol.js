@@ -49,7 +49,7 @@ ACT.igate = (w, c) => {
 };
 export function blow(w, c, why) { if (!c.ifk || c.ifk.bl) return; put(c, { bl: 1, s: 100 }); c._fq = null; c.tg = null; c._t = null; c.pg = null; w.snd('iwhis', c.x, c.z); no(w, c, `${why} 교도관들이 쫓아옵니다.`); alarm(w, '교도관 옷을 입은 외부인이 있습니다!'); HOOK.vblow?.(w, c); }
 export function unmask(w, c) { // 붙잡혔다. 그대로 섬에 갇힌다
-  c.ifk = null; c.ipp = null; c._fq = null; c.ib = null; c.ivs = null; w.snd('cuff', c.x, c.z); if (c.j === 'addict' || w.noIsle) { w.teleport(c, 0, 0); return w.jail(c, null, 2); } c._fkc = 1; w.jail(c, null, 3); c._fkc = 0;
+  c.pendingCrime = '교도관 사칭'; c.ifk = null; c.ipp = null; c._fq = null; c.ib = null; c.ivs = null; w.snd('cuff', c.x, c.z); if (c.j === 'addict' || w.noIsle) { w.teleport(c, 0, 0); return w.jail(c, null, 2); } c._fkc = 1; w.jail(c, null, 3); c._fkc = 0;
 }
 { const o = X.haul; X.haul = (w, L) => { const K = L.filter(c => c._fkc), R = L.filter(c => !c._fkc); if (R.length) o(w, R); for (const c of K) { if (w.isl?.w8) phase(w, 1); set(c, { nw: 0 }); solo(w, c, '교도관 옷을 빼앗겼습니다.'); } }; }
 // 인사: 한 사람에게 한 번만 통한다

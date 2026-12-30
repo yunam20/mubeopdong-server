@@ -156,7 +156,7 @@ function flown(w, c) { // 떨어졌다
 // ---------- 매 틱 ----------
 function tickS(w, dt) {
   const S = SEA(w), _ = HO(w); balls(w, dt); const s = S.s;
-  for (const c of w.chars.values()) { if (c.sgn && !c.sbv) { const g = S.g[c.sgn - 1]; if (!g || g[1] !== c.id || !up(c) || D2(c, GUNS[c.sgn - 1].x, GUNS[c.sgn - 1].bz) > 1.8 || c.vh || S.q > w.t) offGun(w, c); } if (c.hcn === 1 && (!up(c) || c.vh || D2(c, HCAN.x, HCAN.z) > 4)) c.hcn = 0; if (c.hcn === 2) { const q = c._hc; if (!q) c.hcn = 0; else if (!up(c)) { c.hcn = 0; c._hc = null; } else if (w.t - q.t > 7 || w.t - q.t > .5 && D2(c, q.x, q.z) > 2 && (c.y < .02 || w.t - q.t > 1 && (c.bot ? !c.air : !(c.fl & 4)))) flown(w, c); } /* 손님 화면은 한 박자 늦게 날기 시작하므로 움직이기 전에는 기다린다 */ }
+  for (const c of w.chars.values()) { if (c.sgn && !c.sbv) { const g = S.g[c.sgn - 1]; if (c.bot === 1 && c.ai && c.ai.job !== 'ssail' || !g || g[1] !== c.id || !up(c) || D2(c, GUNS[c.sgn - 1].x, GUNS[c.sgn - 1].bz) > 1.8 || c.vh || S.q > w.t) offGun(w, c); } if (c.hcn === 1 && (!up(c) || c.vh || D2(c, HCAN.x, HCAN.z) > 4)) c.hcn = 0; if (c.hcn === 2) { const q = c._hc; if (!q) c.hcn = 0; else if (!up(c)) { c.hcn = 0; c._hc = null; } else if (w.t - q.t > 7 || w.t - q.t > .5 && D2(c, q.x, q.z) > 2 && (c.y < .02 || w.t - q.t > 1 && (c.bot ? !c.air : !(c.fl & 4)))) flown(w, c); } /* 손님 화면은 한 박자 늦게 날기 시작하므로 움직이기 전에는 기다린다 */ }
   for (const f of S.f) if (f.hk) { const c = w.chars.get(f.hk[0]); if (!c || c.pg?.k !== 'shook' || c.pg.a !== f.i) { const [x, , z] = flotAt(f, w.t); f.hk = null; f.x = r2(x); f.z = r2(Math.max(53.6, z)); f.a = [r2(x), r2(Math.max(54.2, z))]; f.t0 = r2(w.t - FA + 1); } }
   if (s) { const p = shipAt(s, w.t); if (!s.e && p.end) endShip(w, 3); else if (s.e && w.t - s.et > (s.e === 2 ? 13 : 15)) gone(w, S); }
   if ((_.ck -= dt) > 1e-6) return; _.ck = Math.max(0, _.ck + .5); const A = crew(w), H = A.filter(person); let near = 0; for (const c of w.chars.values()) if (person(c) && !zone(c.z) && (aboard(c) || nearSea(c.x, c.z))) near++; if (near && !_.nr && !S.s) S.t = Math.min(S.t, r2(w.t + rnd(7, 13))); _.nr = near;
@@ -178,13 +178,20 @@ function tickS(w, dt) {
 for (const k of ['ride', 'job', 'pitjoin', 'sit', 'yhup', 'em', 'wear', 'race']) { const o = ACT[k]; if (o) ACT[k] = (w, c, ...r) => { if (c.sgn || c.hcn) return k === 'em' ? undefined : w.note(c, c.sgn ? '대포에서 먼저 손을 떼세요. E' : '지금은 안 됩니다.', 'bad'); return o(w, c, ...r); }; }
 
 // ---------- 봇 해적 ----------
-{ const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || !pir(c) || c.wt > 0 || zone(c.z) || Math.random() > .4 || [...w.chars.values()].filter(b => b.ai?.job === 'ssail').length > 1) return 0; B.job = 'ssail'; B.su = w.t + rnd(70, 130); B.sf = 0; return 1; }; }
+{ const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || !pir(c) || B.sRest > w.t || c.wt > 0 || zone(c.z) || Math.random() > .4 || [...w.chars.values()].filter(b => b.ai?.job === 'ssail').length > 1) return 0; B.job = 'ssail'; B.su = w.t + rnd(70, 130); B.sf = 0; return 1; }; }
 export function lead(w, i, err = 0) { // 지금 쏘면 맞는 방향. 봇과 시험이 쓴다
   const s = w.sea?.s; if (!s) return null; const g = GUNS[i]; let T = 1.4, yw = Math.PI, el = .15; for (let n = 0; n < 7; n++) { const p = shipAt(s, w.t + T), dx = p.x - g.x, dz = p.z - g.z, L = Math.hypot(dx, dz); yw = Math.atan2(-dx, -dz); let a = EL[0], b = EL[1]; for (let k = 0; k < 14; k++) { const m = (a + b) / 2, q = shot(i, yw, m), t = (L - ML * Math.cos(m)) / (V0 * Math.cos(m)), y = q.y + q.vy * t - BG / 2 * t * t; if (y < .5) a = m; else b = m; } el = (a + b) / 2; T = (L - ML) / (V0 * Math.cos(el)); }
   yw += rnd(-err, err); el += rnd(-err, err) * .35; const q = ywOf(yw); return Math.abs(q - (yw < 0 ? yw + 6.2831853 : yw)) > .05 ? null : [q, Math.max(EL[0], Math.min(EL[1], el))];
 }
 BJOB.ssail = (B, w, c) => {
-  const S = w.sea; if (!S || w.t > B.su || c.wt > 0 || !pir(c) || gunWhy(w, c)) { if (c.sgn) offGun(w, c); B.job = null; B.wait = 1; return; }
+  const S = w.sea;
+  if (!S || w.t > B.su || c.wt > 0 || !pir(c) || gunWhy(w, c)) {
+    const leave = c.sgn;
+    if (leave) ACT.sgoff(w, c);
+    B.job = null; B.wait = 1; B.sRest = w.t + (leave ? 45 : 12);
+    if (leave && up(c) && !c.wt && aboard(c)) B.go(-53.5, 48.5, null, 0);
+    return;
+  }
   if (!c.sgn) { if (B.path) return; const i = gunFree(w, 1) ? 1 : gunFree(w, 0) ? 0 : -1; if (i < 0) { B.su = 0; return; } const t = i ? [-51.6, 50.4] : [-53.6, 50.4]; if (D2(c, ...t) < 1.5 && c.y > .9) { ACT.sgun(w, c, i); if (!c.sgn) B.su = 0; B.sf = w.t + 2; return; } if (!B.go(...t, null, 0)) B.su = 0; return; }
   B.path = null; const i = c.sgn - 1; if (c.pg) return; if (S.g[i][0] < 2) return ACT.sload(w, c); const s = S.s; if (!s || s.e || w.t < B.sf) { c.yw += (Math.PI + Math.sin(w.t * .3) * .4 - c.yw) * .05; return; } const a = lead(w, i, .075); if (!a) return; c.yw = a[0]; B.sf = w.t + rnd(1.5, 3.5); ACT.sfire(w, c, ...a);
 };
