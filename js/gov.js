@@ -14,6 +14,14 @@ export const mayorOf = w => { for (const c of w.chars.values()) if (c.j === 'may
 export const TERM = 720, CALM = 180, ELFEE = 100, REG = 15, POLL = 20;
 
 // ---------- 예산 ----------  시장이 단계를 정하면 월급날마다 시 금고에서 나간다. 금고가 비면 그 항목은 끊긴다
+export const policyDeals = w => {
+  const p = w.lnk?.fpl;
+  return p?.k ? { [p.k]: p } : p || {};
+};
+export const policyUntil = (w, k) => {
+  const p = policyDeals(w)[k], g = w.gv;
+  return p && p.M === g.id && (p.since == null || p.since === g.since) && p.u > w.t ? p.u : 0;
+};
 const PAY = [0, 25, 50], DOLE = [0, 10, 20], GEAR = [0, 50, 110], POST = [0, 60, 120], HOSP = [0, 40, 90], ISLE = [0, 50, 110];
 export const BUDGET = {
   pay: { n: '경찰 월급', lv: ['기본', '$25 더', '$50 더'], d: '경찰과 서장이 1분마다 더 받습니다' },
@@ -100,13 +108,14 @@ function rule(w, M, first) {
     const S = { good: [10, { hosp: 1 }], hard: [14, { pay: 1, gear: 1 }], greedy: [21, { pay: 1, isle: 0 }] }[g.per]; w.tax = P === 'tax' ? 5 + Math.floor(rnd(4)) : S[0] + Math.floor(rnd(4)); g.b = { ...ZERO(), ...S[1] }; for (const k of hold) g.b[k] = Math.max(1, g.b[k]);
     if (w.t > 5) { w.laws.gun = P === 'gun' ? 0 : 1; w.laws.printer = P === 'print' ? 0 : 1; for (const k of ['jump', 'run', 'dance']) w.laws[k] = 0; if (g.per !== 'good') w.laws[pick(['jump', 'run', 'dance'])] = 1; w._gvN = w.t + 4; } else { g.lt = w.tax; g.lb = { ...g.b }; } return;
   }
-  isleRule(w, g); const inc = income(w), out = outgo(w), free = K.filter(k => g.b[k] > (hold.includes(k) ? 1 : 0) && !(k === 'isle' && g.per === 'hard')), more = K.filter(k => k !== 'isle' && g.b[k] < 2 && out + costOf(w, k, g.b[k] + 1) - costOf(w, k, g.b[k]) < inc + 90);
-  if (w.tr < 700 && out > inc) { if (free.length) g.b[pick(free)]--; else if (P !== 'tax') w.tax = Math.min(30, w.tax + 3); } else if (w.tr > 3200 && more.length && Math.random() < .45) g.b[pick(more)]++; else if (g.ap < 36 && w.tax > 8) w.tax = Math.max(7, w.tax - 4);
+  if (!policyUntil(w, 'isle')) isleRule(w, g);
+  const inc = income(w), out = outgo(w), unlocked = K.filter(k => !policyUntil(w, k)), taxOpen = !policyUntil(w, 'tax'), free = unlocked.filter(k => g.b[k] > (hold.includes(k) ? 1 : 0) && !(k === 'isle' && g.per === 'hard')), more = unlocked.filter(k => k !== 'isle' && g.b[k] < 2 && out + costOf(w, k, g.b[k] + 1) - costOf(w, k, g.b[k]) < inc + 90);
+  if (w.tr < 700 && out > inc) { if (free.length) g.b[pick(free)]--; else if (taxOpen && P !== 'tax') w.tax = Math.min(30, w.tax + 3); } else if (w.tr > 3200 && more.length && Math.random() < .45) g.b[pick(more)]++; else if (taxOpen && g.ap < 36 && w.tax > 8) w.tax = Math.max(7, w.tax - 4);
   if (w.tax !== t0 || K.some(k => g.b[k] !== g.lb?.[k])) w._gvN = w.t + 3;
 }
 // 섬: 착한 시장은 기본으로 두다가 폭동 눈금이 오르면 늘리고, 엄한 시장은 더 일찍 늘리고 돈이 모자라도 안 줄인다. 욕심 많은 시장은 줄여 놓고 터지기 직전에야 되돌린다
 function isleRule(w, g) { const u = g.iu || 0, v = g.b.isle; g.b.isle = g.per === 'greedy' ? u > 85 ? Math.random() < .35 ? 1 : v : u < 35 ? 0 : v : u > (g.per === 'hard' ? 35 : 55) ? w.tr > 500 ? 2 : Math.max(1, v) : v > 1 && u < 15 ? 1 : !v && w.tr > 900 ? 1 : v; }
-HOOK.lawOk = (w, k) => { const g = w.gv; if (k === 'gun' && g.pr === 'gun' || k === 'printer' && g.pr === 'print') return false; return !(g.ap < 45 && !w.laws[k] && k !== 'gun'); };
+HOOK.lawOk = (w, k) => { const g = w.gv; if (policyUntil(w, k) || k === 'gun' && g.pr === 'gun' || k === 'printer' && g.pr === 'print') return false; return !(g.ap < 45 && !w.laws[k] && k !== 'gun'); };
 
 // ---------- 선거 ----------  w.vote = { k:'el', s:0 후보 받기 | 1 투표, u, c:[{id,n,p,b 표}], v:[투표한 사람] }
 export const tmBar = (v, t) => { const T = v.k !== 'el' ? 15 : v.s ? POLL : REG, l = Math.max(0, Math.min(T, v.u - t)); return `animation-duration:${T}s;animation-delay:${(l - T).toFixed(1)}s`; }; // 줄어드는 막대
@@ -243,7 +252,7 @@ function graft(w) { // 자루를 멘 시장을 누가 보나. 봇 시장도 가�
 
 // ---------- 1초마다 ----------
 function tick(w) {
-  fix(w.gv); const g = w.gv, M = mayorOf(w), P = w._gvp ||= {}; if (w._gvN && w.t > w._gvN) { w._gvN = 0; tellBudget(w); }
+  fix(w.gv); const g = w.gv, M = mayorOf(w), P = w._gvp ||= {}; g.lobby = 1; if (w._gvN && w.t > w._gvN) { w._gvN = 0; tellBudget(w); }
   if (M && g.id !== M.id) seat(w, M, M.bot ? pick(['tax', 'dole', 'cop', 'hosp']) : '', 55); else if (!M && g.id) { g.id = 0; g.pr = ''; g.per = ''; g.od = null; }
   if (g.od && !order2(w)) g.od = null; if (g.od && !w.chars.has(g.od.by)) g.od = null; staff(w); escort(w); race(w); desk(w); graft(w);
   if (M && w.t > g.end && !w.vote) { if (folk(w).length < 2) g.end = r2(w.t + TERM); else { g.end = r2(w.t + 90); open(w); w.all(`${M.n} 시장의 임기가 끝났습니다. 선거를 엽니다. ${REG}초 동안 후보를 받습니다.`); } }

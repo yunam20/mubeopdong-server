@@ -2,7 +2,7 @@
 import { JOBS, LAWS, money, josa, zone, canUse } from './data.js';
 import { World, ACT, HOOK, rnd, pick, r2, num, spend } from './sim.js';
 import { BJOB } from './ai.js';
-import { PROMISE, kept, mayorOf, ouster } from './gov.js';
+import { PROMISE, kept, mayorOf, ouster, policyUntil } from './gov.js';
 import { killer } from './deal.js';
 import { openAt } from './play4.js';
 import { ping, gain } from './play3.js';
@@ -77,7 +77,7 @@ function tick(w) {
   H.who = H.who.filter(i => w.chars.has(i) && !w.gov(w.chars.get(i))); if (w.t - (w._hp || 0) > 9 || Math.hypot(H.p[0] - M.x, H.p[1] - M.z) > 60) { w._hp = w.t; H.p = [r2(M.x), r2(M.z)]; }
   if (L.length && w.t > (w._hk ?? 0)) { // 이미 물러선 시장은 더 노리지 않는다
     w._hk = w.t + rnd(100, 150); const ok = b => b && up(b) && b.ai && !b.ai.foe && !b.hir && b.ai.job !== 'hit' && !(b.wt > 0), b = ok(killer(w)) ? killer(w) : pick(all(w).filter(b => b.bot === 1 && ok(b) && !w.gov(b) && b !== M && zone(b.z) === zone(M.z) && canUse(b.j, 'pistol') && !b.vh && !b.brd && !['medic', 'cook', 'gundealer', 'addict'].includes(b.j))); if (b) { if (b.j !== 'hitman') w.say(b, pick(['못 참겠다. 내가 한다', '이 돈이면 나도 할 수 있어', '시장 어디 있어?']), 'yell'); b.ai.job = 'hit'; b.ai.path = null; b.ai.ht = { t: M.id, c: 0, u: w.t + 170, ty: 1 }; } }
-  if (M.bot && w._hr && w.t > w._hr) { w._hr = 0; if (!g.per || g.per === 'good' || Math.random() < .25) { for (const k in HARD) w.laws[k] = 0; w.cfU = 0; w.text = w.text.filter(t => !cruel(t)); w.tax = Math.min(w.tax, 12); w.say(M, '알겠습니다, 알겠다고요!', 'yell'); w.all(`${M.n} 시장이 겁을 먹고 괴롭히는 법을 없앴습니다.`, ''); } else { M.cmT = -99; ACT.cmd?.(w, M, 'hall'); w.say(M, pick(['법은 법입니다!', '누가 감히 나를', '경찰! 경찰!']), 'yell'); } }
+  if (M.bot && w._hr && w.t > w._hr) { w._hr = 0; if (!g.per || g.per === 'good' || Math.random() < .25) { for (const k in HARD) w.laws[k] = 0; w.cfU = 0; w.text = w.text.filter(t => !cruel(t)); if (!policyUntil(w, 'tax')) w.tax = Math.min(w.tax, 12); w.say(M, '알겠습니다, 알겠다고요!', 'yell'); w.all(`${M.n} 시장이 겁을 먹고 괴롭히는 법을 없앴습니다.`, ''); } else { M.cmT = -99; ACT.cmd?.(w, M, 'hall'); w.say(M, pick(['법은 법입니다!', '누가 감히 나를', '경찰! 경찰!']), 'yell'); } }
   if (w.t - H.t0 > 170 && !w.vote && w.t > (w._hv || 0)) oust(w, M); // 오래 버티면 투표도 열린다
 }
 function oust(w, M) { w._hv = w.t + 260; const p = vote2(w); w.vote = { k: 'dem', c: M.id, n: M.n, j: 'mayor', by: '주민들', u: r2(w.t + 15), y: 0, x: 0, v: [], hid: 1 }; for (const b of all(w)) if (b.bot === 1 && b !== M) Math.random() < p ? w.vote.y++ : w.vote.x++; w.all(`폭정을 참다못한 주민들이 ${M.n} 시장을 내쫓을지 투표합니다!`, 'bad'); }

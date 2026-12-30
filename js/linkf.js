@@ -2,7 +2,7 @@
 // 저장되는 칸 — 동네(w.lnk): fv 이번 선거 { g:{갱단:누구 편}, en:{후보:지지 수}, say:{} }, fsp 봐주기로 한 갱단 { g, M, n, u }, fbk 약속 어긴 시장 { 갱단: 이름 }, fpl 돈 받고 없앤 법 { k, by, n, m, M, u }, fld 장부에 적을 돈 { 이름: 돈 }, fsd 특공대 빈자리, fcap 판돈 상한, fbm 암시장 총값 [때, 배수]
 //                사람(c.lnk): fhe 거인·달을 잡은 사람 { k, u }, fgd 맡은 경호 { id, n, m, u, k }
 import { AREAS, GANGS, GANGK, GJ, LAWS, WARES, WEAPONS, josa, money, zone } from './data.js';
-import { ACT, DONE, HOOK, jobStop, giveWare, pick, r2, rnd } from './sim.js';
+import { ACT, DONE, HOOK, TIMERS, jobStop, giveWare, pick, r2, rnd } from './sim.js';
 import { ask, DEAL } from './deal.js';
 import { openTalk } from './gigs.js';
 import { ping, sys, gain } from './play3.js';
@@ -10,7 +10,8 @@ import { skill } from './play7.js';
 import { bossOf, members, zonesOf } from './gang.js';
 import { fights, start, zs } from './turf.js';
 import { champOf } from './arena.js';
-import { mayorOf, elec } from './gov.js';
+import { mayorOf, elec, policyDeals, policyUntil } from './gov.js';
+import { hasLobby, OFFERS, lobbyName, lobbyLast, lobbyBlock, policy, proposal } from './lobbying.js';
 import { tyr, plot } from './tyrant.js';
 import { makers } from './brew.js';
 import { cas } from './casino.js';
@@ -55,23 +56,94 @@ const bm = w => { if (!w.bm?.l?.length) return; const q = getL(w, 'fbm'), was = 
 const LOB = { gun: { n: '총기 금지법', p: 600, who: (w, c) => c.j === 'gundealer' || c.j === 'mobboss' }, moon: { n: '밀주 금지법', p: 600, who: (w, c) => !w.gov(c) && makers(w).has(c) } };
 const wants = (w, c) => Object.keys(LOB).find(k => w.laws[k] && LOB[k].who(w, c));
 const flip = (w, k, v) => { if (!!w.laws[k] === !!v) return; w.laws[k] = v; w.dirty = true; w.all(`${v ? '새 법' : '법 폐지'}: ${LAWS[k]}`); HOOK.sig?.(w, 'law', { k, on: v }); };
-const paidLaw = (w, M, b, k, m) => { b.m -= m; M.m += m; setL(w, 'fpl', { k, by: b.id, n: b.n, m, M: M.id, u: r2(w.t + 300) }); flip(w, k, 0); ping(w, M, 'cash'); ping(w, b, 'good'); w.note(M, `${money(m)}를 받고 ${josa(LOB[k].n, '을')} 없앴습니다. 5분 안에 되살리면 돌려줘야 합니다.`, 'good'); w.note(b, `${M.n} 시장이 ${josa(LOB[k].n, '을')} 없앴습니다. -${money(m)}`, 'good');
-  if (Math.random() < .35) w.later(rnd(25, 50), () => { if (w.gv.id !== M.id) return; w.gv.ru = Math.min(40, w.gv.ru + 12); w.all(`${M.n} 시장이 돈을 받고 ${josa(LOB[k].n, '을')} 없앴다는 소문이 돕니다.`, ''); w.note(M, '나쁜 소문 때문에 지지율이 떨어집니다.', 'bad'); }); };
+TIMERS.lobbyRumor = (w, id, since, by, until) => {
+  const M = w.chars.get(id);
+  if (w.gv.id !== id || w.gv.since !== since || M?.j !== 'mayor') return;
+  const d = Object.values(policyDeals(w)).find(p => p.by === by && p.M === id && p.u === until);
+  if (!d) return;
+  const what = !M.bot && LOB[d.k] ? `${josa(LOB[d.k].n, '을')} 없앴다는` : `‘${lobbyName(d.k)}’ 정책을 바꿨다는`;
+  w.gv.ru = Math.min(40, w.gv.ru + 12);
+  w.all(`${M.n} 시장이 돈을 받고 ${what} 소문이 돕니다.`, '');
+  w.note(M, '나쁜 소문 때문에 지지율이 떨어집니다.', 'bad');
+};
+const fundPolicy = (w, M, b, k, m) => {
+  const since = w.gv.since, u = r2(Math.min(w.t + 300, M.bot && w.gv.end || Infinity));
+  b.m -= m; M.m += m;
+  setL(w, 'fpl', { ...policyDeals(w), [k]: { k, by: b.id, n: b.n, m, M: M.id, since, u } });
+  w.dirty = true;
+  ping(w, M, 'cash'); ping(w, b, 'good');
+  if (Math.random() < .35) w.defer(rnd(25, 50), 'lobbyRumor', M.id, since, b.id, u);
+};
+const paidLaw = (w, M, b, k, m) => {
+  const law = josa(LOB[k].n, '을');
+  fundPolicy(w, M, b, k, m); flip(w, k, 0);
+  w.note(M, `${money(m)}를 받고 ${law} 없앴습니다. 5분 안에 되살리면 돌려줘야 합니다.`, 'good');
+  w.note(b, `${M.n} 시장이 ${law} 없앴습니다. -${money(m)}`, 'good');
+};
 const flob = (w, b, M, k, m) => ask(w, b, M, 'flob', 18, { mj: 1, lk: k, m, t: `${b.n}: ${josa(LOB[k].n, '을')} 없애 주시면 ${money(m)} 드리죠`, s: '받으면 법이 바로 없어집니다. 소문이 나면 지지율이 떨어집니다', a: '받기', b: '거절' });
 DEAL.flob = { yes(w, M, b, q) { if (b.ai) free(b); if (M.j !== 'mayor' || !w.laws[q.lk]) return; if (b.m < q.m) return w.note(M, `${b.n} 님이 돈이 없습니다.`, 'bad'); paidLaw(w, M, b, q.lk, q.m); if (b.bot) w.say(b, pick(['역시 말이 통하시네요', '장사할 맛이 납니다'])); }, no(w, M, b) { if (b.ai) { free(b); w.say(b, '그럼 다음 시장님께 여쭤보죠'); } else w.note(b, `${M.n} 시장이 거절했습니다.`, 'bad'); } };
 DEAL.flon = { yes(w, M, b) { free(b); if (M.j !== 'mayor' || w.laws.gun) return; flip(w, 'gun', 1); w.gv.ap = Math.min(100, w.gv.ap + 3); w.say(b, '이제 순찰할 만하겠습니다'); w.note(M, '경찰이 좋아합니다. 지지율 +3%', 'good'); }, no(w, M, b) { free(b); w.gv.ap = Math.max(0, w.gv.ap - 2); w.say(b, '저희보고 맨몸으로 나가라는 거네요'); w.note(M, '경찰이 실망했습니다. 지지율 -2%', 'bad'); } };
-ACT.flob = (w, c, id) => {
-  const M = near(w, c, id), k = wants(w, c); if (!M || M.j !== 'mayor' || !k || c.bot || c.pg) return; const { p, n } = LOB[k]; if (c.m < p) return w.note(c, `${josa(money(p), '이')} 있어야 합니다.`, 'bad'); if (w.t < (c._flT || 0)) return w.note(c, `방금 물어봤습니다. ${Math.ceil(c._flT - w.t)}초 뒤에 다시.`, 'bad');
-  if (!M.bot) { if (!flob(w, c, M, k, p)) return w.note(c, `${M.n} 시장이 지금 바쁩니다.`, 'bad'); c._flT = w.t + 60; return w.note(c, `${M.n} 시장에게 물어봤습니다.`); } c._flT = w.t + 240; const g = w.gv.per;
-  if (w.gv.pr === 'cop' || Math.random() > ({ greedy: .8, good: .35, hard: .12 }[g] ?? .35)) { w.say(M, pick(g === 'hard' ? ['지금 나한테 돈을 내민 건가?', '그 법은 그대로 둡니다'] : ['생각해 보겠습니다', '지금은 때가 아닙니다'])); return w.note(c, `시장이 거절했습니다. ${josa(n, '은')} 그대로입니다.`, 'bad'); } w.say(M, pick(['이 얘기는 여기서 끝난 겁니다', '마침 저도 그 법이 싫었습니다'])); paidLaw(w, M, c, k, p);
+ACT.lobby = (w, c, id, since, k, v, m) => {
+  const M = mayorOf(w), refuse = msg => w.note(c, msg, 'bad');
+  if (!M || M.id !== id || w.gv.since !== since) return refuse('시장이 바뀌었습니다. 새 시장에게 다시 제안하세요.');
+  const blocked = lobbyBlock(w, c, M);
+  if (blocked) return refuse(blocked);
+  const q = policy(w, k), i = OFFERS.indexOf(m);
+  if (!q || !q.values.includes(v) || i < 0) return refuse('안건이 달라졌습니다. 제안 내용을 다시 확인하세요.');
+  const last = lobbyLast(w, c);
+  if (last) return refuse(`${Math.ceil(last.u - w.t)}초 뒤에 다시 제안하세요.`);
+  const { why, change, chances } = proposal(w, q, v);
+  if (why) return refuse(why);
+  if (!(c.m >= m)) return refuse(`로비하려면 ${josa(money(m), '이')} 필요합니다.`);
+  const ok = Math.random() * 100 < chances[i];
+  setL(c, 'flobby', { M: id, since, k, ok, change, m, u: r2(w.t + (ok ? 240 : 60)) });
+  w.dirty = true;
+  if (!ok) {
+    w.say(M, pick(w.gv.per === 'hard' ? ['원칙대로 갑시다', '그 안건은 안 됩니다'] : ['지금은 때가 아닙니다', '이번엔 어렵겠네요']));
+    return refuse(`${M.n} 시장이 거절했습니다. 돈은 쓰지 않았습니다. 1분 뒤에 다시 제안하세요.`);
+  }
+  fundPolicy(w, M, c, k, m);
+  if (q.law) flip(w, k, v);
+  else if (q.budget) ACT.budget(w, M, k, v);
+  else ACT.tax(w, M, v);
+  w.say(M, pick(['그 안건은 제가 처리하죠', '이 얘기는 여기서 끝난 겁니다']));
+  w.note(c, `${M.n} 시장이 수락했습니다. ${change}  -${money(m)}${q.budget && v > q.v ? ' (다음 월급날부터 집행)' : ''}`, 'good');
 };
-{ const o = HOOK.lawOk; HOOK.lawOk = (w, k) => { const p = getL(w, 'fpl'); return p?.k === k && w.t < p.u ? false : o ? o(w, k) : true; }; } // 봇 시장은 돈 받은 법을 5분 동안 안 되살린다
+ACT.flob = (w, c, id) => {
+  const M = near(w, c, id), k = wants(w, c);
+  if (!M || M.j !== 'mayor' || !k || c.bot || c.pg) return;
+  const { p } = LOB[k];
+  if (M.bot) return ACT.lobby(w, c, id, w.gv.since, k, 0, p);
+  if (c.m < p) return w.note(c, `${josa(money(p), '이')} 있어야 합니다.`, 'bad');
+  if (w.t < (c._flT || 0)) return w.note(c, `방금 물어봤습니다. ${Math.ceil(c._flT - w.t)}초 뒤에 다시.`, 'bad');
+  if (!flob(w, c, M, k, p)) return w.note(c, `${M.n} 시장이 지금 바쁩니다.`, 'bad');
+  c._flT = w.t + 60; w.note(c, `${M.n} 시장에게 물어봤습니다.`);
+};
+const checkPolicies = w => {
+  const p = getL(w, 'fpl');
+  if (!p) return;
+  const deals = policyDeals(w), keep = {};
+  for (const [k, d] of Object.entries(deals)) {
+    if (!policyUntil(w, k)) continue;
+    const M = w.chars.get(d.M);
+    if (!M || M.j !== 'mayor') continue;
+    if (M.bot || !w.laws[k]) { keep[k] = d; continue; }
+    const b = w.chars.get(d.by);
+    if (!b) continue;
+    const m = Math.min(M.m, d.m);
+    M.m -= m; b.m += m;
+    w.note(M, `법을 되살려서 ${b.n} 님에게 ${josa(money(m), '을')} 돌려줬습니다.`, 'bad');
+    w.note(b, `${M.n} 시장이 약속을 어겨서 ${josa(money(m), '을')} 돌려받았습니다.`, 'big');
+  }
+  const n = Object.keys(keep).length;
+  if (n !== Object.keys(deals).length) setL(w, 'fpl', n ? keep : null);
+};
+on('law', (w, q) => { if (q.on) checkPolicies(w); });
 const lawTurn = (w, k, v) => { // 법이 막 바뀌었다
-  const p = getL(w, 'fpl'); if (p?.k === k && v) { setL(w, 'fpl', null); const M = w.chars.get(p.M), b = w.chars.get(p.by); if (w.t < p.u && M?.j === 'mayor' && b) { const m = Math.min(M.m, p.m); M.m -= m; b.m += m; w.note(M, `법을 되살려서 ${b.n} 님에게 ${josa(money(m), '을')} 돌려줬습니다.`, 'bad'); w.note(b, `${M.n} 시장이 약속을 어겨서 ${josa(money(m), '을')} 돌려받았습니다.`, 'big'); } }
   if (k === 'gun') { if (w.t > 20) sys(w, v ? '[암시장] 총이 불법이 됐습니다. 총값을 올립니다.' : '[암시장] 총이 합법이 됐습니다. 총값을 내립니다.', 'ad'); for (const c of people(w)) if (c.j === 'gundealer') w.note(c, v ? '총기 금지법이 생겨서 손님이 줄어듭니다.' : '총기 금지법이 없어져서 손님이 늘어납니다. 다른 무기상은 총값을 내렸습니다.', v ? 'bad' : 'good'); }
   if (k === 'moon') for (const c of makers(w)) w.note(c, v ? '술이 불법이 됐습니다. 걸리면 잡혀가지만 술값이 올랐습니다.' : '술이 합법이 됐습니다. 안 잡혀가지만 술값이 내렸습니다.', v ? 'big' : 'good');
 };
-const lawT = w => { const L = w._flw; w._flw = { ...w.laws }; if (L) for (const k of ['gun', 'moon']) if (!!L[k] !== !!w.laws[k]) lawTurn(w, k, w.laws[k] ? 1 : 0); bm(w); };
+const lawT = w => { checkPolicies(w); const L = w._flw; w._flw = { ...w.laws }; if (L) for (const k of ['gun', 'moon']) if (!!L[k] !== !!w.laws[k]) lawTurn(w, k, w.laws[k] ? 1 : 0); bm(w); };
 const lobT = w => { // 봇이 사람 시장을 찾아온다: 무기상과 두목은 돈을 들고, 경찰은 부탁하러
   const M = mayorOf(w); if (!M || M.bot || elec(w) || !freeL(w, M)) return; if (w.laws.gun) { const b = closest(w, M, b => LOB.gun.who(w, b) && b.m > 700 && w.t > (b._flT || 0)); if (!b || !hush(w, M, 'flb', 600)) return; b._flT = w.t + 1500; const m = cl(Math.round(b.m * .35 / 50) * 50, 200, 700); return visit(w, b, M, () => { if (w.laws.gun) flob(w, b, M, 'gun', m); }, () => { M._lko.flb = M._lko.any = b._flT = 0; }); }
   const b = closest(w, M, b => w.cop(b) && b.j !== 'mayor'); if (!b || !hush(w, M, 'flb', 600)) return; visit(w, b, M, () => { if (!w.laws.gun) ask(w, b, M, 'flon', 16, { mj: 1, t: `${b.n}: 총기 금지법을 다시 만들어 주세요`, s: '총 든 사람이 너무 많아서 경찰이 다칩니다', a: '만들기', b: '그대로 두기' }); }, () => { M._lko.flb = 0; });
@@ -170,7 +242,7 @@ const guardT = w => { for (const c of people(w)) {
 const hireT = w => { const c = champOf(w); if (!c || c.bot || getL(c, 'fgd') || !freeL(w, c) || w.cop(c)) return; const M = mayorOf(w); if (!M?.bot || M === c || !idleB(M) || M.m < 240 || tyr(w) < 35 && !plot(w) || zone(M.z) !== zone(c.z) || D(M, c) > 90 || !hush(w, c, 'fgd', 900)) return; const m = Math.min(GP, Math.floor(M.m * .6 / 10) * 10); visit(w, M, c, () => askG(w, M, c, m)); };
 
 // ---------- 앞에 선 사람 ----------
-WHO.push((c, X, add, A) => { const { w, me, act } = X; if (A.some(a => a.k === 'G')) return; const k = c.j === 'mayor' && wants(w, me), v = cand(w, c); if (v && me.j === 'mobboss' && !cand(w, me) && !used(w, me.gg) && votes(w, me.gg)) add('G', '갱단 표 팔기', () => act('fvt', c.id)); else if (v && famous(w, me) && !cand(w, me) && !FV(w).by?.[me.id]) add('G', '지지한다고 말하기', () => act('fend', c.id)); else if (k) add('G', `${LOB[k].n} 없애 달라고 하기 ${money(LOB[k].p)}`, () => act('flob', c.id)); else if (!c.bot && champOf(w) === c && !getL(c, 'fgd') && (me.j === 'mayor' || tyr(w) >= 35 || me.m > 3000)) add('G', `챔피언에게 3분 경호 맡기기 ${money(GP)}`, () => act('fgd', c.id)); });
+WHO.push((c, X, add, A) => { const { w, me, act } = X; if (A.some(a => a.k === 'G')) return; const k = c.j === 'mayor' && wants(w, me), v = cand(w, c); if (v && me.j === 'mobboss' && !cand(w, me) && !used(w, me.gg) && votes(w, me.gg)) add('G', '갱단 표 팔기', () => act('fvt', c.id)); else if (v && famous(w, me) && !cand(w, me) && !FV(w).by?.[me.id]) add('G', '지지한다고 말하기', () => act('fend', c.id)); else if (c.j === 'mayor' && c.bot === 1 && !w.busy(c) && (!k || hasLobby(w, X.G))) add('G', '시장에게 로비하기', () => { X.free(); X.ui.gs = 'lob'; X.ui.lp = k || ''; X.ui.lv = null; X.ui.lobOffer = null; X.ui.menu('law'); }); else if (k) add('G', `${LOB[k].n} 없애 달라고 하기 ${money(LOB[k].p)}`, () => act('flob', c.id)); else if (!c.bot && champOf(w) === c && !getL(c, 'fgd') && (me.j === 'mayor' || tyr(w) >= 35 || me.m > 3000)) add('G', `챔피언에게 3분 경호 맡기기 ${money(GP)}`, () => act('fgd', c.id)); });
 
 // ---------- 매 초 ----------
 on('sec', w => { lawT(w); warT(w); elT(w); casT(w); guardT(w); heroT(w); const n = w._fN = (w._fN || 0) + 1; if (n % 3 === 0) shopT(w); if (n % 10 === 0) { lobT(w); hireT(w); } if (n % 5 === 0) for (const c of people(w)) scout(w, c); });
