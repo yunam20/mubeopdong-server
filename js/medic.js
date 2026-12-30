@@ -4,7 +4,7 @@ import { milestone } from './reputation.js';
 // 털이·은행·시청·대금고·달 보스·투기장에서 쓰러진 사람과 수배자는 부를 수 없다. 거기서는 예전 규칙 그대로다
 import { ENTS, PROPS, WEAPONS, money, zone } from './data.js';
 import { doors } from './world.js';
-import { World, ACT, DONE, HOOK, stars, rnd, pick, r2, num, inRect, calmIn, nearChar, nearSpot, DOWN } from './sim.js';
+import { World, ACT, DONE, HOOK, stars, rnd, pick, r2, num, inRect, calmIn, nearChar, touchChar, nearSpot, DOWN } from './sim.js';
 import { ping, gain, track } from './play3.js';
 import { skill } from './play7.js';
 import { BJOB } from './ai.js';
@@ -161,7 +161,7 @@ const use = (c, k) => { c.rx = { ...c.rx }; if (!(--c.rx[k] > 0)) delete c.rx[k]
 export const dose = (w, t, k) => { w.snd(k === 'vt' ? 'eat' : 'drink', t.x, t.z); if (k === 'pk') t.bf = { ...t.bf, pk: r2(w.t + 120) }; else if (k === 'vt') { t.hu = 100; t.bf = { ...t.bf, vt: r2(w.t + 240) }; } else { cure(w, t); t.sef = null; t.dr = 0; } HOOK.sig?.(w, 'dose', { c: t, k }); w.note(t, `${RX[k].n}: ${RX[k].d}`, 'good'); };
 ACT.mtake = (w, c, k) => { if (!Object.hasOwn(RX, k) || !(c.rx?.[k] > 0) || c.pg || c.mxT > w.t) return; use(c, k); dose(w, c, k); };
 ACT.moffer = (w, c, id) => {
-  const t = nearChar(w, c, id); if (!t || c.j !== 'medic' || c.pg || c.tg || t.zb) return; const l = Object.keys(RX).filter(k => c.rx?.[k] > 0); if (!l.length) return w.note(c, '가진 약이 없습니다. 병원 약장에서 지을 수 있습니다.', 'bad'); if (t._rxT > w.t) return w.note(c, `${t.n} 님은 방금 약을 먹었습니다.`, 'bad');
+  const t = touchChar(w, c, id); if (!t || c.j !== 'medic' || c.pg || c.tg || t.zb) return; const l = Object.keys(RX).filter(k => c.rx?.[k] > 0); if (!l.length) return w.note(c, '가진 약이 없습니다. 병원 약장에서 지을 수 있습니다.', 'bad'); if (t._rxT > w.t) return w.note(c, `${t.n} 님은 방금 약을 먹었습니다.`, 'bad');
   openTalk(w, c, t, '무슨 약인데요?', l.map(k => [`${RX[k].n} ${money(RX[k].p)}, ${c.rx[k]}개`, { f: () => offer(w, c, t, k) }]), 1);
 };
 function offer(w, c, t, k) {
@@ -169,8 +169,8 @@ function offer(w, c, t, k) {
   if (c._sellT > w.t || Math.random() < .35 - (HOOK.trust?.(w, c, t) || 0) * .003) { t._rxT = w.t + 60; return w.say(t, pick(['됐어요, 멀쩡합니다', '약장수세요?', '저는 약 안 먹어요'])); } sold(w, c, t, k);
 }
 const sold = (w, c, t, k) => { use(c, k); t._rxT = w.t + 240; const m = t.bot ? rxPay(c, k) : RX[k].p; if (t.bot) c._sellT = w.t + 40; else t.m -= m; c.m += m; dose(w, t, k); w.note(c, `${RX[k].n}를 팔았습니다. +${money(m)}`, 'good'); ping(w, c, 'coins'); if (t.bot) { gain(w, c, 5); HOOK.rel?.(w, c, t, 5, '약을 팔아 줌'); } };
-DEAL.mrx = { yes(w, c, b, q) { if (!(b.rx?.[q.m] > 0) || w.dist(b, c) > 6) return w.note(c, '약이 다 떨어졌습니다.'); if (c.m < RX[q.m].p) return w.note(c, '돈이 부족합니다.', 'bad'); sold(w, b, c, q.m); }, no(w, c, b) { w.note(b, `${c.n} 님이 약을 안 먹겠다고 합니다.`); } };
-DEAL.mbuy = { yes(w, c, b, q) { off(b.ai); if (!(c.rx?.[q.m] > 0)) return w.note(c, '가진 약이 없습니다.', 'bad'); sold(w, c, b, q.m); w.say(b, pick(['감사합니다', '이거 하루에 몇 번 먹어요?', '쓴 건 아니죠?'])); }, no(w, c, b) { off(b.ai); w.say(b, pick(['네...', '다른 데 알아볼게요'])); } };
+DEAL.mrx = { yes(w, c, b, q) { if (!touchChar(w, c, b.id, 6)) return w.note(c, '의사에게 더 가까이 다가가세요.', 'bad'); if (!(b.rx?.[q.m] > 0)) return w.note(c, '약이 다 떨어졌습니다.'); if (c.m < RX[q.m].p) return w.note(c, '돈이 부족합니다.', 'bad'); sold(w, b, c, q.m); }, no(w, c, b) { w.note(b, `${c.n} 님이 약을 안 먹겠다고 합니다.`); } };
+DEAL.mbuy = { yes(w, c, b, q) { off(b.ai); if (!touchChar(w, c, b.id, 6)) return w.note(c, '환자에게 더 가까이 다가가세요.', 'bad'); if (!(c.rx?.[q.m] > 0)) return w.note(c, '가진 약이 없습니다.', 'bad'); sold(w, c, b, q.m); w.say(b, pick(['감사합니다', '이거 하루에 몇 번 먹어요?', '쓴 건 아니죠?'])); }, no(w, c, b) { off(b.ai); w.say(b, pick(['네...', '다른 데 알아볼게요'])); } };
 
 // ---------- 병실 ----------
 const lie = (w, f, i) => { const [x, z] = BEDS[i]; w.teleport(f, x, z, .5); f.st = [x, 1.02, z, Math.PI]; f.em = 'lie'; f.y = .5; };
@@ -215,12 +215,12 @@ const away = (w, _) => { const f = pt(w, _); _.npcs = _.npcs.filter(i => i !== _
 // ---------- 수배자 몰래 치료하기 ----------
 const secOk = (w, c, t) => { const s = calmIn(w, t, -6); return s ? `싸운 직후라 ${s}초 뒤에 치료할 수 있습니다.` : t.mcd > w.t ? `방금 치료받았습니다. ${Math.ceil(t.mcd - w.t)}초 뒤에 다시 할 수 있습니다.` : t.hp >= 100 ? '다친 데가 없습니다.' : ''; };
 const treat = (w, c, t) => { const k = woundOf(t), P = play(HURTS[k] ? k : 'bruise'); w.progress(c, 'msec', c.bot ? 4 : 4, t.id, '몰래 치료하는 중', { ...P, mn: 2, lv: t.hp < 35 ? 3 : 2 }); };
-{ const o = ACT.heal; ACT.heal = (w, c, id) => { const t = nearChar(w, c, id); if (t && c.j === 'medic' && t.wt > 0 && !(t.inf > w.t)) return ACT.msec(w, c, id); if (t && c.j === 'medic' && t.hp >= 100 && t.sef && !c.pg) return w.progress(c, 'mside', 2, id, `${SIDE[t.sef.k].n} 고치는 중`); return o(w, c, id); }; }
-DONE.mside = (w, c, id) => { const t = nearChar(w, c, id, 4.5); if (!t?.sef) return; t.sef = null; w.note(t, `${c.n} 의사가 고쳐 줬습니다.`, 'good'); w.note(c, `${t.n} 님이 멀쩡해졌습니다.`, 'good'); if (human(t) && !(c._sdT > w.t)) { c._sdT = w.t + 90; gain(w, c, 6); } };
-ACT.msec = (w, c, id) => { const t = nearChar(w, c, id); if (!t || c.j !== 'medic' || !(t.wt > 0) || c.pg) return; const why = secOk(w, c, t); if (why) return w.note(c, why, 'bad'); if (t.bot) return treat(w, c, t); if (!ask(w, c, t, 'msec', 12, { t: `${c.n} 의사가 몰래 치료해 주겠답니다`, s: `체력 60, 수배는 그대로입니다`, a: `받기 ${money(MD.sec)}`, b: '안 받기' })) w.note(c, `${t.n} 님은 지금 바쁩니다.`, 'bad'); else w.note(c, `${t.n} 님에게 물어봤습니다.`); };
-DEAL.msec = { yes(w, c, b) { if (b.pg || secOk(w, b, c)) return w.note(c, '지금은 치료받을 수 없습니다.', 'bad'); if (c.m < MD.sec) return w.note(c, '돈이 부족합니다.', 'bad'); treat(w, b, c); w.note(c, '치료가 끝날 때까지 가만히 있으세요.'); }, no(w, c, b) { w.note(b, `${c.n} 님이 거절했습니다.`); } };
+{ const o = ACT.heal; ACT.heal = (w, c, id) => { const t = touchChar(w, c, id); if (t && c.j === 'medic' && t.wt > 0 && !(t.inf > w.t)) return ACT.msec(w, c, id); if (t && c.j === 'medic' && t.hp >= 100 && t.sef && !c.pg) return w.progress(c, 'mside', 2, id, `${SIDE[t.sef.k].n} 고치는 중`); return o(w, c, id); }; }
+DONE.mside = (w, c, id) => { const t = touchChar(w, c, id, 4.5); if (c.j !== 'medic' || !t?.sef) return; t.sef = null; w.note(t, `${c.n} 의사가 고쳐 줬습니다.`, 'good'); w.note(c, `${t.n} 님이 멀쩡해졌습니다.`, 'good'); if (human(t) && !(c._sdT > w.t)) { c._sdT = w.t + 90; gain(w, c, 6); } };
+ACT.msec = (w, c, id) => { const t = touchChar(w, c, id); if (!t || c.j !== 'medic' || !(t.wt > 0) || c.pg) return; const why = secOk(w, c, t); if (why) return w.note(c, why, 'bad'); if (t.bot) return treat(w, c, t); if (!ask(w, c, t, 'msec', 12, { t: `${c.n} 의사가 몰래 치료해 주겠답니다`, s: `체력 60, 수배는 그대로입니다`, a: `받기 ${money(MD.sec)}`, b: '안 받기' })) w.note(c, `${t.n} 님은 지금 바쁩니다.`, 'bad'); else w.note(c, `${t.n} 님에게 물어봤습니다.`); };
+DEAL.msec = { yes(w, c, b) { if (b.pg || b.j !== 'medic' || !touchChar(w, b, c.id, 4.5) || secOk(w, b, c)) return w.note(c, '지금은 치료받을 수 없습니다.', 'bad'); if (c.m < MD.sec) return w.note(c, '돈이 부족합니다.', 'bad'); treat(w, b, c); w.note(c, '치료가 끝날 때까지 가만히 있으세요.'); }, no(w, c, b) { w.note(b, `${c.n} 님이 거절했습니다.`); } };
 DONE.msec = (w, c, id) => {
-  const t = w.chars.get(id); if (!t || !up(t) || w.dist(c, t) > 4.5 || secOk(w, c, t)) return w.note(c, '치료하지 못했습니다.', 'bad'); const h0 = t.hp, q = c.hq ?? .85; t.hp = Math.min(100, t.hp + 60); t.mcd = w.t + 15; let m = Math.min(MD.sec, Math.floor(t.m)); if (t.bot) { m = c._bsT > w.t ? 0 : workPay(c, 60); c._bsT = w.t + 60; } else t.m -= m; if (!c.bot || !t.bot) c.m += m;
+  const t = touchChar(w, c, id, 4.5); if (!t || c.j !== 'medic' || !up(t) || secOk(w, c, t)) return w.note(c, '치료하지 못했습니다.', 'bad'); const h0 = t.hp, q = c.hq ?? .85; t.hp = Math.min(100, t.hp + 60); t.mcd = w.t + 15; let m = Math.min(MD.sec, Math.floor(t.m)); if (t.bot) { m = c._bsT > w.t ? 0 : workPay(c, 60); c._bsT = w.t + 60; } else t.m -= m; if (!c.bot || !t.bot) c.m += m;
   w.note(c, `몰래 치료했습니다. +${money(m)}`, 'good'); w.note(t, `${c.n} 의사가 몰래 치료해 줬습니다.${t.bot ? '' : ` -${money(m)}`}`, 'good'); track(w, c, 'heal', t.hp - h0); if (!c.bot) gain(w, c, 10); if (t.bot) HOOK.rel?.(w, c, t, 14, '쫓길 때 몰래 치료해 줌'); if (q < .5) side(w, t);
   const e = w.spawn('mband', r2(c.x + rnd(-.5, .5)), r2(c.y), r2(c.z + rnd(-.5, .5)), r2(rnd(6.28)), 0, { m: 'mbnd', sc: .8 }); (w._bd ||= {})[e.id] = { d: c.id, n: t.n, u: w.t + MD.clueT }; w.crime(c, '수배자 치료', 90); if (!c.bot) w.note(c, '피 묻은 붕대가 남았습니다. 경찰이 보기 전에 치우세요.', 'bad');
 };
@@ -229,7 +229,7 @@ DONE.mband = (w, c, id) => { const e = w.ents.get(id), b = w._bd?.[id]; if (!e |
 function found(w, c, b) { const d = b && w.chars.get(b.d); if (!d) return w.note(c, '누구 것인지 알 수 없습니다.'); w.crime(d, '수배자 치료', 100, 1); w.note(d, '붕대에서 꼬리가 잡혔습니다.', 'bad'); w.say(c, `${b.n} 치료한 게 ${d.n} 의사네`); if (!c.bot) { const p = c._bdT ||= {}; if (!(p[d.id] > w.t)) { p[d.id] = w.t + 300; c.m += MD.clue; gain(w, c, 10); w.note(c, `${d.n} 의사가 ${b.n} 님을 숨겨 줬습니다. 수당 ${money(MD.clue)}`, 'good'); } else w.note(c, `${d.n} 의사가 ${b.n} 님을 숨겨 줬습니다.`, 'good'); } }
 ACT.mtell = (w, c, id) => { const t = nearChar(w, c, id, 14); if (!t || c.j !== 'medic' || !(t.wt > 0) || c.wt > 0) return; if (c._tlT > w.t) return w.note(c, '방금 신고했습니다.', 'bad'); c._tlT = w.t + 60; const T = w._tlT ||= {}; callCops(w, null, t.x, t.z, `의사가 ${t.n} 님을 봤다고 합니다`); w.note(c, '경찰에 알렸습니다.', 'good'); if (!(T[id] > w.t)) { T[id] = w.t + 120; c.m += MD.tell; w.note(c, `신고 사례금 ${money(MD.tell)}`, 'good'); } if (t.bot) HOOK.rel?.(w, c, t, -20, '경찰에 신고함'); };
 // 수배자가 주민 의사에게 부탁하기. 사이가 나쁘면 신고당한다
-ACT.mask = (w, c, id) => { const t = nearChar(w, c, id); if (!t || t.bot !== 1 || t.j !== 'medic' || !(c.wt > 0) || t.pg) return; const why = secOk(w, t, c); if (why) return w.note(c, why, 'bad'); if (c.m < MD.sec) return w.note(c, '돈이 부족합니다.', 'bad'); if (t._mkT > w.t) return w.say(t, '아까 말했잖아요. 안 됩니다'); t._mkT = w.t + 60; if (Math.random() < .68 + (HOOK.trust?.(w, c, t) || 0) * .003) { w.say(t, pick(['조용히 하세요. 금방 끝나요', '나는 아무도 못 본 겁니다'])); t.ai.job = 'mhold'; t.ai.mv = c.id; t.ai.path = null; t.st = null; t.em = ''; treat(w, t, c); } else { w.say(t, pick(['경찰 부를 겁니다!', '여기 수배자 있어요!']), 'yell'); callCops(w, null, c.x, c.z, `의사가 ${c.n} 님을 봤다고 합니다`); } };
+ACT.mask = (w, c, id) => { const t = touchChar(w, c, id); if (!t || t.bot !== 1 || t.j !== 'medic' || !(c.wt > 0) || t.pg) return; const why = secOk(w, t, c); if (why) return w.note(c, why, 'bad'); if (c.m < MD.sec) return w.note(c, '돈이 부족합니다.', 'bad'); if (t._mkT > w.t) return w.say(t, '아까 말했잖아요. 안 됩니다'); t._mkT = w.t + 60; if (Math.random() < .68 + (HOOK.trust?.(w, c, t) || 0) * .003) { w.say(t, pick(['조용히 하세요. 금방 끝나요', '나는 아무도 못 본 겁니다'])); t.ai.job = 'mhold'; t.ai.mv = c.id; t.ai.path = null; t.st = null; t.em = ''; treat(w, t, c); } else { w.say(t, pick(['경찰 부를 겁니다!', '여기 수배자 있어요!']), 'yell'); callCops(w, null, c.x, c.z, `의사가 ${c.n} 님을 봤다고 합니다`); } };
 // 사람 의사가 병원에 있으면 접수대는 수배 2단계부터 안 받는다
 export const refuse = (w, c) => stars(c) > 1 && all(w).some(d => human(d) && okDoc(d) && d !== c && nearSpot(d, 'clinic', 14));
 { const o = ACT.clinic; ACT.clinic = (w, c, ...a) => refuse(w, c) ? w.note(c, '수배자는 접수할 수 없습니다. 안에 있는 의사에게 따로 부탁하세요.', 'bad') : o(w, c, ...a); }

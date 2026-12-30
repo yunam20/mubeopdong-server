@@ -92,7 +92,7 @@ export class Brain {
         const e = w.ents.get(p.ent); if (e && !(e.d.op > w.t)) {
           const L = Math.hypot(e.x - c.x, e.z - c.z); if (L < 2.2) {
             if (e.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e))) { e.d.op = w.t + 3; w.dirty = true; } else if (this.opt.breach && e.k === 'kdoor' && c.inv.crack) { ACT.hack(w, c, e.id); if (!c.pg) this.nope(); return; }
-            else if (this.job === 'seize' && ENTS[e.k].pr && w.laws.printer) { ACT.seize(w, c, e.id); return; } else if (this.opt.breach) { if (this.pi === this.path.length - 1 && (ENTS[e.k].pr || ENTS[e.k].rack)) { this.end(); return; } c.yw = Math.atan2(-(e.x - c.x), -(e.z - c.z)); if (w.t - (c.fT || 0) > .4) { c.fT = w.t; w.hitEnt(e, 14, c); w.emit('f', { id: c.id, w: c.w === 'hand' ? 'hand' : c.w, h: [[e.x, e.y + 1, e.z, 1]] }); } return; } else { this.path = null; return; }
+            else if (this.job === 'seize' && ENTS[e.k].pr && w.laws.printer) { ACT.seize(w, c, e.id); if (w.ents.has(e.id)) this.nope(); return; } else if (this.opt.breach) { if (this.pi === this.path.length - 1 && (ENTS[e.k].pr || ENTS[e.k].rack)) { this.end(); return; } c.yw = Math.atan2(-(e.x - c.x), -(e.z - c.z)); if (w.t - (c.fT || 0) > .4) { c.fT = w.t; w.hitEnt(e, 14, c); w.emit('f', { id: c.id, w: c.w === 'hand' ? 'hand' : c.w, h: [[e.x, e.y + 1, e.z, 1]] }); } return; } else { this.path = null; return; }
           }
         }
       }
@@ -112,6 +112,10 @@ export class Brain {
   // ---- 생각 (초당 4번) ----
   think() {
     const { w, c } = this; if (c.pg || c.stg > w.t || c.air) return;
+    if (this.job === 'def' && this.foe && !HOOK.defTarget?.(this, w, c, w.chars.get(this.foe), true)) {
+      this.foe = 0;
+      this.path = this.on = null;
+    }
     if (this.foe) { const f = w.chars.get(this.foe); if (!f || this.job === 'chase' && this.cid === f.id && !(f.wt > 0) || f.ko > 0 || f.ja > 0 || w.t > this.foeT || w.ecl && HOOK.shade(w, f)) { this.foe = 0; if (!this.raidP) c.w = 'hand'; if (this.raidP) this.raidGo(); } else if (this.raidP && HOOK.raidTired?.(this, f)) this.foe = 0; else return this.fight(f); }
     if (this.job === 'pit') return; if (this.job === 'raid') { HOOK.raidStep?.(this); if (!this.path) this.raidGo(); return this.guardRaid(); }
     if (this.job === 'watch') { if (this.path) return; const p = w.pit; if (!p) { this.job = null; c.em = ''; this.wait = 1; return; } this.face({ x: -8, z: 74 }); if (p.s === 1 && Math.random() < .05) { c.em = c.em === 'cheer' ? '' : 'cheer'; if (Math.random() < .5) w.say(c, pick(LINES.cheer), 'yell'); } return; }
@@ -250,7 +254,7 @@ export class Brain {
     }
     if (this.job === 'chase' && this.search()) return true;
     if (this.job === 'patrol') return false;
-    if (this.job === 'seize') { if (!this.path) this.job = null; else return true; }
+    if (this.job === 'seize') { if (!this.path) { this.job = null; c.w = 'hand'; } else return true; }
     if (w.laws.printer && w.t - (w.srT || -30) > 45 && Math.random() < .03) for (const e of w.ents.values()) { // 프린터 소리를 듣고 영장
       const o = w.chars.get(e.o); if (!ENTS[e.k].pr || !o || w.gov(o) || o.bot && Math.random() < .8) continue; if (Math.hypot(e.x - c.x, e.z - c.z) > 6 + ENTS[e.k].pr * 2) continue; if (!o.bot && (w.t - (o.szT ?? -999) < 540 || w.t - (o.jnT ?? w.t) < 240 || HOOK.nosz?.(w, o, e))) continue;
       w.srT = w.t; const p = propAt(e.x, e.z), bust = () => { this.job = 'seize'; c.w = 'baton'; w.say(c, '안에서 이상한 소리가 나는데요', 'yell'); this.go(e.x, e.z, () => { this.job = null; if (w.ents.has(e.id) && Math.hypot(e.x - c.x, e.z - c.z) < 3.5) ACT.seize(w, c, e.id); c.w = 'hand'; }, 1, { breach: 1, pick: 1 }) || (this.job = null); };

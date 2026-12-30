@@ -1,6 +1,6 @@
 // 봇이 먼저 말을 걸어 온다: 강도, 뇌물, 손님, 구걸, 경호, 청부, 신고, 습격, 선거
 import { AREAS, ENTS, GANGK, GJ, HIREP, JOBS, PROPS, PROP, WARES, WEAPONS, lvOf, money, josa, zone, jrank } from './data.js';
-import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, giveWare, inRect, jobStop, nearSpot } from './sim.js';
+import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, giveWare, inRect, homeMate, jobStop, nearSpot } from './sim.js';
 import { BJOB } from './ai.js';
 import { skill } from './play7.js';
 import { ping, sys, gain } from './play3.js';
@@ -151,9 +151,30 @@ HOOK.raids = w => {
 };
 // 갱단 본거지에 누가 들어오면 식구들이 달려온다
 { const o = World.prototype.alarm; World.prototype.alarm = function (id, m) { const c = this.chars.get(id); if (c?.bot && c.gg) guardHome(this, c); return o.call(this, id, m); }; }
-function guardHome(w, o) { if (w.t - (o.gdT ?? -99) < 30) return; o.gdT = w.t; const p = PROPS.find(p => w.pr[p.id].o === o.id); if (!p) return; const x = (p.r[0] + p.r[2]) / 2, z = (p.r[1] + p.r[3]) / 2; members(w, o.gg).filter(b => idle(b) && zone(b.z) === 0).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, 3).forEach(b => { b.ai.job = 'def'; b.ai.df = { p, u: w.t + 45 }; b.ai.path = null; b.inv.pistol = 1; b.am.pistol = 50; b.w = 'pistol'; }); }
+function guardHome(w, o) { if (w.t - (o.gdT ?? -99) < 30) return; o.gdT = w.t; const p = PROPS.find(p => w.pr[p.id].o === o.id); if (!p) return; const x = (p.r[0] + p.r[2]) / 2, z = (p.r[1] + p.r[3]) / 2; members(w, o.gg).filter(b => idle(b) && zone(b.z) === 0).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, 3).forEach(b => { b.ai.job = 'def'; b.ai.df = { p, owner: o.id, u: w.t + 45 }; b.ai.path = null; b.inv.pistol = 1; b.am.pistol = 50; b.w = 'pistol'; }); }
+const onDuty = (B, w) => B.df && w.t <= B.df.u && w.pr[B.df.p.id]?.o === B.df.owner;
+HOOK.defTarget = (B, w, c, e, following) => {
+  if (!onDuty(B, w) || !e || e === c || !up(e) || e.zb || w.gov(e)) return false;
+  const { p } = B.df, o = w.chars.get(B.df.owner);
+  if (homeMate(w, e, p.id) || c.gg && e.gg === c.gg || o && HOOK.trust?.(w, e, o) > 70) return false;
+  const raid = e.ai?.raidP?.pid === p.id || e.sg?.p === p.id;
+  if (e.bot && !raid && !following) return false;
+  return inRect(p.r, e.x, e.z, following ? 6 : raid ? 3 : 0);
+};
 BJOB.def = (B, w, c) => {
-  const { p, u } = B.df; if (w.t > u) { B.job = null; if (!(c.wt > 0)) c.w = 'hand'; return; } const X = (p.r[0] + p.r[2]) / 2, Z = (p.r[1] + p.r[3]) / 2; let t = null, d = 30; for (const e of w.chars.values()) { if (e === c || e.id === w.pr[p.id].o || c.gg && e.gg === c.gg || e.ko > 0 || e.ja > 0 || e.zb || w.cop(e) && !(e.id === B.foe) || Math.abs(e.x - X) > (p.r[2] - p.r[0]) / 2 + 3 || Math.abs(e.z - Z) > (p.r[3] - p.r[1]) / 2 + 3 || e.bot && !e.ai?.raidP && e.sg?.p !== p.id) continue; const q = w.dist(e, c); if (q < d && w.sees(c, e)) { d = q; t = e; } }
+  if (!onDuty(B, w)) {
+    B.job = B.df = B.path = B.on = null;
+    B.foe = 0;
+    if (!(c.wt > 0)) c.w = 'hand';
+    return;
+  }
+  const { p } = B.df, X = (p.r[0] + p.r[2]) / 2, Z = (p.r[1] + p.r[3]) / 2;
+  let t = null, d = 30;
+  for (const e of w.chars.values()) {
+    if (!HOOK.defTarget(B, w, c, e, false)) continue;
+    const q = w.dist(e, c);
+    if (q < d && w.sees(c, e)) { d = q; t = e; }
+  }
   if (t) { B.foe = t.id; B.foeT = w.t + 10; if (w.t - (B.yT ?? -9) > 8) { B.yT = w.t; w.say(c, pick(['남의 집에서 뭐 하냐', '침입자다!', '너 오늘 못 나간다']), 'yell'); } return; } if (!B.path && !(B.dfT > w.t)) { // 방마다 돌아보고, 갈 수 없는 자리를 골랐으면 다른 자리를 고른다. 집에 못 들어가면 문 앞까지라도 간다
     const W = (p.r[2] - p.r[0]) / 2 - .8, H = (p.r[3] - p.r[1]) / 2 - .8, on = () => { B.wait = 0; }, G = q => q && B.go(q[0], q[1], on, 1); for (let k = 0; k < 4; k++) if (G(HOOK.homeAt?.(w, p.id, X + rnd(-W, W), Z + rnd(-H, H)))) return; if (!G(HOOK.homeIn?.(w, p.id))) B.dfT = w.t + 3; }
 };

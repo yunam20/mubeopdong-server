@@ -2,7 +2,7 @@
 // 구역마다 물건이 하나 있고, 가진 갱단만 쓸 수 있다. 두목은 돈을 써서 구역을 지키고, 가게 주인은 보호비 낼 갱단을 고른다
 import { AREAS, ENTS, GANGS, GANGK, GJ, PROPS, WARES, WEAPONS, canUse, josa, money, zone } from './data.js';
 import { World, ACT, DONE, HOOK, rnd, pick, r2, num, inRect, spend, mend, healIn, wear, VESTCD } from './sim.js';
-import { flagAt, openAt } from './play4.js';
+import { flagAt, openAt, placeFlags } from './play4.js';
 import { ping, ach, gain, track } from './play3.js';
 import { skill } from './play7.js';
 import { BJOB } from './ai.js';
@@ -166,7 +166,11 @@ ACT.tbuild = (w, c, i, k) => { // 두목이 돈을 써서 지킨다
 };
 
 // ---------- 물건 놓기 ----------  표시, 구역 물건, 바리케이드
+HOOK.prepareTurf = w => {
+  if (!w._turfPlaced) { placeFlags(w); place(w); }
+};
 function place(w) {
+  w._turfPlaced = true;
   if (w.ar.plaza) { w.ar.dock = w.ar.plaza; delete w.ar.plaza; } // 예전에는 광장이 갱 구역이었다
   const off = e => { const A = AREAS[e.d.a], m = A && MARKS[A.id][e.d.i || 0]; if (!A) return 1; if (e.k === 'tbox') { const F = FIX[A.id]?.box, [x, z] = F || flagAt(w, e.d.a); return Math.hypot(e.x - x, e.z - z) > (F ? 1 : 6); } return e.k !== 'tbar' && Math.hypot(e.x - m[0], e.z - m[1]) > .5; };
   const E = {}; for (const e of [...w.ents.values()]) if (ENTS[e.k].tfv) { if (off(e)) { w.kill(e); continue; } const k = `${e.k === 'tmarkb' ? 'tmark' : e.k}_${e.d.a}_${e.d.i || 0}`; if (E[k]) w.kill(e); else E[k] = e; }

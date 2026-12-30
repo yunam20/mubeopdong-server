@@ -1,7 +1,7 @@
 // 폐차장: 차마다 뒤질 데를 고르고, 값을 내거나 지기 몰래 뒤진다. 부품은 팔거나 작업대에서 쓸 것으로 바꾼다.
 // 다 뒤진 차는 기중기가 집어 눌러 버리고 견인차가 새 차를 끌고 온다. 드물게 큰 물건이 나오면 모두가 안다
 import { ENTS, SPOTS, PROP, UPG, money, zone, josa, canUse, floorAt } from './data.js';
-import { ACT, DONE, HOOK, World, nearEnt, nearSpot, spend, rnd, pick, r2, costOf } from './sim.js';
+import { ACT, DONE, HOOK, World, touchEnt, touchChar, nearSpot, spend, rnd, pick, r2, costOf } from './sim.js';
 import { box } from './world.js';
 import { ping, gain, track } from './play3.js';
 import { DEAL, ask } from './deal.js';
@@ -93,6 +93,13 @@ export function solidY(w) { // 움직이는 차와 부딪힌다
 }
 { const o = HOOK.solid; HOOK.solid = (w, x, z, r, out) => { o?.(w, x, z, r, out); if (w.yd?.op && z < -26 && z > -72 && x > -95 && x < -34) for (const b of solidY(w)) if (Math.hypot(b.x - x, b.z - z) < b.r + r) out.push(b); }; }
 const inBox = (b, c, m = 0) => { const dx = c.x - b.x, dz = c.z - b.z; return Math.abs(dx * b.c - dz * b.s) < b.hx + m && Math.abs(dx * b.s + dz * b.c) < b.hz + m; };
+const reservedYard = SLOTS.map(([x, z, a]) => box(x, z, 1.1, 2.4, 0, 2, a));
+reservedYard.push(box(PRESS[0], PRESS[1], 1.1, 2.4, 0, 2, PRESS[2]));
+for (const [k, [x, z, a]] of Object.entries(FIX)) {
+  const [w, h, d] = ENTS[k].s;
+  reservedYard.push(box(x, z, w / 2, d / 2, 0, h, a));
+}
+HOOK.yardReserved = (x, z, pad) => x < -36 && z < -34 && reservedYard.some(b => inBox(b, { x, z }, pad));
 
 // ---------- 상태 ----------  w.yd 는 모두에게 보인다. w._yd 는 방장만
 export const Yd = w => { const y = w.yd ||= {}; if (!Array.isArray(y.hot)) y.hot = [PK[Math.floor(rnd(4))], r2(w.t + HOTT)]; return y; }, HO = w => w._yd ||= { bg: w.t + rnd(60, 200), age: {}, ck: 0, hold: 0 };
@@ -115,7 +122,7 @@ DONE.yser = (w, c, a) => {
   const [id, b] = String(a).split(':').map(Number), e = w.ents.get(id), st = c._yst; c._yst = null; if (!e || !YC.has(e.k) || !SIDE[b] || e.d.p & b) return; if (sideOf(e, c).g > 2.6) return; if (c.hq != null && c.hq < .45) return w.note(c, ['엔진 배선을 확인하세요. 노란 부품에 연결된 선만 자르세요.', '시선이 돌아올 때는 손을 떼세요.', '표시된 범위 안에서 힘을 유지하세요.'][b === 1 ? 0 : b === 2 ? 1 : 2], 'bad'); e.d.p |= b; e.d.t = r2(w.t); HO(w).age[e.d.b] = w.t; const K = e.d.k, h = c.hq ?? .75, L = LOOT[K][b];
   w.snd(b === 4 ? 'breakm' : b === 1 ? 'im_metal' : 'cloth', e.x, e.z); gain(w, c, SIDE[b].xp); track(w, c, 'junk'); if (c.mq && !c.mq.s?.parts && Math.random() < .3) HOOK.part?.(w, c);
   if (c.bot) { c.m += 4 + Math.floor(rnd(14)); return; } const W = HO(w).who ||= {}, V = W[id] ||= {}, mate = [...w.chars.values()].some(o => o !== c && person(o) && (w.t - (V[o.id] ?? -99) < 12 || o.pg?.k === 'yser' && String(o.pg.a).startsWith(id + ':'))); V[c.id] = w.t; let tp = e.d.tp?.[1] === b, n = L[0] * (.55 + .55 * h) + (e.d.q - 1) * .55 + (poor(c) ? .2 : 0) + (mate ? 1 : 0) + (tp ? 2 : 0); if (tp) delete e.d.tp; n = Math.max(0, Math.floor(n + Math.random())); const got = {}, own = { ...c.yp }; let room = PMAX - cntP(own); for (; n > 0 && room > 0; n--, room--) { const k = roll(L[1]); got[k] = (got[k] || 0) + 1; own[k] = (own[k] || 0) + 1; } c.yp = own;
-  const q = COINS[K], v = b === 2 && q[1] ? Math.round((q[0] + rnd(q[1] - q[0])) * (.6 + .5 * h)) : 0; if (v) { c.m += v; ping(w, c, 'coin'); } if (v || cntP(got)) out(w, e, b, c, { l: got });
+  const q = COINS[K], v = b === 2 && q[1] ? Math.round(Math.max(q[1] * .8 * h, (q[0] + rnd(q[1] - q[0])) * (.6 + .5 * h))) : 0; if (v) { c.m += v; ping(w, c, 'coin'); } if (v || cntP(got)) out(w, e, b, c, { l: got });
   const t = [listP(got), v && `잔돈 ${money(v)}`].filter(Boolean).join(', '); w.note(c, t ? `${mate ? '둘이 뒤져서 더 나왔습니다. ' : ''}${t}. 주머니 ${cntP(c.yp)}/${PMAX}` : pick(['쓸 만한 것이 없습니다.', '녹슨 나사뿐입니다.', '먼저 다녀간 사람이 있습니다.']), t ? 'good' : '');
   const s = st ? 1 : 0; if (b === 1 && Math.random() < .07 * (.4 + h)) { layHv(w, e, c, 'eng', HEAVY.eng.v, s); w.note(c, `엔진이 통째로 빠졌습니다! 들고 가면 고물상이 ${money(HEAVY.eng.v)}에 삽니다.`, 'big'); } const _ = HO(w); if (b === 4 && (_.force || w.t > _.bg && !bigOf(w) && Math.random() < (K === 'mov' ? .09 : .017))) { _.force = 0; _.bg = w.t + BIGT; return void bigY(w, e, c, s); }
   if (!e.d.fd && w.t > (_.fT || 0) && !c.tg) find(w, e, c, b);
@@ -153,26 +160,26 @@ class Owner extends Walker {
 function owner(w, c, v, kept) { if (!w.chars.has(c.id) || !up(c) || zone(c.z) || D2(c, ...MID) > 60) return; const p = near1(w, DOCKX, -31.5, 3, .4) || [DOCKX, -31.5], f = npc(w, c, 7, '지갑 주인', p[0], p[1], { dn: 0, tag: 'citizen' }); f.ai = new Owner(w, f); f.ai.v = v; f.ai.kept = kept; f.ai.u = w.t + 40; }
 const behind = (e, b) => { const z = b === 4 ? ENTS[e.k].s[2] / 2 + .75 : -ENTS[e.k].s[2] / 2 - .75; return [e.x + Math.sin(e.yw) * z, e.z + Math.cos(e.yw) * z]; };
 function layHv(w, e, c, k, v, st) { // 찾은 사람 옆 빈 데에 놓는다
-  let x = c.x, z = c.z; for (const a of [1.2, -1.2, 1.9, -1.9, 3.14]) { const o = { x: c.x - Math.sin(c.yw + a) * 1.15, y: 0, z: c.z - Math.cos(c.yw + a) * 1.15 }, X = o.x, Z = o.z; w.push(o, w.around(X, Z), .42, 1.8); if (Math.hypot(o.x - X, o.z - Z) < .05) { x = X; z = Z; break; } }
+  let x = c.x, z = c.z; for (const a of [1.2, -1.2, 1.9, -1.9, 3.14]) { const o = { x: c.x - Math.sin(c.yw + a) * 1.15, y: 0, z: c.z - Math.cos(c.yw + a) * 1.15 }, X = o.x, Z = o.z; w.push(o, w.around(X, Z), .42, 1.8); if (!o.hitw && w.clear(c.x, c.y + 1.2, c.z, X, .5, Z, 'hit')) { x = X; z = Z; break; } }
   return w.spawn('yhv', r2(x), .1, r2(z), r2(c.yw), 0, { k, v, st, o: c.id, fn: c.n, t: r2(w.t), vol: 0 }); }
 export function bigY(w, e, c, st = 0, k = pick(['clock', 'safe'])) { const H = HEAVY[k], v = Math.round(H.v * rnd(.9, 1.1) / 10) * 10, q = layHv(w, e, c, k, v, st); w.snd('bell2', c.x, c.z); w.all(`폐차장에서 ${josa(H.n, '이')} 나왔습니다! 야시장 골동품 상인이 ${money(v)}에 삽니다.`); w.emit('ybig', { x: q.x, z: q.z }); return q; }
 
 // ---------- 무거운 것 나르기 ----------  c.hy { k, v, st 1 훔침 2 뺏음, f 찾은 사람, fn, h 같이 드는 사람 }, c.hyw 내가 거드는 사람
 export const slowY = (w, c) => c.hy ? c.hy.h ? PAIRS : HEAVY[c.hy.k]?.sl || .6 : c.hyw ? PAIRS : 1;
 const layDown = (w, c, vol) => { const q = c.hy; if (!q) return null; c.hy = null; if (q.h) { const f = w.chars.get(q.h); if (f?.hyw === c.id) f.hyw = 0; } const p = w.ahead(c, c.yw, .9, .3); return w.spawn('yhv', r2(p.x), r2(c.y + .5), r2(p.z), r2(c.yw), 0, { k: q.k, v: q.v, st: q.st || 0, o: q.f, fn: q.fn || '', by: c.id, dp: 1, t: r2(w.t), vol: vol ? 1 : 0, ...(q.l ? { l: q.l, w: q.w, gi: q.gi } : 0) }); };
-ACT.yhup = (w, c, id) => { const e = nearEnt(w, c, id, 2.8); if (e?.k !== 'yhv' || c.pg || !up(c)) return; if (!hands(c)) return w.note(c, '두 손이 비어 있어야 듭니다.', 'bad'); if (w.cop(c) && e.d.st) return ACT.yret(w, c, id); c.w = 'hand'; w.progress(c, 'yhup', HEAVY[e.d.k].big ? 1.6 : 1, id, `${HEAVY[e.d.k].n} 드는 중`); };
+ACT.yhup = (w, c, id) => { const e = touchEnt(w, c, id, 2.8); if (e?.k !== 'yhv' || c.pg || !up(c)) return; if (!hands(c)) return w.note(c, '두 손이 비어 있어야 듭니다.', 'bad'); if (w.cop(c) && e.d.st) return ACT.yret(w, c, id); c.w = 'hand'; w.progress(c, 'yhup', HEAVY[e.d.k].big ? 1.6 : 1, id, `${HEAVY[e.d.k].n} 드는 중`); };
 DONE.yhup = (w, c, id) => {
-  const e = nearEnt(w, c, id, 3.4); if (e?.k !== 'yhv' || !hands(c)) return; const d = e.d, own = HOOK.gsown?.(w, c, d) || !d.by && d.o === c.id || d.by === c.id || d.vol || !d.by && !w.chars.has(d.o), p = w.chars.get(d.by || d.o), st = own || w.t - d.t > 60 || p && p.gg && p.gg === c.gg ? d.st || 0 : 2; w.kill(e); c.hy = { k: d.k, v: d.v, st, f: d.o, fn: d.fn, h: 0, ...(d.l ? { l: d.l, w: d.w, gi: d.gi } : 0) }; c.w = 'hand'; c.st = null; c.em = ''; w.snd('grabm', c.x, c.z);
+  const e = touchEnt(w, c, id, 3.4); if (e?.k !== 'yhv' || !hands(c)) return; const d = e.d, own = HOOK.gsown?.(w, c, d) || !d.by && d.o === c.id || d.by === c.id || d.vol || !d.by && !w.chars.has(d.o), p = w.chars.get(d.by || d.o), st = own || w.t - d.t > 60 || p && p.gg && p.gg === c.gg ? d.st || 0 : 2; w.kill(e); c.hy = { k: d.k, v: d.v, st, f: d.o, fn: d.fn, h: 0, ...(d.l ? { l: d.l, w: d.w, gi: d.gi } : 0) }; c.w = 'hand'; c.st = null; c.em = ''; w.snd('grabm', c.x, c.z);
   if (st === 2 && !d.st) { w.crime(c, '절도', 60); w.note(p, `${c.n} 님이 ${josa(HEAVY[d.k].n, '을')} 가져갑니다!`, 'bad'); } if (HOOK.gsup?.(w, c, d)) return; const H = HEAVY[d.k]; if (H.tip) return w.note(c, `${H.n}: ${H.tip}.`, 'good'); w.note(c, `${H.to[2]}에게 가져가세요. ${money(d.v)}${H.big ? '. 둘이 들면 빠르고 값도 더 받습니다' : ''}`, 'good');
 };
 ACT.yhdrop = (w, c) => { if (c.hyw) return offY(w, c); if (c.hy) layDown(w, c, 1); };
 const offY = (w, c) => { const o = w.chars.get(c.hyw); c.hyw = 0; if (o?.hy?.h === c.id) o.hy = { ...o.hy, h: 0 }; };
-ACT.yhelp = (w, c, id) => { if (c.hyw) return offY(w, c); const o = w.chars.get(id); if (!o?.hy || o.zb || o === c || o.hy.h || c.pg || !up(c) || D(o, c) > 3.4) return; if (!hands(c)) return w.note(c, '두 손이 비어 있어야 합니다.', 'bad'); c.w = 'hand'; c.st = null; c.em = ''; c.hyw = o.id; o.hy = { ...o.hy, h: c.id }; w.note(o, `${c.n} 님이 같이 듭니다. 이제 빨리 갈 수 있습니다.`, 'good'); w.note(c, '같이 듭니다. 곁에서 떨어지지 마세요. 판 돈은 반씩 나눕니다.', 'good'); w.snd('grabm', c.x, c.z); };
+ACT.yhelp = (w, c, id) => { if (c.hyw) return offY(w, c); const o = touchChar(w, c, id, 3.4); if (!o?.hy || o.zb || o.hy.h || c.pg || !up(c)) return; if (!hands(c)) return w.note(c, '두 손이 비어 있어야 합니다.', 'bad'); c.w = 'hand'; c.st = null; c.em = ''; c.hyw = o.id; o.hy = { ...o.hy, h: c.id }; w.note(o, `${c.n} 님이 같이 듭니다. 이제 빨리 갈 수 있습니다.`, 'good'); w.note(c, '같이 듭니다. 곁에서 떨어지지 마세요. 판 돈은 반씩 나눕니다.', 'good'); w.snd('grabm', c.x, c.z); };
 ACT.yhsell = (w, c) => {
-  const q = c.hy, H = q && HEAVY[q.k]; if (!H || !nearSpot(c, H.at, 4.6)) return; const f = q.h && w.chars.get(q.h), two = f && f.hyw === c.id && D(f, c) < 5, v = Math.round(q.v * (two ? PAIR : 1)); c.hy = null; if (f?.hyw === c.id) f.hyw = 0;
+  const q = c.hy, H = q && HEAVY[q.k]; if (!H || !nearSpot(c, H.at, 4.6)) return; const f = q.h && w.chars.get(q.h), two = f && f.hyw === c.id && touchChar(w, c, f.id, 5), v = Math.round(q.v * (two ? PAIR : 1)); c.hy = null; if (f?.hyw === c.id) f.hyw = 0;
   for (const p of two ? [c, f] : [c]) { const m = Math.round(v / (two ? 2 : 1)); p.m += m; ping(w, p, 'cash'); gain(w, p, H.big ? 25 : 4); w.note(p, `${H.n} 판 돈 ${money(m)}${two ? ' (둘이 나눔)' : ''}`, 'good'); } if (H.big) { w.all(`${josa(c.n, '이')} ${josa(H.n, '을')} ${money(v)}에 팔았습니다.`, 'good'); robOff(w); }
 };
-ACT.yret = (w, c, id) => { const e = nearEnt(w, c, id, 3.4); if (!w.cop(c) || e?.k !== 'yhv' || !e.d.st) return; const d = e.d, f = d.st === 2 && w.chars.get(d.o); w.kill(e); const v = Math.round(d.v * .25); c.m += v; ping(w, c, 'coin'); if (f && f !== c) { const m = Math.round(d.v * .6); f.m += m; w.note(f, `경찰이 ${josa(HEAVY[d.k].n, '을')} 되찾았습니다. ${money(m)}를 돌려받았습니다.`, 'good'); } w.note(c, `${josa(HEAVY[d.k].n, '을')} 되찾았습니다. 수당 ${money(v)}`, 'good'); };
+ACT.yret = (w, c, id) => { const e = touchEnt(w, c, id, 3.4); if (!w.cop(c) || e?.k !== 'yhv' || !e.d.st) return; const d = e.d, f = d.st === 2 && w.chars.get(d.o); w.kill(e); const v = Math.round(d.v * .25); c.m += v; ping(w, c, 'coin'); if (f && f !== c) { const m = Math.round(d.v * .6); f.m += m; w.note(f, `경찰이 ${josa(HEAVY[d.k].n, '을')} 되찾았습니다. ${money(m)}를 돌려받았습니다.`, 'good'); } w.note(c, `${josa(HEAVY[d.k].n, '을')} 되찾았습니다. 수당 ${money(v)}`, 'good'); };
 
 // ---------- 팔기와 만들기 ----------
 ACT.ysell = (w, c, k) => { if (!nearSpot(c, 'junk', 5)) return; const l = { ...c.yp }; let v = 0, n = 0; for (const q of k === '*' ? PK : [k]) if (PARTS[q] && l[q] > 0) { const m = k === '*' ? l[q] : 1; v += m * priceP(w, c, q); n += m; l[q] -= m; if (!l[q]) delete l[q]; } if (!n) return; c.yp = l; c.m += v; ping(w, c, 'cash'); w.note(c, `부품 ${n}개 +${money(v)}`, 'good'); };
@@ -204,7 +211,7 @@ const doorOf = p => doors.findIndex(d => d.p === p); { const o = ACT.lockup; ACT
 
 // ---------- 떨어뜨리기, 압수, 나가기 ----------
 const bagP = (w, c) => { if (!cntP(c.yp)) return; const l = [...w.ents.values()].filter(e => e.k === 'ypk'); if (l.length > 7) w.kill(l[0]); w.spawn('ypk', r2(c.x + rnd(-.4, .4)), r2(c.y + .3), r2(c.z + rnd(-.4, .4)), r2(rnd(6)), 0, { l: { ...c.yp }, dp: 1, t: r2(w.t) }); c.yp = {}; };
-ACT.ypick = (w, c, id) => { const e = nearEnt(w, c, id, 3); if (e?.k !== 'ypk' || c.zb || !up(c)) return; const l = { ...e.d.l }, q = { ...c.yp }; let n = 0; for (const k of ['m', 'b', 'w', 'i']) while (l[k] > 0 && cntP(q) < PMAX) { l[k]--; q[k] = (q[k] || 0) + 1; n++; } if (!n) return w.note(c, '주머니가 꽉 찼습니다.', 'bad'); c.yp = q; for (const k in l) if (!l[k]) delete l[k]; if (cntP(l)) e.d.l = l; else w.kill(e); w.snd('grabm', c.x, c.z); w.note(c, `부품 ${n}개를 주웠습니다. 주머니 ${cntP(q)}/${PMAX}`, 'good'); };
+ACT.ypick = (w, c, id) => { const e = touchEnt(w, c, id, 3); if (e?.k !== 'ypk' || c.zb || !up(c)) return; const l = { ...e.d.l }, q = { ...c.yp }; let n = 0; for (const k of ['m', 'b', 'w', 'i']) while (l[k] > 0 && cntP(q) < PMAX) { l[k]--; q[k] = (q[k] || 0) + 1; n++; } if (!n) return w.note(c, '주머니가 꽉 찼습니다.', 'bad'); c.yp = q; for (const k in l) if (!l[k]) delete l[k]; if (cntP(l)) e.d.l = l; else w.kill(e); w.snd('grabm', c.x, c.z); w.note(c, `부품 ${n}개를 주웠습니다. 주머니 ${cntP(q)}/${PMAX}`, 'good'); };
 { const o = HOOK.downed2; HOOK.downed2 = (w, v, by, ...r) => { const x = o?.(w, v, by, ...r); if (v.pf || v.hin) return x; if (v.hy) layDown(w, v, 0); if (v.hyw) offY(w, v); if (cntP(v.yp)) bagP(w, v); if (v.zb === 12) { if (v.tag === 'ykeep') { Yd(w).kt = r2(w.t + 75); if (by && !by.bot) w.note(by, '폐차장 지기가 쓰러졌습니다. 1분쯤 비어 있습니다.', 'good'); } w.later(5, () => w.removeChar(v)); } return x; }; }
 { const o = HOOK.jailed; HOOK.jailed = (w, c, by, ...r) => { o?.(w, c, by, ...r); const q = c.hy; if (q) { layDown(w, c, 0); } if (c.hyw) offY(w, c); if (cntP(c.yp) && c.yth > w.t) { c.yp = {}; w.note(c, '훔친 부품을 압수당했습니다.', 'bad'); } }; }
 { const o = World.prototype.removeChar; World.prototype.removeChar = function (c) { if (this.chars.has(c.id)) { if (c.hy) layDown(this, c, 0); if (c.hyw) offY(this, c); if (!c.zb && cntP(c.yp)) bagP(this, c); } return o.call(this, c); }; }
@@ -282,7 +289,7 @@ export const startY = (w, s, H = 1) => { const Y = Yd(w), _ = HO(w), e = carsY(w
 function tickY(w, dt) {
   const Y = Yd(w), _ = HO(w), H = []; for (const c of w.chars.values()) if (person(c) && up(c) && !zone(c.z)) H.push(c); if (Y.op) doOp(w, _, H, dt);
   // 들고 가는 사람
-  for (const c of w.chars.values()) { if (c.hyw) { const o = w.chars.get(c.hyw); if (!o?.hy || o.hy.h !== c.id || !up(c) || D(o, c) > 3.9 || c.vh || c.w !== 'hand') { offY(w, c); if (o) w.note(o, '이제 혼자 듭니다.', 'bad'); } } if (c.hy) { if (c.ja > 0 || c.vh || c.pf || c.brd || c.hin) layDown(w, c, 0); else if (c.hy.h && w.chars.get(c.hy.h)?.hyw !== c.id) c.hy = { ...c.hy, h: 0 }; } }
+  for (const c of w.chars.values()) { if (c.hyw) { const o = w.chars.get(c.hyw); if (!o?.hy || o.hy.h !== c.id || !up(c) || !touchChar(w, c, o.id, 3.9) || c.vh || c.w !== 'hand') { offY(w, c); if (o) w.note(o, '이제 혼자 듭니다.', 'bad'); } } if (c.hy) { if (c.ja > 0 || c.vh || c.pf || c.brd || c.hin) layDown(w, c, 0); else if (c.hy.h && w.chars.get(c.hy.h)?.hyw !== c.id) c.hy = { ...c.hy, h: 0 }; } }
   if ((_.ck -= dt) > 0) return; _.ck = .5; for (const k in FIX) { const f = FIX[k]; let e = null; for (const q of w.ents.values()) if (q.k === k) { if (e) w.kill(q); else e = q; } if (!e) w.spawn(k, f[0], 0, f[1], f[2], 0, {}); }
   const C = carsY(w), at = {}; for (const e of C) { if (at[e.d.b] || !SLOTS[e.d.b]) w.kill(e); else at[e.d.b] = e; } if (!_.init) { _.init = 1; for (const f of [...w.chars.values()]) if (f.zb && (f.n === '차에서 자던 사람' || f.n === '지갑 주인')) w.removeChar(f); /* 방장이 바뀌면 이야기가 끊긴 사람은 치운다 */ if (!C.length) SLOTS.forEach((q, s) => { if (Y.op?.s !== s) at[s] = put(w, s, newCar()); }); }
   if (w.t > Y.hot[1]) Y.hot = [pick(PK.filter(k => k !== Y.hot[0])), r2(w.t + HOTT)];

@@ -1,4 +1,4 @@
-// 전용 서버의 통로 둘: 같은 와이파이는 이 PC 가 게임 화면까지 직접 보낸다(http + 웹소켓). 멀리 있는 사람은 Firebase 로 서로를 찾은 뒤 직접 이어진다(tools/hostrtc.mjs).
+import { channel } from '../js/room-signal.js';
 import http from 'node:http'; import path from 'node:path'; import { gzip } from 'node:zlib'; import { promisify } from 'node:util'; import { readFile } from 'node:fs/promises'; import { createHash, randomBytes } from 'node:crypto'; import { networkInterfaces } from 'node:os';
 const zip = promisify(gzip), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.json': 'application/json' };
 const PAGE = /^(index\.html|(js|css)\/[\w.-]+|(?:assets|art)\/(?:[\w-]+\/)*[\w-][\w.-]*)$/; // 게임 화면에 필요한 것만. server/ 폴더(열쇠, 저장)는 절대로 보내지 않는다
@@ -24,20 +24,44 @@ export function lanLink({ root, port, open, info, more = process.env.MAIN }) {
 }
 export const lanIps = () => Object.entries(networkInterfaces()).filter(([n]) => !/vethernet|virtual|vmware|vbox|wsl|docker|tailscale|zerotier/i.test(n)).flatMap(([, l]) => l).filter(l => l.family === 'IPv4' && !l.internal && !l.address.startsWith('169.254.')).map(l => l.address);
 
-// ---------- Firebase ---------- 서로를 찾는 데에만 쓴다: 이 서버가 켜져 있다는 표시(이름, 공개 열쇠)와, 직접 잇기 전에 주고받는 신호. 게임 내용은 가지 않는다
-// 새 묶음 없이 node 의 WebSocket 으로 실시간 데이터베이스 말(v5)을 한다: 듣기 q, 고치기 m, 끊기면 지우기 o. sig: 신호를 주고받는 자리(js/room-firebase.js 의 sigOf)
-export function fbLink({ url, code, me, sig = '', log = () => { }, WS = globalThis.WebSocket }) {
-  const U = new URL(url), ns = U.searchParams.get('ns') || U.hostname.split('.')[0], L = { mail: { inbox: null, answer: (p, o) => { if (L.on && sig) msg('p', { p: `/rooms/${sig}/${p}/f`, d: JSON.stringify(o) }).catch(() => { }); } }, out: 0, in: 0, on: false }, KEEP = ['n', 'c', 'b', 'h', 'k']; let ws = null, r = 0, wait = new Map, cur = {}, sent = {}, left = 0, buf = '', busy = 0, more = 0, stop = false, back = 1000, beat = null, said = 0;
-  const raw = s => { L.out += s.length; ws.send(s); }, msg = (a, b) => new Promise((ok, no) => { if (ws?.readyState !== 1) return no(new Error('끊김')); const id = ++r, s = JSON.stringify({ t: 'd', d: { r: id, a, b } }); wait.set(id, [ok, no]); if (s.length <= 16000) return raw(s); const n = Math.ceil(s.length / 16000); raw(String(n)); for (let i = 0; i < n; i++) raw(s.slice(i * 16000, i * 16000 + 16000)); });
-  const post = (k, v) => { if (typeof v?.g === 'string' && v.g.length < 9000) try { L.mail.inbox?.(k, JSON.parse(v.g)); } catch { } };
-  const data = (a, p, d) => { const q = p.split('/').filter(Boolean), l = q.slice(2); if (sig && q[1] === sig) { if (!l.length) for (const k in d || {}) { const [i, f] = k.split('/'); post(i, f ? { [f]: d[k] } : d[k]); } else if (l.length === 1) post(l[0], d); else if (l[1] === 'g') post(l[0], { g: d }); } else if (l[0] === me && (d === null || d?.h === null)) { sent = {}; if (L.on) setTimeout(flush, 0); } }; // 누가 내 자리를 지웠으면 다시 쓴다
-  const take = s => { let d; try { d = JSON.parse(s); } catch { return; } if (d.t === 'c') { if (d.d?.t === 'h') hello(); else if (d.d?.t === 's' || d.d?.t === 'r') { if (d.d.t === 's') log('데이터베이스가 끊었습니다: ' + String(d.d.d).slice(0, 120)); ws.close(); } return; } const q = d.d; if (!q) return; if (q.r) { const w = wait.get(q.r); wait.delete(q.r); if (w) q.b?.s === 'ok' ? w[0](q.b.d) : w[1](new Error(q.b?.s || '거절')); } else if (q.a === 'd' || q.a === 'm') data(q.a, q.b.p, q.b.d); };
-  async function hello() { try { const at = `/rooms/${code}/${me}`; await msg('o', { p: at, d: null }); await Promise.all([msg('q', { p: at + '/h', h: '' }), ...(sig ? [msg('q', { p: `/rooms/${sig}`, h: '' })] : [])]); sent = {}; L.on = true; back = 1000; if (said) log('인터넷 연결이 다시 됐습니다.'); said = 0; flush(); } catch (e) { log('데이터베이스에 방을 열지 못했습니다: ' + e.message); ws?.close(); } }
-  async function flush() { if (busy) more = 1; if (!L.on || busy || stop) return; more = 0; const u = {}; let n = 0; for (const k in cur) { const s = JSON.stringify(cur[k]); if (s !== sent[k]) { u[k] = s; n++; } } if (!n) return; busy = 1; const was = sent; sent = { ...sent, ...u }; try { await msg('m', { p: `/rooms/${code}/${me}`, d: u }); } catch (e) { if (sent !== was) sent = {}; if (e.message !== '끊김') { log('방에 보내지 못했습니다: ' + e.message); more = 0; } } busy = 0; if (more) flush(); } // 보내는 사이에 새로 온 것은 바로 이어서 보낸다
-  function link() {
-    if (stop) return; const my = ws = new WS(`${U.protocol === 'http:' ? 'ws' : 'wss'}://${U.host}/.ws?v=5&ns=${ns}`), t = setTimeout(() => my.close(), 15e3); my.onmessage = e => { clearTimeout(t); const s = String(e.data); L.in += s.length; if (left) { buf += s; if (!--left) { const b = buf; buf = ''; take(b); } } else if (/^\d{1,5}$/.test(s)) { left = +s; buf = ''; } else take(s); }; my.onerror = () => { };
-    my.onclose = () => { clearTimeout(t); if (ws !== my) return; L.on = false; left = 0; busy = 0; for (const [, no] of wait.values()) no(new Error('끊김')); wait.clear(); if (stop) return; if (!said) log('인터넷 연결이 끊겼습니다. 다시 잇는 중입니다.'); said = 1; setTimeout(link, back); back = Math.min(30e3, back * 1.7); };
+export function roomLink({ url, code, sk, info = () => ({}), log, WS }) {
+  const conn = channel({ url, code, sk, log, WS });
+  let key, sent = '', timer, last = 0;
+  const L = {
+    get on() { return conn.on; },
+    get out() { return conn.out; },
+    get in() { return conn.in; },
+    peers: () => [], count: () => 0, kick() {},
+    mail: { inbox: null, answer: (to, s) => conn.send({ type: 'answer', to, s }) },
+    send(o) {
+      if (!o.k) return;
+      const { u, o: boot, v, t, q } = o.k;
+      key = { u, o: boot, v, t, q };
+      publish();
+    },
+    start(first) {
+      if (!key) L.send(first);
+      timer = setInterval(() => publish(Date.now() - last >= 40000), 1000);
+      return conn.start();
+    },
+    async close() {
+      clearInterval(timer);
+      if (conn.on && key?.q) await new Promise(f => setTimeout(f, 200));
+      conn.close();
+    }
+  };
+  function publish(force = false) {
+    if (!key || !conn.on) return;
+    const { listed, players, max, locked } = info();
+    const data = { type: 'presence', p: { b: 1, h: 1, k: key }, list: !!listed, players, max, locked: !!locked };
+    const text = JSON.stringify(data);
+    if (force || text !== sent) {
+      conn.send(data);
+      sent = text;
+      last = Date.now();
+    }
   }
-  const pick = o => { const q = {}; for (const k of KEEP) if (o[k] !== undefined) q[k] = o[k]; if (q.k) { const { e, r, ...k } = q.k; q.k = k; } return q; }; // 누가 들어와 있는지는 올리지 않는다
-  Object.assign(L, { peers: () => [], count: () => 0, kick() { }, send(o) { cur = { ...cur, ...pick(o) }; flush(); }, start(first) { cur = { ...pick(first), ...cur }; link(); beat = setInterval(() => { if (ws?.readyState === 1) raw('0'); flush(); }, 40e3); return new Promise((ok, no) => { const t0 = Date.now(), i = setInterval(() => { if (L.on) { clearInterval(i); ok(); } else if (Date.now() - t0 > 12e3) { clearInterval(i); no(new Error('연결 안 됨')); } }, 50); }); }, async close(rm = true) { if (L.on) { while (busy) await new Promise(f => setTimeout(f, 10)); await flush(); await new Promise(f => setTimeout(f, 700)); if (rm) await msg('p', { p: `/rooms/${code}/${me}`, d: null }).catch(() => { }); } stop = true; L.on = false; clearInterval(beat); ws?.close(); } }); return L;
+  conn.ready = () => publish(true);
+  conn.message = m => { if (m.type === 'offer') L.mail.inbox?.(m.from, m.s); };
+  return L;
 }

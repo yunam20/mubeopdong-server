@@ -1,7 +1,7 @@
 // 동네 사건이 지나간 뒤에 남는 것: 잔해, 감염, 연쇄 절도, 검문, 별 조각, 오른 물가, 황금 오리
 import { ENTS, AREAS, PLAZA, PROP, money, zone } from './data.js';
 import { doors } from './world.js';
-import { World, outside, ACT, DONE, HOOK, rnd, pick, r2 } from './sim.js';
+import { World, outside, touchChar, ACT, DONE, HOOK, rnd, pick, r2 } from './sim.js';
 import { ping, gain } from './play3.js';
 import { openAt } from './play4.js';
 import { BJOB } from './ai.js';
@@ -15,13 +15,17 @@ export const RUB = { conc: ['무너진 벽 조각', 34, 3.2, [['wrk0', 1.15], ['
 const add = (w, k, x, z, u, o = {}) => { const a = { i: w._aI = Math.max(w._aI || 0, ...(w.aft || []).map(q => q.i), 0) + 1, k, x: r2(x), z: r2(z), u: r2(w.t + u), ...o }; w.aft = [...(w.aft || []), a]; w.dirty = true; return a; };
 const put = (w, k, x, z, d, a) => w.spawn(k, r2(x), 0, r2(z), r2(rnd(6.28)), 0, { a: a.i, ...d }), left = (w, i) => [...w.ents.values()].filter(e => AK.has(e.k) && e.d.a === i);
 const AK = new Set(['rub', 'shrd', 'gduck', 'crat']);
-const spread = (w, a, k, n, R) => { const [, , , L] = RUB[k]; for (let i = 0; i < n; i++) { const g = rnd(6.28), d = rnd(1, R), p = openAt(w, a.x + Math.sin(g) * d, a.z + Math.cos(g) * d, 4, .5); if (p) { const m = pick(L); put(w, 'rub', p[0], p[1], { k, m: m[0], sc: m[1] }, a); } } a.n = left(w, a.i).length; };
+const debrisAt = (w, x, z, r) => {
+  const used = [...w.ents.values()].filter(e => AK.has(e.k));
+  return openAt(w, x, z, r, .5, (X, Z) => used.every(e => D2(e, X, Z) >= (e.k === 'crat' ? 1.9 : 1.15)));
+};
+const spread = (w, a, k, n, R) => { const [, , , L] = RUB[k]; for (let i = 0; i < n; i++) { const g = rnd(6.28), d = rnd(1, R), p = debrisAt(w, a.x + Math.sin(g) * d, a.z + Math.cos(g) * d, 4); if (p) { const m = pick(L); put(w, 'rub', p[0], p[1], { k, m: m[0], sc: m[1] }, a); } } a.n = left(w, a.i).length; };
 export const areaOf = (x, z) => { if (zone(z)) return '지하'; let b = null, bd = 1e9; for (const a of [PLAZA, ...AREAS]) { const [x0, z0, x1, z1] = a.r, d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)); if (d < bd) { bd = d; b = a; } } return b.n + (bd > 6 ? ' 근처' : ''); };
 
 // ---------- 사건마다 남기는 것 ----------
 const robH = w => Object.entries(w._hm || {}).filter(([, S]) => S.g?.some(g => g.gone)).map(([p]) => p);
 export const AFTER = {
-  boss(w, e) { const l = e.tr?.length ? e.tr : [[0, -30]], c = l[l.length - 1], a = add(w, 'rub', c[0], c[1], 540, { t: '거인이 부순 거리' }); spread(w, a, 'conc', 6, 9); for (const p of l.slice(-5, -1)) { const q = openAt(w, p[0], p[1], 5, .5); if (q) { const m = pick(RUB.conc[3]); put(w, 'rub', q[0], q[1], { k: 'conc', m: m[0], sc: m[1] }, a); } } a.n = left(w, a.i).length; w.all(`거인이 지나간 자리에 잔해가 남았습니다. 치우는 사람에게 시청이 하나에 ${money(RUB.conc[1])}씩 줍니다.`, ''); },
+  boss(w, e) { const l = e.tr?.length ? e.tr : [[0, -30]], c = l[l.length - 1], a = add(w, 'rub', c[0], c[1], 540, { t: '거인이 부순 거리' }); spread(w, a, 'conc', 6, 9); for (const p of l.slice(-5, -1)) { const q = debrisAt(w, p[0], p[1], 5); if (q) { const m = pick(RUB.conc[3]); put(w, 'rub', q[0], q[1], { k: 'conc', m: m[0], sc: m[1] }, a); } } a.n = left(w, a.i).length; w.all(`거인이 지나간 자리에 잔해가 남았습니다. 치우는 사람에게 시청이 하나에 ${money(RUB.conc[1])}씩 줍니다.`, ''); },
   disco(w) { const a = add(w, 'rub', -3, 4, 420, { t: '잔치 뒤 쓰레기' }); spread(w, a, 'trash', 9, 11); }, lowg(w) { const a = add(w, 'rub', -3, 4, 420, { t: '떠다니다 떨어진 물건' }); spread(w, a, 'lost', 7, 26); },
   rain(w) { add(w, 'infl', -3, 4, 300, { p: 1.15 }); w.all('돈이 갑자기 늘어서 5분 동안 가게 값이 15% 올랐습니다.', ''); },
   meteor(w, e) { const a = add(w, 'crat', e.x, e.z, 620, { t: '운석 구덩이', nx: r2(w.t + 40) }); let R = 1.15; for (; R > .45; R -= .1) { let ok = 1; for (let i = 0; i < 12 && ok; i++) { const X = e.x + Math.sin(i * .524) * 2.6 * R, Z = e.z + Math.cos(i * .524) * 2.6 * R; if (!outside(X, Z)) ok = 0; } if (ok) break; } put(w, 'crat', e.x, e.z, { r: r2(R) }, a); w.all(`${areaOf(e.x, e.z)}에 구덩이가 생겼습니다. 10분 동안 별 조각이 나옵니다.`, ''); },
@@ -45,8 +49,8 @@ BJOB.chk = (B, w, c) => { const a = (w.aft || []).find(q => q.k === 'chk'); if (
 // ---------- 감염 ----------
 export const cure = (w, t) => { if (!(t.inf > w.t)) return false; t.inf = 0; t.inX = w.t + 200; return true; };
 { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...r) { const w = this; if (by?.zb === 1 && !v.zb && up(v) && !(v.inf > w.t) && !(v.inX > w.t) && Math.random() < .16) { v.inf = r2(w.t + 240); w.note(v, '좀비에게 감염됐습니다. 체력이 조금씩 줄어듭니다. 의사나 병원에서 고칠 수 있습니다.', 'bad'); } return o.call(w, v, d, by, ...r); }; }
-{ const o = ACT.heal; ACT.heal = (w, c, id) => { const t = w.chars.get(id); if (t && c.j === 'medic' && t.inf > w.t && !c.pg && w.dist(c, t) < 3.6) return w.progress(c, 'cure', 3, id, '감염 치료 중', { h: 'mix', mn: 2, lv: 2, o: { t: '해독제 비율 맞추기' } }); return o(w, c, id); }; }
-DONE.cure = (w, c, id) => { const t = w.chars.get(id); if (!t || w.dist(c, t) > 4.5 || !cure(w, t)) return; const v = t.bot ? 90 : Math.min(90, Math.max(0, t.m)); if (!t.bot) t.m -= v; const m = t.bot ? Math.round(workPay(c, v)) : v; c.m += m; ping(w, c, 'cash'); gain(w, c, 14); w.note(c, `감염 치료 +${money(m)}`, 'good'); w.note(t, `${c.n} 님이 감염을 고쳐 줬습니다.${t.bot ? '' : ` -${money(v)}`}`, 'good'); if (t.bot) { w.say(t, pick(['살았다...', '이제 기침이 안 나요!', '물린 자국이 없어졌어요'])); HOOK.rel?.(w, c, t, 14, '감염을 고쳐 줌'); } };
+{ const o = ACT.heal; ACT.heal = (w, c, id) => { const t = touchChar(w, c, id); if (t && c.j === 'medic' && t.inf > w.t && !c.pg) return w.progress(c, 'cure', 3, id, '감염 치료 중', { h: 'mix', mn: 2, lv: 2, o: { t: '해독제 비율 맞추기' } }); return o(w, c, id); }; }
+DONE.cure = (w, c, id) => { const t = touchChar(w, c, id, 4.5); if (!t || c.j !== 'medic' || !cure(w, t)) return; const v = t.bot ? 90 : Math.min(90, Math.max(0, t.m)); if (!t.bot) t.m -= v; const m = t.bot ? Math.round(workPay(c, v)) : v; c.m += m; ping(w, c, 'cash'); gain(w, c, 14); w.note(c, `감염 치료 +${money(m)}`, 'good'); w.note(t, `${c.n} 님이 감염을 고쳐 줬습니다.${t.bot ? '' : ` -${money(v)}`}`, 'good'); if (t.bot) { w.say(t, pick(['살았다...', '이제 기침이 안 나요!', '물린 자국이 없어졌어요'])); HOOK.rel?.(w, c, t, 14, '감염을 고쳐 줌'); } };
 { const o = ACT.clinic; ACT.clinic = (w, c, ...a) => { if (c.inf > w.t) { if (c.m < 60) return w.note(c, `감염 치료는 ${money(60)}입니다.`, 'bad'); c.m -= 60; cure(w, c); ping(w, c, 'good'); return w.note(c, `감염을 치료했습니다. -${money(60)}`, 'good'); } return o(w, c, ...a); }; }
 
 // ---------- 매 틱 ----------
@@ -61,8 +65,9 @@ DONE.cure = (w, c, id) => { const t = w.chars.get(id); if (!t || w.dist(c, t) > 
     a.nx = r2(w.t + 5);
     const g = rnd(6.28), rx = rnd(3, 5), rz = rnd(3, 5);
     for (let i = 0; i < 24; i++) {
-      const angle = g + i * Math.PI / 6, p = openAt(w, a.x + Math.sin(angle) * rx, a.z + Math.cos(angle) * rz, 2, i < 12 ? 1 : .5);
-      if (!p || items.some(e => D2(e, ...p) < (e.k === 'crat' ? 1.6 : .55))) continue;
+      const angle = g + i * Math.PI / 6 + (i < 12 ? 0 : Math.PI / 12);
+      const p = openAt(w, a.x + Math.sin(angle) * rx, a.z + Math.cos(angle) * rz, i < 12 ? 2 : 3, i < 12 ? 1 : .5, (x, z) => items.every(e => D2(e, x, z) >= (e.k === 'crat' ? 1.6 : .55)));
+      if (!p) continue;
       put(w, 'shrd', p[0], p[1], { m: 'ore', sc: .16 }, a);
       a.nx = r2(w.t + 75);
       break;

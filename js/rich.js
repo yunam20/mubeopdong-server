@@ -4,7 +4,7 @@
 import { ENTS, PROPS, PROP, money, zone, josa } from './data.js';
 import { blockAt, street, milestone } from './reputation.js';
 import { doors } from './world.js';
-import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect, propAt, nearEnt, nearDoor, spend, dims, haul } from './sim.js'; import { newb } from './newb.js';
+import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect, propAt, nearEnt, nearDoor, spend, dims, haul, homeMate as mate } from './sim.js'; import { newb } from './newb.js';
 import { ping, gain, track } from './play3.js';
 import { BJOB } from './ai.js';
 import { up } from './play6.js'; import { SCRAP, isMach } from './play7.js';
@@ -23,7 +23,7 @@ export const RP = (w, p) => (w.rp ||= {})[p] ||= {}, cen = r => [(r[0] + r[2]) /
 const own = (w, p) => w.chars.get(w.pr[p]?.o), names = (w, l) => l.map(i => w.chars.get(i)?.n).filter(Boolean), DR = {}; for (const p of PROPS) DR[p.id] = doors.map((d, i) => i).filter(i => doors[i].p === p.id);
 
 // 그 집 편인가: 주인, 열쇠를 받은 사람, 같은 갱단, 그 집 경비
-export function mate(w, c, p) { const o = w.pr[p]?.o; if (!o || !c) return false; if (o === c.id || HOOK.gmate?.(w, c, p) || w.rp?.[p]?.ky?.includes(c.id) || c.sq === 'rh_' + p) return true; const W = w.chars.get(o); return !!c.gg && c.gg === W?.gg || c.hir?.[0] === o; }
+export { mate };
 HOOK.key = (w, c, p) => !!w.rp?.[p]?.ky?.includes(c.id);
 
 // 집 안에 무엇이 있나. 화면과 봇도 같은 눈으로 본다
@@ -296,7 +296,7 @@ function posts(w) { // 큰 집에는 총 든 문지기가 있다. 근처에 사�
     const n = Math.min(L.g.length, (R.lv >= 5 ? 2 : R.lv >= 4 || p === 'w2' && R.lv >= 3 ? 1 : 0) + (R.gu2 > w.t ? 1 : 0)); if (G.length >= n || R.s || R._gu > w.t || !nr || men.some(c => gap(PROP[p].r, c) < 9)) continue; const q = openIn(w, p, ...L.g[G.length]); guard(w, 3, q[0], q[1], { sq, n: o.gg ? '문지기' : '경비', w: R.lv >= 5 ? 'smg' : 'pistol', ar: R.lv >= 5 ? 45 : 15, tag: o.gg ? 'g_' + o.gg : '', pat: [[...q, rnd(6.28)], [...q, rnd(6.28)]] }); }
 }
 function defend(w, p, o) { // 봇 주인: 갱단은 식구들이 오고, 나머지는 가까우면 뛰어오거나 경찰을 부른다
-  const d = zone(o.z) ? 1e9 : gap(PROP[p].r, o), at = d < .3; if (o.gg) { w.alarm(o.id, ''); if (!at) return; } if (!o.ai || !up2(o) || o.ai.foe || o.hir || zone(o.z)) return; if (at || d < 45 && Math.random() < (LAY[p]?.afk ? .35 : .7)) { o.st = null; o.em = ''; o.y = 0; o.ai.job = 'def'; o.ai.df = { p: PROP[p], u: w.t + 50 }; o.ai.path = null; const g = o.j === 'citizen' ? 'bat' : 'pistol'; o.inv[g] = 1; if (g === 'pistol') o.am.pistol = 50; o.w = g; }
+  const d = zone(o.z) ? 1e9 : gap(PROP[p].r, o), at = d < .3; if (o.gg) { w.alarm(o.id, ''); if (!at) return; } if (!o.ai || !up2(o) || o.ai.foe || o.hir || zone(o.z)) return; if (at || d < 45 && Math.random() < (LAY[p]?.afk ? .35 : .7)) { o.st = null; o.em = ''; o.y = 0; o.ai.job = 'def'; o.ai.df = { p: PROP[p], owner: o.id, u: w.t + 50 }; o.ai.path = null; const g = o.j === 'citizen' ? 'bat' : 'pistol'; o.inv[g] = 1; if (g === 'pistol') o.am.pistol = 50; o.w = g; }
 }
 // ---------- 봇 갱단이 고르는 집 ----------  돈이 많을수록 여럿이 온다. 사람 집에는 먼저 한 명이 와서 살핀다
 const free = b => b.bot === 1 && b.ai && up2(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.pf && !b.brd && !zone(b.z);

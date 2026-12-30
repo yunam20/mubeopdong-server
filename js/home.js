@@ -3,7 +3,7 @@
 import { milestone } from './reputation.js';
 import { PROP, ENTS, WEAPONS, FURN, PLACED, SPOTS, money, zone, josa } from './data.js';
 import { doors } from './world.js';
-import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect, propAt, num, eyeOf, inDoorway } from './sim.js'; import { newb, mark as did } from './newb.js';
+import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect, propAt, num, eyeOf, inDoorway, homeMate } from './sim.js'; import { newb, mark as did } from './newb.js';
 import { ping, gain, track } from './play3.js';
 import { openAt } from './play4.js';
 import { BJOB, POI } from './ai.js';
@@ -50,7 +50,7 @@ const hide = (w, p) => { const S = w._hm?.[p]; if (!S) return; for (const id of 
 
 // ---------- 소리 ----------
 export const inHome = (w, c) => { const p = !(c.y > 3) && !zone(c.z) && propAt(c.x, c.z); return p && HOMES[p.id] && owner(w, p.id) ? p.id : 0; };
-const friend = (w, c, o) => o === GH ? w.gov(c) : w.gov(c) || c.gg && c.gg === o.gg || (HOOK.trust?.(w, c, o) || 0) > 70;
+const friend = (w, c, o, p) => w.gov(c) || o !== GH && (homeMate(w, c, p) || (HOOK.trust?.(w, c, o) || 0) > 70);
 HOOK.noise = (w, c, n) => { let p = inHome(w, c); if (!p && c.pg?.k && typeof c.pg.a === 'number') p = doors[c.pg.a]?.p; if (!p || !HOMES[p] || !owner(w, p)) return; const S = HM(w, p); S.sound = { x: c.x, z: c.z, t: w.t }; S.nz = Math.min(130, S.nz + n); c.nz = Math.round(S.nz); };
 export function callCops(w, c, x, z, why, m) { // 신고: 가까운 경찰 봇 둘이 오고, 사람 경찰에게는 자리가 뜬다
   if (m) w.all(m, 'bad'); if (c) w.crime(c, why, 120, 1); let n = 0; for (const b of [...w.chars.values()].filter(b => w.cop(b) && up(b)).sort((a, b) => D2(a, x, z) - D2(b, x, z))) { if (!b.bot) { b.tip = { x: r2(x), z: r2(z), u: r2(w.t + 60), r: 1, t: `신고: ${why}`, s: '표시된 곳으로 가서 확인하세요.' }; w.note(b, `신고: ${why}. 지도에 자리를 표시했습니다.`, 'big'); } else if (n < 2 && b.ai && !b.ai.foe) { n++; const q = openAt(w, x, z, 4) || [x, z]; b.ai.job = null; b.ai.go(q[0], q[1], () => { b.ai.wait = 6; }, 1); } }
@@ -79,7 +79,7 @@ function caught(w, o, c, p) { // 주인 눈에 띔
 
 // ---------- 주인의 하루: 밤에는 자고, 정해진 시각에 잠깐 들른다 ----------
 const asleep = ck => ck >= 23 || ck < 6, homeH = (w, H) => asleep(w.ck) ? 2 : w.ck >= H.in && w.ck < H.in + 1 ? 1 : 0;
-export const routine = p => `밤 11시부터 아침 6시까지 자고, ${HOMES[p].in > 12 ? `오후 ${HOMES[p].in - 12}` : '낮 12'}시쯤 한 번 들름`;
+export const routine = p => `밤 11시부터 아침 6시까지 ${HOMES[p].bed ? '자고' : '안을 지키고'}, ${HOMES[p].in > 12 ? `오후 ${HOMES[p].in - 12}` : '낮 12'}시쯤 한 번 들름`;
 { const o = HOOK.plan; HOOK.plan = (B, w, c) => {
   if (o?.(B, w, c)) return 1; if (c.bot !== 1) return 0; if (c.j === 'thief' && !c.hir && Math.random() < .035 && w.t - (w._bgT ?? -140) > 240) { const l = Object.keys(HOMES).filter(p => owner(w, p) && owner(w, p) !== c && newb(w, owner(w, p)) < 2 && w.t - (HM(w, p).bt || -999) > 400 && !homeH(w, HOMES[p]) && (!HOMES[p].al || Math.random() < .4)), p = pick(l); if (p) { w._bgT = w.t; B.bp = p; B.job = 'burg'; B.bs = 0; return 1; } }
   const p = Object.keys(HOMES).find(p => w.pr[p].o === c.id); if (!p) return 0; const h = homeH(w, HOMES[p]); if (!h || h === 1 && Math.random() > .5 || HM(w, p).sk > w.t) return 0; B.job = 'home'; B.hp = p; B.hs = 0; B.hu = w.t + 70; return 1;
@@ -87,13 +87,25 @@ export const routine = p => `밤 11시부터 아침 6시까지 자고, ${HOMES[p
 const wakeup = (w, c, B, S) => { B.hs = 3; B.hu = w.t + 11; B.path = B.on = null; if (c.st) Object.assign(c, w.rise(c.st, c)); if (S.sound && w.t - S.sound.t < 7) B.face(S.sound); c.st = null; c.em = ''; w.say(c, pick(['무슨 소리지?', '...누구야?', '거기 누구 있어요?'])); w.snd('swap', c.x, c.z); S.wk = 1; };
 const LIEY = { bed: 1.07, gbed: 1.1, sofa: .97 }; // 눕는 면 높이에 반 미터를 더한 값 (앉는 자리와 같은 셈)
 BJOB.home = (B, w, c) => {
-  const p = B.hp, H = HOMES[p], S = HM(w, p), h = homeH(w, H), out = () => { c.st = null; c.em = ''; if (c.y > 0) { c.y = 0; const q = front(H.dr[0]); w.teleport(c, ...(B.hw && HOOK.homeIn?.(w, p) || openAt(w, H.bed.x + 1, H.bed.z, 2.5, .35) || q)); } B.job = null; B.wait = 1; S.home = 0; };
+  const p = B.hp, H = HOMES[p], S = HM(w, p), h = homeH(w, H), out = () => { c.st = null; c.em = ''; if (c.y > 0) { c.y = 0; const q = front(H.dr[0]); w.teleport(c, ...((B.hw || !H.bed) && HOOK.homeIn?.(w, p) || H.bed && openAt(w, H.bed.x + 1, H.bed.z, 2.5, .35) || q)); } B.job = null; B.wait = 1; S.home = 0; };
   if (w.pr[p].o !== c.id || c.hir) return out(); if (B.hs === 0) { if (B.path) return; const b = H.bed ? near(w, p, H.bed) : cen(PROP[p].r), on = () => { B.hs = 2; S.home = 1; B.hu = w.t + rnd(28, 45); for (const i of H.dr) if (!w.dr[i].o || !w.stuck(c, i)) {
       const d = w.dr[i];
       if (d.o && inDoorway(w, i)) { d.t = w.t + .5; d.rl = 1; }
       else { d.o = 0; d.l = 1; }
     } }; B.hs = 1; B.hw = 0; if (!B.go(b[0], b[1], on)) { const q = HOOK.homeIn?.(w, p); B.hw = 1; if (!q || !B.go(q[0], q[1], on)) { S.sk = w.t + 60; return out(); } } return; }
-  if (B.hs === 1) { if (!B.path && w.t > B.hu) return out(); return; } S.home = 1; if (B.hs === 2 && h === 2 && H.bed && !c.st) { const b = H.bed; B.path = B.on = null; c.fl = 0; w.teleport(c, b.x, b.z); c.st = [b.x, LIEY[b.k] || 1, b.z, b.yaw + (b.k === 'sofa' ? Math.PI / 2 : Math.PI)]; c.y = .5; c.em = 'lie'; S.slp = 1; } if (B.hs === 2 && h !== 2) { if (c.st) return out(); if (w.t > B.hu) { S.sk = w.t + 90; return out(); } if (!B.path && Math.random() < .06) { const q = near(w, p, pick(H.nk) || H.bed); B.go(q[0], q[1], null) || 0; } if (Math.random() < .02) B.look = rnd(6.28); }
+  if (B.hs === 1) { if (!B.path && w.t > B.hu) return out(); return; }
+  S.home = 1;
+  if (B.hs === 2 && h === 2 && !H.bed && !B.path && w.t >= B.hu) {
+    B.hu = w.t + rnd(18, 34);
+    const r = PROP[p].r;
+    for (let k = 0; k < 8; k++) {
+      const q = HOOK.homeAt?.(w, p, rnd(r[0] + .8, r[2] - .8), rnd(r[1] + .8, r[3] - .8));
+      if (!q || D2(c, ...q) < 1.8 || !B.go(q[0], q[1], null)) continue;
+      if (B.path?.every(v => inRect(r, v.x, v.z))) break;
+      B.path = null;
+    }
+  }
+  if (B.hs === 2 && h === 2 && H.bed && !c.st) { const b = H.bed; B.path = B.on = null; c.fl = 0; w.teleport(c, b.x, b.z); c.st = [b.x, LIEY[b.k] || 1, b.z, b.yaw + (b.k === 'sofa' ? Math.PI / 2 : Math.PI)]; c.y = .5; c.em = 'lie'; S.slp = 1; } if (B.hs === 2 && h !== 2) { if (c.st) return out(); if (w.t > B.hu) { S.sk = w.t + 90; return out(); } if (!B.path && Math.random() < .06) { const q = near(w, p, pick(H.nk) || H.bed); B.go(q[0], q[1], null) || 0; } if (Math.random() < .02) B.look = rnd(6.28); }
   if (B.hs === 3) {
     const noise = S.sound && w.t - S.sound.t < 7 ? S.sound : null;
     if (noise) {
@@ -108,7 +120,7 @@ BJOB.home = (B, w, c) => {
     }
     if (w.t > B.hu && S.nz < 12) B.hs = 2;
   }
-  S.slp = c.st && c.em === 'lie' ? 1 : 0; if (S.slp) { B.wait = 9; if (S.nz > 58) wakeup(w, c, B, S); return; } for (const o of w.chars.values()) if (!o.bot && up(o) && inRect(PROP[p].r, o.x, o.z) && !friend(w, o, c) && !HOOK.gmate?.(w, o, p)) { if (S.nz > 40 && B.hs === 2) wakeup(w, c, B, S); const v = inView(w, c, o, 9, -.1, false); if (v > .25) { S.eye = (S.eye || 0) + .25 * (1 + v); if (S.eye > .7) { S.eye = 0; B.job = null; return caught(w, c, o, p); } } }
+  S.slp = c.st && c.em === 'lie' ? 1 : 0; if (S.slp) { B.wait = 9; if (S.nz > 58) wakeup(w, c, B, S); return; } for (const o of w.chars.values()) if (!o.bot && up(o) && inRect(PROP[p].r, o.x, o.z) && !friend(w, o, c, p)) { if (S.nz > 40 && B.hs === 2) wakeup(w, c, B, S); const v = inView(w, c, o, 9, -.1, false); if (v > .25) { S.eye = (S.eye || 0) + .25 * (1 + v); if (S.eye > .7) { S.eye = 0; B.job = null; return caught(w, c, o, p); } } }
 };
 const near = (w, p, f) => { const r = PROP[p].r; for (let k = 0; k < 26; k++) { const a = k * 2.4, d = .9 + k * .05, x = f.x + Math.sin(a) * d, z = f.z + Math.cos(a) * d; if (x < r[0] + .4 || x > r[2] - .4 || z < r[1] + .4 || z > r[3] - .4) continue; const o = { x, y: 0, z }; w.push(o, w.around(x, z), .34, 1.8); if (D2(o, x, z) < .03) return [x, z]; } return cen(r); };
 // 집 안에서 총을 쏘면 자던 주인도 깬다
@@ -161,12 +173,19 @@ function scene(w, c, p, tk) { const S = HM(w, p); HOOK.crimeScene?.(w, c, { p, n
 
 // ---------- 매 틱 ----------
 { const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt);
-  if (!w._hOk) { w._hOk = 1; for (const e of [...w.ents.values()]) if (isHome(e.k) || e.k === 'gob' || e.k === 'clue') w.kill(e); }
+  if (!w._hOk) {
+    w._hOk = 1;
+    for (const e of [...w.ents.values()]) {
+      const owner = e.k === 'gob' ? w.chars.get(e.d.by)?._g : e.k === 'clue' ? w._cs?.[e.d.c] : isHome(e.k) ? w._hm?.[e.d.h] : null;
+      if (owner?.ents?.includes(e.id)) continue;
+      if (isHome(e.k) || e.k === 'gob' || e.k === 'clue') w.kill(e);
+    }
+  }
   const slow = (w._hT = (w._hT || 0) - dt) < 0; if (slow) w._hT = .5; const men = [...w.chars.values()].filter(c => !c.bot); if (slow) empties(w, men);
   for (const p in HOMES) { const S = w._hm?.[p], r = PROP[p].r, [x, z] = cen(r), ow = owner(w, p); if (slow) { const n = ow && men.some(c => !zone(c.z) && D2(c, x, z) < 32); if (n && !S?.on) show(w, p); else if (S?.on && (!ow || !men.some(c => !zone(c.z) && D2(c, x, z) < 46))) hide(w, p); if (S && S.t && w.t - S.t > 480 && !vacant(w, p) && !men.some(c => inRect(r, c.x, c.z))) { const on = S.on; hide(w, p); w._hm[p] = stock(p); pub(w, p); if (on) show(w, p); continue; } } if (!S || !ow) continue; if (S.home && (ow.ai?.job !== 'home' || ow.ja > 0 || ow.ko > 0)) S.home = S.slp = 0; /* 자다가 잡혀가거나 실려 간 주인은 집에 없다 */
     S.nz = Math.max(0, S.nz - dt * 7); if (S.al === 2) { if (w.t > (S.bpT || 0)) { S.bpT = w.t + Math.max(.25, (S.au - w.t) / 14); w.snd('beepno', x, z, .5); } if (w.t > S.au) { S.al = 3; pub(w, p); w.snd('alarm', x, z); callCops(w, w.chars.get(S.ab), x, z, '주거 침입', `${PROP[p].n} 경보기가 울립니다!`); S.nz = 130; } } if (S.al === 3 && Math.random() < dt / 4) w.snd('alarm', x, z, .6); }
   for (const c of men) { const p = up(c) ? inHome(w, c) : 0; if (c.hid && (!p || c.w !== 'hand' && w.t - (c.fT || 0) < .3 || c.ko > 0 || c.ja > 0)) { c.hid = 0; c.iv = 0; }
-    if (p) { const S = HM(w, p), o = owner(w, p); if (!friend(w, c, o) && !HOOK.gmate?.(w, c, p)) { c._in = p; if (!c.hid && !c.gnh && c.fl & 7 && !(c.fl & 8)) S.sound = { x: c.x, z: c.z, t: w.t }; if (!c.hid && !c.gnh) S.nz = Math.min(130, S.nz + dt * (c.fl & 4 ? 26 : c.fl & 8 ? c.fl & 3 ? 1.5 : 0 : c.fl & 2 ? 27 : c.fl & 1 ? 9.5 : 0)); if (S.al === 1 && HOMES[p].al && !c.gnh) { S.al = 2; S.au = w.t + 24; S.ab = c.id; pub(w, p); w.note(c, '경보기가 삑삑거립니다. 24초 안에 문 옆에서 꺼야 합니다.', 'bad'); } if (S.nz > 100 && !(S.cl > w.t)) { S.cl = w.t + 90; callCops(w, c, ...cen(PROP[p].r), '주거 침입', `${PROP[p].n} 이웃이 시끄럽다고 신고했습니다.`); } const D = o.ai?.job === 'home' && o.ai.hs === 1 && D2(o, c.x, c.z) < 17; if (D && !(S.wn > w.t)) { S.wn = w.t + 30; w.note(c, '밖에서 발소리가 다가옵니다.', 'bad'); w.emit('snd', { n: 'knock', to: c.id }); } } const n = Math.round(S.nz); if (Math.abs(n - (c.nz || 0)) > 3 || !n) c.nz = n; }
+    if (p) { const S = HM(w, p), o = owner(w, p); if (!friend(w, c, o, p)) { c._in = p; if (!c.hid && !c.gnh && c.fl & 7 && !(c.fl & 8)) S.sound = { x: c.x, z: c.z, t: w.t }; if (!c.hid && !c.gnh) S.nz = Math.min(130, S.nz + dt * (c.fl & 4 ? 26 : c.fl & 8 ? c.fl & 3 ? 1.5 : 0 : c.fl & 2 ? 27 : c.fl & 1 ? 9.5 : 0)); if (S.al === 1 && HOMES[p].al && !c.gnh) { S.al = 2; S.au = w.t + 24; S.ab = c.id; pub(w, p); w.note(c, '경보기가 삑삑거립니다. 24초 안에 문 옆에서 꺼야 합니다.', 'bad'); } if (S.nz > 100 && !(S.cl > w.t)) { S.cl = w.t + 90; callCops(w, c, ...cen(PROP[p].r), '주거 침입', `${PROP[p].n} 이웃이 시끄럽다고 신고했습니다.`); } const D = o.ai?.job === 'home' && o.ai.hs === 1 && D2(o, c.x, c.z) < 17; if (D && !(S.wn > w.t)) { S.wn = w.t + 30; w.note(c, '밖에서 발소리가 다가옵니다.', 'bad'); w.emit('snd', { n: 'knock', to: c.id }); } } const n = Math.round(S.nz); if (Math.abs(n - (c.nz || 0)) > 3 || !n) c.nz = n; }
     else { if (c.nz) c.nz = 0; if (c._in) { const S = w._hm?.[c._in], r = PROP[c._in].r; if (!S || c.x < r[0] - 5 || c.x > r[2] + 5 || c.z < r[1] - 5 || c.z > r[3] + 5 || zone(c.z)) { const tk = S?.tk[c.id]; if (tk?.length) { scene(w, c, c._in, tk); S.tk[c.id] = null; delete S.tk[c.id]; } c._in = 0; } } }
     if (c.sw && (c.ko > 0 || c.ja > 0)) { w.note(c, c.ja > 0 ? '훔친 물건을 모두 뺏겼습니다.' : '들고 있던 물건을 떨어뜨렸습니다.', 'bad'); c.sw = null; } if ((c.ko > 0 || c.ja > 0) && c.glv) c.glv = 0; }
   if (w.t > (w.fc?.u || 0)) { const k = pick(Object.keys(GOODS).filter(k => k !== w.fc?.k && GOODS[k][1] >= 60 && GOODS[k][4] < 9)); w.fc = { k, u: r2(w.t + 330) }; }
@@ -181,7 +200,7 @@ ACT.fence = (w, c) => { if (!c.sw?.l.length || D2(c, BMS.x, BMS.z) > 4.5 || c.tg
 
 // ---------- 도둑 일감에 들어가는 단계 ----------
 const shut = (w, c, p) => w.rp?.[p]?.ban?.[c.id] > w.t || !!w.rp?.[p]?.s?.out.includes(c.id); // 방금 털고 나와서 문도 못 따는 집
-const pickHome = (w, c, R) => { const l = Object.keys(HOMES).filter(p => owner(w, p) && w.t - (w._hm?.[p]?.bt || -999) > 300 && HOMES[p].t <= R && !(c.gg && owner(w, p).gg === c.gg) && p !== c._lh && !shut(w, c, p)); return pick(l) || Object.keys(HOMES).find(p => owner(w, p) && !shut(w, c, p) && !friend(w, c, owner(w, p))); };
+const pickHome = (w, c, R) => { const l = Object.keys(HOMES).filter(p => owner(w, p) && w.t - (w._hm?.[p]?.bt || -999) > 300 && HOMES[p].t <= R && !friend(w, c, owner(w, p), p) && p !== c._lh && !shut(w, c, p)); return pick(l) || Object.keys(HOMES).find(p => owner(w, p) && !shut(w, c, p) && !friend(w, c, owner(w, p), p)); };
 export const GR = ['', '헐거운 자물쇠', '보통 자물쇠', '비싼 자물쇠', '금고문'];
 K.casing = { // 문에 귀를 대고 자물쇠, 경보기, 안에 누가 있는지 알아낸다
   on(w, c, _, S) { const p = _.pid = c._mp || pickHome(w, c, S.tier || 1); if (!p) return fail(w, c, '노릴 만한 집이 없습니다.'); c._lh = p; const f = front(HOMES[p].dr[0]); c.wk = { m: c.gig.m, u: r2(w.t + 9999), x: r2(f[0]), z: r2(f[1]), n: PROP[p].n, v: '문에 귀 대기' }; _.est = Math.min(80, D2(c, ...f)) / 4.2 + 6; c.gig.msg = `${PROP[p].n} 살펴보기. 아직 들어가지 마세요`; },
@@ -220,7 +239,7 @@ HOOK.fenced = (w, c) => {
   }
 };
 export const caseOk = (w, p) => !!HOMES[p] && !!owner(w, p); // 살림이 있는 집: 봇 주민의 집과 주인이 비운 집
-ACT.burg = (w, c, i) => { const p = doors[num(i, 0, 999)]?.p; if (c.j !== 'thief' || c.pg || c.tg || !up(c) || !p || !caseOk(w, p) || !w.dr[i]?.l) return; const D = doors[i]; if (D2(c, D.x, D.z) > 3.4) return; if (friend(w, c, owner(w, p))) return w.note(c, '같은 편 집입니다.', 'bad'); if (w.t - (w._hm?.[p]?.bt || -999) < 300 || shut(w, c, p)) return w.note(c, '얼마 전에 털린 집입니다. 문단속이 심합니다. 다른 집을 찾으세요.', 'bad'); if (startMain(w, c, 'burg', p)) ACT.wdo(w, c); };
+ACT.burg = (w, c, i) => { const p = doors[num(i, 0, 999)]?.p; if (c.j !== 'thief' || c.pg || c.tg || !up(c) || !p || !caseOk(w, p) || !w.dr[i]?.l) return; const D = doors[i]; if (D2(c, D.x, D.z) > 3.4) return; if (friend(w, c, owner(w, p), p)) return w.note(c, '같은 편 집입니다.', 'bad'); if (w.t - (w._hm?.[p]?.bt || -999) < 300 || shut(w, c, p)) return w.note(c, '얼마 전에 털린 집입니다. 문단속이 심합니다. 다른 집을 찾으세요.', 'bad'); if (startMain(w, c, 'burg', p)) ACT.wdo(w, c); };
 // 도구가 쓰는 손: 집 하나를 골라 조용히 챙겨 나온다
 export const solveHome = (w, c, step, go) => { const p = c._g.pid, H = HOMES[p], S = HM(w, p), f = front(H.dr[0]); go(...f); step(1); if (w.dr[H.dr[0]].l) { c.inv.pick = 3; w.act(c.id, 'pick', H.dr[0]); step(.3); for (let i = 0; i < 60 && c.pg; i++) step(.3); } c.fl = 8; step(.6); if (S.al === 2 || S.al === 1 && H.al) { const e = S.ents.map(i => w.ents.get(i)).find(e => e?.k === 'apan'); if (e) { go(...near(w, p, e)); step(.4); w.act(c.id, 'apan', e.id); for (let i = 0; i < 30 && c.pg; i++) step(.3); } } for (const g of S.g.filter(g => !g.gone).sort((a, b) => GOODS[b.m][1] / GOODS[b.m][2] - GOODS[a.m][1] / GOODS[a.m][2])) { if (!c._g || c.ja > 0 || c.il || c.hc || c.gig?.k !== 'steal' || stolen(c, c._g) >= c._g.need) break; const e = S.ents.map(i => w.ents.get(i)).find(e => e?.k === 'val' && e.d.i === g.i); if (!e) continue; const q = near(w, p, e); w.teleport(c, q[0], q[1]); c.fl = 8; step(1.4); w.act(c.id, 'swipe', e.id); step(.3); for (let i = 0; i < 20 && c.pg; i++) step(.3); } c.fl = 0; if (c.ja > 0 || c.il || c.hc) return; const o = openAt(w, f[0] + (f[0] - cen(PROP[p].r)[0]) * 1.2, f[1] + (f[1] - cen(PROP[p].r)[1]) * 1.6, 6) || POI[0]; go(o[0], o[1]); if (c._in) go(...POI[0]); step(.6); };
 void WEAPONS; void josa; void World; void list;

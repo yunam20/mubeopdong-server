@@ -1,5 +1,5 @@
 {
   "site": "https://mubeopdong.pages.dev/",
-  "db": "https://mubeopdong-default-rtdb.asia-southeast1.firebasedatabase.app",
+  "rooms": "https://mubeopdong-rooms.yunam20.workers.dev",
   "up": "https://raw.githubusercontent.com/yunam20/mubeopdong-server/main/"
 }

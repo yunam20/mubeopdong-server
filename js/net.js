@@ -1,5 +1,4 @@
 // 같이 하기. 방에서 한 명의 브라우저가 방장으로 게임을 돌리고, 나머지는 자기 위치와 행동만 보낸다.
-// 통로는 네 가지: 아티팩트 room / 직접 연결(room-direct.js, Firebase 는 서로를 찾을 때만) / server.mjs 의 WebSocket / 같은 브라우저 탭(BroadcastChannel, 시험용)
 import { pubR, takeR } from './rite.js'; import { pubS, takeS } from './seab.js'; import { crawl } from './medic.js'; import { detach, attach, drop, hash, stay } from './hostrec.js'; import { put, at, beat, stamp, mine, smooth } from './smooth.js'; import { PROPS } from './data.js'; import { ACT, HOOK, clean, arrestTimers } from './sim.js'; import './play3.js';
 const enc = new TextEncoder(), dec = new TextDecoder();
 async function zip(s, un) { const C = un ? DecompressionStream : CompressionStream, r = new Response(new Blob([s]).stream().pipeThrough(new C('deflate-raw'))); return new Uint8Array(await r.arrayBuffer()); }
@@ -19,8 +18,22 @@ function wsRoom(url, code) {
     ws.onclose = () => { open = false; };
   });
 }
-export const available = async () => { if (location.search.includes('tabs')) return 'tabs'; if (window.claude?.use) { const r = await Promise.race([window.claude.use('room').catch(() => null), new Promise(f => setTimeout(() => f(null), 8000))]); if (r) return r; } if (/^http/.test(location.protocol)) { try { const r = await fetch('mubeop-relay'); if (r.ok && (await r.text()) === 'ok') return 'ws'; } catch { } try { const r = await fetch('firebase-room.json'); if (r.ok) { const c = await r.json(); if (c.databaseURL) { const { fbRoom, peekFb } = await import('./room-firebase.js'), { directRoom, warm } = await import('./room-direct.js'); return { peek: code => peekFb(c, code), join: async code => { code = code.replace('mb-', ''); const f = fbRoom(c, code); setTimeout(warm); return directRoom(await f, code); } }; } } } catch { } } return null; };
-export async function join(how, code) { if (how === 'tabs') return bcRoom(code); if (how === 'ws') return wsRoom(location.origin.replace(/^http/, 'ws') + '/mubeop-relay', code); return how.join('mb-' + code); }
+export const available = async () => { if (location.search.includes('tabs')) return 'tabs'; if (window.claude?.use) { const r = await Promise.race([window.claude.use('room').catch(() => null), new Promise(f => setTimeout(() => f(null), 8000))]); if (r) return r; }
+  if (!/^https?:$/.test(location.protocol)) return null;
+  if (!location.hostname.endsWith('.pages.dev')) {
+    try { const r = await fetch('mubeop-relay'); if (r.ok && await r.text() === 'ok') return 'ws'; } catch { }
+  }
+  try {
+    const { signalRoom, directory } = await import('./room-signal.js'), { directRoom, warm } = await import('./room-direct.js');
+    return {
+      list: () => directory(),
+      status: codes => directory(undefined, codes),
+      peek: async code => (await directory(undefined, [code]))[0].names,
+      async join(code, options) { setTimeout(warm); return directRoom(await signalRoom(code, options), code); }
+    };
+  } catch { return null; }
+};
+export async function join(how, code, options) { if (how === 'tabs') return bcRoom(code); if (how === 'ws') return wsRoom(location.origin.replace(/^http/, 'ws') + '/mubeop-relay', code); return how.list ? how.join(code, options) : how.join('mb-' + code); }
 
 export async function peek(how, code) { try { return how === 'ws' ? await (await fetch('mubeop-room?c=' + encodeURIComponent(code))).json() : await how?.peek?.(code) || null; } catch { return null; } } // 그 방에 있는 사람 이름. 모르면 null
 const r2 = v => Math.round(v * 100) / 100;

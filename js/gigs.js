@@ -1,11 +1,11 @@
 // 직업 일감: 의뢰한 사람과 이야기하고, 찾고, 나르고, 미행하고, 쫓고, 숨어들고, 손으로 직접 한다. 내용은 gigdata.js, 여기는 규칙
 // c.gig 는 모두에게 보이는 상태, c._g 는 방장만 아는 것(정답, 숨긴 곳). 방장이 바뀌면 하던 일감은 새로 받는다
-import { JOBS, SPOTS, WEAPONS, ENTS, zone, money, floorAt, jrank, BUILDINGS, josa } from './data.js';
-import { ACT, DONE, HOOK, rnd, pick, r2, num, spend, propAt, outside, inView } from './sim.js';
+import { JOBS, SPOTS, WEAPONS, ENTS, zone, money, floorAt, jrank, BUILDINGS, SECRETS, SCENERY, josa } from './data.js';
+import { ACT, DONE, HOOK, EYE, rnd, pick, r2, num, spend, propAt, inRect, outside, inView } from './sim.js';
 import { ping, gain } from './play3.js';
-import { openAt } from './play4.js'; import { findPath, doors } from './world.js'; import { doorSpot } from './doorway.js';
+import { openAt } from './play4.js'; import { findPath, doors, clearWalk } from './world.js'; import { doorSpot } from './doorway.js';
 import { Brain, BJOB, POI, UPOI } from './ai.js';
-import { npc, finish, clear, list, up, rest, REST, evenPay } from './play6.js';
+import { npc, finish, clear, list, up, rest, REST, evenPay, canWorkAt } from './play6.js';
 import { selectDelay } from './jobwork.js';
 import { TEMP, TEMPS, APPR, REACT, tempOf } from './talkdata.js';
 
@@ -25,13 +25,53 @@ export class Walker extends Brain { // md: stand 서 있기, walk 돌아다니�
     if (!this.path && t && D2(c, t.x, t.z) < 6) this.face(t);
   }
 }
-BJOB.gig = (B, w, c) => { const p = w.chars.get(B.gc); if (!p || p.gig?.f !== c.id || c.wt > 0) { B.job = null; B.gc = 0; return; } B.path = null; c.st = null; if (c.em) c.em = ''; if (D2(c, p.x, p.z) < 8) B.face(p); if (w.t > (B.wvT || 0) && D2(c, p.x, p.z) < 26 && D2(c, p.x, p.z) > 5) { B.wvT = w.t + rnd(6, 11); c.em = 'wave'; w.later(1.6, () => { if (c.em === 'wave') c.em = ''; }); } };
-const idle = b => b.bot === 1 && b.ai && up(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st;
+const meetClient = (w, c, f) => {
+  const B = f.ai;
+  B.gc = c.id;
+  B.job = 'gig';
+  B.path = B.on = null;
+  B.wait = 0;
+  B.wvT = 0;
+  B.strollT = w.t + 22;
+  f.em = '';
+};
+const releaseClient = (B, f) => {
+  B.gc = 0;
+  if (B.job !== 'gig') return;
+  B.job = null;
+  B.look = B.path = B.on = null;
+  B.wait = .5;
+  if (f.em === 'wave') f.em = '';
+};
+BJOB.gig = (B, w, c) => {
+  const p = w.chars.get(B.gc);
+  if (!p || p.gig?.f !== c.id || c.wt > 0) return releaseClient(B, c);
+  c.st = null;
+  const d = w.dist(c, p);
+  if (d < 9 || p.tg?.f === c.id) {
+    B.path = B.on = null;
+    if (p.hid || p.gz || !w.reach(c, p)) return;
+    B.face(p);
+    if (!p.tg && d > 4 && w.t > B.wvT) {
+      B.wvT = w.t + rnd(8, 13);
+      c.em = 'wave';
+      w.later(1.6, () => { if (B.gc === p.id && c.em === 'wave') c.em = ''; });
+    }
+    return;
+  }
+  if (B.path || w.t < B.strollT || !p.gig.fa) return;
+  B.strollT = w.t + 24;
+  const [x, z] = p.gig.fa;
+  if (D2(c, x, z) > 3) return;
+  const q = D2(c, x, z) < .75 ? near1(w, x, z, 2.2, .45, 1.4) : [x, z];
+  if (q && clearWalk(c.x, c.z, ...q, w.dyn)) B.go(...q);
+};
+const idle = b => b.bot === 1 && b.ai && up(b) && !b.ai.job && !b.ai.gc && !b.pg && !b.vh && !b.tmp && !b.zb && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st;
 
 // ---------- 자리 고르기 ----------
 const bldOf = (x, z) => BUILDINGS.find(b => x > b.r[0] && x < b.r[2] && z > b.r[1] && z < b.r[3]);
 export const near1 = (w, x, z, r = 3, pad = .4, lo = 0) => { // 그 자리에서 보이는 빈 바닥. 실내면 그 건물 안, 바깥이면 바깥에서만 고른다
-  const B = bldOf(x, z), y0 = Math.max(0, floorAt(x, z)), eye = { x, y: y0, z, fl: 0 }; for (let k = 0; k < 70; k++) { const a = k * 2.4 + x, d = lo + Math.sqrt(k / 70) * (r - lo), X = x + Math.sin(a) * d, Z = z + Math.cos(a) * d; if (zone(Z) !== zone(z) || bldOf(X, Z) !== B || !zone(Z) && Z > 46.5 && z < 46) continue; const o = { x: X, y: y0, z: Z }, L = w.around(X, Z); w.push(o, L, pad, 1.8); if (Math.hypot(o.x - X, o.z - Z) > .02 || Math.abs(w.ground(X, Z, y0 + .3, L) - y0) > .32) continue; if (k && !w.sees(eye, { x: X, y: y0, z: Z, fl: 0 })) continue; return [r2(X), r2(Z)]; } return null; };
+  const B = bldOf(x, z), y0 = Math.max(0, floorAt(x, z)), eye = { x, y: y0, z, fl: 0 }; for (let k = 0; k < 70; k++) { const a = k * 2.4 + x, d = lo + Math.sqrt(k / 70) * (r - lo), X = x + Math.sin(a) * d, Z = z + Math.cos(a) * d; if (zone(Z) !== zone(z) || bldOf(X, Z) !== B || !zone(Z) && Z > 46.5 && z < 46) continue; const o = { x: X, y: y0, z: Z }, L = w.around(X, Z); w.push(o, L, pad, 1.8); if (o.hitw || Math.hypot(o.x - X, o.z - Z) > .02 || Math.abs(w.ground(X, Z, y0 + .3, L) - y0) > .32) continue; if (!w.clear(X, y0 + EYE, Z, X, y0 + .2, Z)) continue; if (d && !w.sees(eye, { x: X, y: y0, z: Z, fl: 0 })) continue; return [r2(X), r2(Z)]; } return null; };
 export const spotAt = (w, c, at = 'poi', lo = 14, hi = 62) => {
   const zn = at === 'ug' ? 1 : 0, o = !zone(c.z) === !zn ? c : { x: 0, z: zn ? 80 : 0 };
   if (at[0] === '~') { const R = +at.slice(1); let b = null; for (let i = 0; i < 24; i++) { const a = rnd(6.28), d = R * (.45 + rnd(.55)), p = openAt(w, c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, 3, .45); if (!p || zone(p[1]) !== zone(c.z) || D2(c, p[0], p[1]) < R * .3) continue; b = [p[0], p[1], '이 근처']; if (!eyes(w, c, p[0], p[1])) return b; } if (b) return b; at = 'poi'; }
@@ -44,7 +84,15 @@ const gob = (w, c, m, x, z, d = {}) => w.spawn('gob', r2(x), r2(Math.max(0, d.y 
 const thing = (w, c, x, z, S) => { const p = near1(w, x, z, 2.2, .32, D2(c, x, z) < .9 ? .9 : 0) || [x, z]; return gob(w, c, S.m || 'box', p[0], p[1], { sc: S.sc, y: S.y, n: sub(S.mn || S.n || '물건', c._g?.v || {}, c.gig) }); };
 const swap = (w, _, e, S) => { if (S.m2 === undefined) return; w.snd('swap', e.x, e.z); _.ents = _.ents.filter(i => i !== e.id); w.kill(e); if (S.m2) { const o = w.spawn('gob', e.x, e.y, e.z, e.yw + .4, 0, { ...e.d, m: S.m2, sc: S.sc2 || S.sc || 1 }); _.ents.push(o.id); for (const k in _.pr) if (_.pr[k] === e.id) _.pr[k] = o.id; } }; // m2: 일이 끝난 뒤의 모습. 0 이면 집어 간 것
 const mark = (w, c, q) => { c.wk = { m: Math.round(c.gig.m), u: r2(w.t + 9999), ...q, x: r2(q.x), z: r2(q.z) }; };
-const drop = (w, _) => { for (const id of _.ents || []) { const e = w.ents.get(id); if (e) w.kill(e); } for (const id of _.npcs || []) { const n = w.chars.get(id); if (n && n.ko <= 0) leave(w, n); } _.ents = []; _.npcs = []; };
+const drop = (w, c, _) => {
+  const f = w.chars.get(c.gig?.f);
+  if (f?.ai?.gc === c.id) releaseClient(f.ai, f);
+  if (c.pg?.k === 'gig') c.pg = null;
+  c.tg = c._t = null;
+  for (const id of _.ents || []) { const e = w.ents.get(id); if (e) w.kill(e); }
+  for (const id of _.npcs || []) { const n = w.chars.get(id); if (n && n.ko <= 0) leave(w, n); }
+  _.ents = []; _.npcs = [];
+};
 const people = w => [...w.chars.values()].filter(c => !c.bot);
 export const leave = (w, f) => { // 볼일이 끝난 사람은 제 갈 길을 간다. 보는 사람이 없으면 바로 치운다
   if (!people(w).some(c => zone(c.z) === zone(f.z) && D2(c, f.x, f.z) < 32)) return w.removeChar(f); f.tgt = 0; f.zb = 7; f.dn = 0; f.em = ''; f.fl = 0; f.st = null; f._gp = 1; f._bye = w.t + 14; f.ai = new Walker(w, f); f.ai.md = 'walk'; f.ai.wait = rnd(.2, 1.2); f.ai.pts = (zone(f.z) ? UPOI : POI).filter(p => D2(f, p[0], p[1]) > 18).sort((a, b) => D2(f, ...a) - D2(f, ...b)).slice(0, 5).sort(() => rnd(2) - 1); };
@@ -101,7 +149,7 @@ export function startGig(w, c, id) {
   const v = {}; for (const k in G.v || {}) v[k] = pick(G.v[k]); const S = [...(typeof G.s === 'function' ? G.s(v, w, c) : G.s)];
   c._g = { G, S, v, ents: [], npcs: [], cast: {}, pr: {}, pl: {}, nms: new Set, q: [], t0: w.t, p0: [c.x, c.z], j: c.j }; c.gig = { id: G.id, n: G.n, ...(G.main ? { main: 1 } : {}), i: -1, L: S.filter(s => !s.x).length, m: 0, msg: '', f: 0 };
   // 의뢰인: 가까이 있는 동네 사람이 먼저, 없으면 새 얼굴
-  if (G.who) { const b = c._kn || G.who === '-' || G.own ? null : pick([...w.chars.values()].filter(b => idle(b) && zone(b.z) === 0 && outside(b.x, b.z) && !w.gov(b) && b.j !== c.j && D2(b, c.x, c.z) < 62 && D2(b, c.x, c.z) > 6)); let p = b; if (b && Math.random() < .75) { b.ai.path = null; b.ai.job = 'gig'; b.ai.gc = c.id; } else { const q = c._kn || spotAt(w, c, G.wat || 'poi', 10, 45); p = arrive(w, c, c._g, { who: Array.isArray(G.who) ? G.who : ['동네 아저씨'], look: G.look }, 'me', q[0], q[1]); c._g.own = 1; } c.gig.f = p.id; c.gig.fn = p.n; c._g.tp = tempOf(p); c.gig.fa = [r2(p.x), r2(p.z)]; }
+  if (G.who) { const b = c._kn || G.who === '-' || G.own ? null : pick([...w.chars.values()].filter(b => idle(b) && zone(b.z) === 0 && outside(b.x, b.z) && !w.gov(b) && b.j !== c.j && D2(b, c.x, c.z) < 62 && D2(b, c.x, c.z) > 6)); let p = b; if (b && Math.random() < .75) { meetClient(w, c, b); } else { const q = c._kn || spotAt(w, c, G.wat || 'poi', 10, 45); p = arrive(w, c, c._g, { who: Array.isArray(G.who) ? G.who : ['동네 아저씨'], look: G.look }, 'me', q[0], q[1]); c._g.own = 1; } c.gig.f = p.id; c.gig.fn = p.n; c._g.tp = tempOf(p); c.gig.fa = [r2(p.x), r2(p.z)]; }
   next(w, c); return true;
 }
 // 본업: J 로 받지 않고 그 자리에서 바로 시작한다. 쉬는 시간과 상관없다. o 는 어느 집, 어느 사건인지
@@ -115,18 +163,35 @@ export function next(w, c, q) {
 export const sub = (t, v, g) => String(typeof t === 'function' ? t(v) : t).replace(/\{(\w+)\}/g, (_, k) => k === 'who' ? g?.fn || '그 사람' : v[k] ?? '');
 const goalQ = _ => _.q.length ? _.q.reduce((s, v) => s + v, 0) / _.q.length : .8;
 function done(w, c) {
-  const _ = c._g, g = c.gig, q = goalQ(_), G = _.G; let m = Math.round(g.m * (.7 + .45 * q) * (G.k || 1)); drop(w, _); const f = w.chars.get(g.f); if (_.bonus) m += _.bonus; if (!G.main) m = evenPay(c, m); HOOK.gigdone?.(w, c, g, q, f);
+  const _ = c._g, g = c.gig, q = goalQ(_), G = _.G; let m = Math.round(g.m * (.7 + .45 * q) * (G.k || 1)); drop(w, c, _); const f = w.chars.get(g.f); if (_.bonus) m += _.bonus; if (!G.main) m = evenPay(c, m); HOOK.gigdone?.(w, c, g, q, f);
   if (f && up(f) && G.end?.length) w.say(f, sub(pick(q > .72 ? G.end : G.meh || G.end), _.v, g)); c.gig = null; c._g = null; c.wk = { m, quality: q, illegal: !!G.cr, v: `${G.n}${q > .85 ? ', 아주 잘함' : q < .45 ? ', 엉성함' : ''}`, n: '', f: 0, ...(G.main ? { main: 1 } : {}) }; finish(w, c); if (q > .85) gain(w, c, 8); if (G.cr) w.crime(c, G.cr, 60);
 }
-export function fail(w, c, why) { const _ = c._g; if (!_) return; { const S = _.S[c.gig.i], o = S?.k === 'fight' && _.G.id === 'rank' && c.ko > 0 && _.npcs.map(i => w.chars.get(i)).find(f => f?.zb === 6); if (o && o.hp < S.hp * .6) { const m = Math.round(50 + S.hp * .55); c.m += m; w.note(c, `졌지만 잘 싸웠습니다. 대전료 ${money(m)}`, 'good'); } } drop(w, _); // 진 선수도 상대를 40% 넘게 깎았으면 대전료를 받는다
+export function fail(w, c, why) { const _ = c._g; if (!_) return; { const S = _.S[c.gig.i], o = S?.k === 'fight' && _.G.id === 'rank' && c.ko > 0 && _.npcs.map(i => w.chars.get(i)).find(f => f?.zb === 6); if (o && o.hp < S.hp * .6) { const m = Math.round(50 + S.hp * .55); c.m += m; w.note(c, `졌지만 잘 싸웠습니다. 대전료 ${money(m)}`, 'good'); } } drop(w, c, _); // 진 선수도 상대를 40% 넘게 깎았으면 대전료를 받는다
   if (_.G.id === 'rank') c.bxr = Math.max(0, (c.bxr || 0) - 1); const m = Math.round((c.gig.m || 0) * .25); if (m > 0) c.m += m; w.note(c, `${why}${m > 0 ? ` 한 데까지 ${money(m)}` : ''}`, 'bad'); ping(w, c, 'bad'); const f = w.chars.get(c.gig.f); if (f) HOOK.gigfail?.(w, c, f); c.gig = null; c._g = null; c.wk = null; if (!_.G.main) { c.wn = 0; rest(w, c, REST.bad); } c.tg = null; if (['gig'].includes(c.pg?.k)) c.pg = null; }
-HOOK.gig = (w, c) => GIGS[c.j]?.length ? startGig(w, c, c._want) : false; HOOK.gigend = (w, c) => { if (c._g) drop(w, c._g); c._g = null; c.gig = null; c.tg = null; };
+HOOK.gig = (w, c) => GIGS[c.j]?.length ? startGig(w, c, c._want) : false; HOOK.gigend = (w, c) => { if (c._g) drop(w, c, c._g); c._g = null; c.gig = null; c.tg = null; };
 HOOK.gigwin = (w, c, k) => { const _ = c._g; if (!_) return false; if (_.S[c.gig.i]?.k === 'fight' && K.fight.more(w, c, _)) { c.wk.f = 0; return true; } if (_.G.id === 'rank') { c.bxr = Math.min(6, (c.bxr || 0) + 1); } next(w, c, k > 1.2 ? 1 : k < 1 ? .4 : .8); return true; };
 
 // ---------- 단계 ----------
 const dist = (_, c, x, z) => { _.est = Math.min(90, D2(c, x, z)) / 4.2 + 3; };
-const at = (w, c, _, S) => { const g = c.gig; if (S.at === 'who') { const f = w.chars.get(g.f); return f ? [f.x, f.z, f.n] : [g.fa[0], g.fa[1], '약속 장소']; } if (Array.isArray(S.at)) return S.at; if (S.at[0] === '@') return _.pl[S.at.slice(1)] || _.last || [c.x, c.z, '여기']; if (S.at === 'beside') { const o = w.chars.get(g.f) || { x: g.fa[0], z: g.fa[1] }, p = near1(w, o.x, o.z, 3, .45, 1.6); return p ? [p[0], p[1], g.fn] : [o.x, o.z, g.fn]; } if (S.at === 'back') return [_.p0[0], _.p0[1], '출발한 곳']; if (S.at === 'same' || !S.at) return _.last || [c.x, c.z, '여기']; if (S.at === 'shore') { for (let i = 0; i < 20; i++) { const p = near1(w, rnd(-50, 50), 42.5, 1.5, .4); if (p) return [p[0], p[1], '바닷가']; } } if (S.at === 'home0') return _.home || spotAt(w, c, 'home'); return spotAt(w, c, S.at, S.lo, S.hi); };
+const at = (w, c, _, S) => { HOOK.prepareTurf?.(w); const g = c.gig; if (S.at === 'who') { const f = w.chars.get(g.f); return f ? [f.x, f.z, f.n] : [g.fa[0], g.fa[1], '약속 장소']; } if (Array.isArray(S.at)) return S.at.slice(); if (S.at?.[0] === '@') return _.pl[S.at.slice(1)] || _.last || [c.x, c.z, '여기']; if (S.at === 'beside') { const o = w.chars.get(g.f) || { x: g.fa[0], z: g.fa[1] }, p = near1(w, o.x, o.z, 3, .45, 1.6); return p ? [p[0], p[1], g.fn] : [o.x, o.z, g.fn]; } if (S.at === 'back') return [_.p0[0], _.p0[1], '출발한 곳']; if (S.at === 'same' || !S.at) return _.last || [c.x, c.z, '여기']; if (S.at === 'shore') { for (let i = 0; i < 20; i++) { const p = near1(w, rnd(-50, 50), 42.5, 1.5, .4); if (p) return [p[0], p[1], '바닷가']; } } if (S.at === 'home0') return _.home || spotAt(w, c, 'home'); return spotAt(w, c, S.at, S.lo, S.hi); };
 const doing = (w, c, S, label) => { const o = S.h ? { h: S.h, mn: 1.5, lv: Math.max(1, Math.min(5, (S.l || 1) - (jrank(c) >= 5 ? 1 : 0))), o: S.o } : null; w.progress(c, 'gig', S.d || (S.h ? 7 : 1.4), 0, label || `${S.v} 중`, o); if (S.sn) w.snd(S.sn, c.x, c.z); };
+const searchSpot = (w, o, S, placed) => {
+  const zn = zone(o.z), entry = SPOTS.find(s => s.k === 'port' && !s.hide && zone(s.z) === zn);
+  const radius = S.r || 11;
+  for (let k = 0; k < 48; k++) {
+    const a = k < 18 ? rnd(6.28) : k * 2.4, d = radius * Math.sqrt(k < 18 ? rnd(.1, 1) : (k - 18) / 30);
+    const p = openAt(w, o.x + Math.sin(a) * d, o.z + Math.cos(a) * d, 2, .45);
+    if (!p || zone(p[1]) !== zn || S.at === 'beach' && p[1] <= 36.4 || D2(o, ...p) > radius) continue;
+    if (zn === 1 && SECRETS.some(s => s.r && inRect(s.r, ...p, .35))) continue;
+    if (SCENERY.some(([, x, z]) => Math.hypot(x - p[0], z - p[1]) < 1.6)) continue;
+    if (placed.some(h => D2(h, ...p) < 2.2)) continue;
+    if (entry) {
+      const end = findPath(entry.x, entry.z, p[0], p[1], w.dyn)?.at(-1);
+      if (!end || D2(end, ...p) > 1.6 || !clearWalk(end.x, end.z, ...p, w.dyn)) continue;
+    }
+    return p;
+  }
+};
 export const K = {
   // 이야기: 말을 걸면 할 말이 나온다. o: [글, {go 어느 단계로, q 점수, m 돈, say 대답, need 돈, rel 사이}]
   talk: {
@@ -139,10 +204,10 @@ export const K = {
     tick(w, c, _) { if (!_.dp) return; const f = w.chars.get(_.dp); if (!f) return fail(w, c, '상대가 떠났습니다.'); track1(c, f); }, act(w, c, _, S) { if (S.need && !S.need(w, c)) return; doing(w, c, S); }, end(w, c, _, S) { if (S.fx) S.fx(w, c, _); const f = _.dp && w.chars.get(_.dp), q = S.h ? c.hq ?? .8 : undefined, e = _.de && w.ents.get(_.de); if (f) { if (S.aft !== undefined) f.em = S.aft; if (S.vic && q < .5) w.say(f, pick(['어? 내 지갑!', '방금 누가 내 주머니를...', '소매치기야!']), 'yell'); else if (S.line) w.say(f, sub(pick([].concat(S.line)), _.v, c.gig)); } if (e) swap(w, _, e, S); if (S.add) { const a = e || c, p = near1(w, a.x, a.z, 1.4, .25, .5) || [a.x, a.z], y = gob(w, c, S.add[0], p[0], p[1], { n: S.add[1], sc: S.add[2] }); _.ents.push(y.id); w.snd('place', p[0], p[1]); } if (S.done) w.note(c, sub(S.done, _.v, c.gig), 'good'); next(w, c, q); } },
   // 숨은 물건 찾기: 가까울수록 표시가 찬다. fake 는 꽝
   find: {
-    on(w, c, _, S) { const q = at(w, c, _, S), n = S.of || (S.c || 1) + 3; _.last = q; _.got = 0; _.hid = []; const o = { x: q[0], z: q[1] }; for (let i = 0; i < n; i++) { let p = null; for (let k = 0; k < 14 && !p; k++) { const a = rnd(6.28), d = (S.r || 11) * Math.sqrt(rnd(.1, 1)), s = openAt(w, o.x + Math.sin(a) * d, o.z + Math.cos(a) * d, 2, .4); if (s && zone(s[1]) === zone(o.z) && (S.at !== 'beach' || s[1] > 36.4) && !_.hid.some(h => D2(h, s[0], s[1]) < 2.2)) p = s; } p ||= [o.x + rnd(-3, 3), o.z + rnd(-3, 3)]; const real = i < (S.c || 1), e = gob(w, c, real ? S.m : pick(S.fm || ['box', 'bag', 'basket']), p[0], p[1], { sc: S.sc, n: real && S.see ? S.mn : S.fn || '뒤져 볼 만한 것' }); if (S.bur) e.d.m = 'bur'; else if (!S.see) e.d.m = pick(S.fm || ['box', 'bag', 'basket']); _.ents.push(e.id); _.hid.push({ x: p[0], z: p[1], e: e.id, real }); }
+    on(w, c, _, S) { const q = at(w, c, _, S), n = S.of || (S.c || 1) + 3; _.last = q; _.got = 0; _.hid = []; const o = { x: q[0], z: q[1] }; for (let i = 0; i < n; i++) { const p = searchSpot(w, o, S, _.hid); if (!p) { if (i >= (S.c || 1)) break; return fail(w, c, '찾을 물건을 놓을 빈자리가 없습니다.'); } const real = i < (S.c || 1), e = gob(w, c, real ? S.m : pick(S.fm || ['box', 'bag', 'basket']), p[0], p[1], { sc: S.sc, n: real && S.see ? S.mn : S.fn || '뒤져 볼 만한 것' }); if (S.bur) e.d.m = 'bur'; else if (!S.see) e.d.m = pick(S.fm || ['box', 'bag', 'basket']); _.ents.push(e.id); _.hid.push({ x: p[0], z: p[1], e: e.id, real }); }
       this.mk(w, c, _, S); dist(_, c, q[0], q[1]); _.est += 6 + (S.c || 1) * 7; c.gig.mn = '가까움'; c.gig.mt = 0; },
     mk(w, c, _, S) { const o = _.last, count = `${_.got}/${S.c || 1}`, t = S.t ? sub(S.t, _.v, c.gig) : `${o[2]}에서 ${S.mn} 찾기`; say(w, c, S.c > 1 ? `${t} ${count}` : t); mark(w, c, { x: o[0], z: o[1], n: `${S.mn} 찾기 ${count}`, v: '', no: 1, r: S.r || 11 }); },
-    tick(w, c, _, S) { if (c.pg?.k === 'gig' && c.wk?.e === _.pe) return; let b = null, bd = 1e9, rl = 1e9; for (const h of _.hid) { const d = D2(c, h.x, h.z); if (d < bd) { bd = d; b = h; } if (h.real && d < rl) rl = d; } if (b && bd < 2.1) { if (c.wk?.e !== b.e) mark(w, c, { x: b.x, z: b.z, n: S.see ? S.mn : S.fn || '수상한 것', v: S.v || '뒤지기', e: b.e }); } else if (!c.wk?.no) this.mk(w, c, _, S); const m = r2(Math.max(0, 1 - rl / ((S.r || 11) * 1.5))); if (Math.abs(m - c.gig.mt) > .03) c.gig.mt = m; if (S.cue && rl < 24 && w.t > (_.cue || 0)) { _.cue = w.t + 1.1 + rl * .16; const h = _.hid.filter(h => h.real).sort((a, b) => D2(c, a.x, a.z) - D2(c, b.x, b.z))[0]; w.snd(S.cue, h.x, h.z); } },
+    tick(w, c, _, S) { if (c.pg?.k === 'gig' && c.wk?.e === _.pe) return; let b = null, bd = 1e9, rl = 1e9; for (const h of _.hid) { const d = D2(c, h.x, h.z); if (d < bd && d < 2.1 && canWorkAt(w, c, h, 2.1)) { bd = d; b = h; } if (h.real && d < rl) rl = d; } if (b) { if (c.wk?.e !== b.e) mark(w, c, { x: b.x, z: b.z, n: S.see ? S.mn : S.fn || '수상한 것', v: S.v || '뒤지기', e: b.e }); } else if (!c.wk?.no) this.mk(w, c, _, S); const m = r2(Math.max(0, 1 - rl / ((S.r || 11) * 1.5))); if (Math.abs(m - c.gig.mt) > .03) c.gig.mt = m; if (S.cue && rl < 24 && w.t > (_.cue || 0)) { _.cue = w.t + 1.1 + rl * .16; const h = _.hid.filter(h => h.real).sort((a, b) => D2(c, a.x, a.z) - D2(c, b.x, b.z))[0]; w.snd(S.cue, h.x, h.z); } },
     act(w, c, _, S) { if (c.wk?.e) { _.pe = c.wk.e; doing(w, c, S, `${S.v || '뒤지는'} 중`); } },
     end(w, c, _, S) { const i = _.hid.findIndex(h => h.e === _.pe); if (i < 0) return; const h = _.hid.splice(i, 1)[0], e = w.ents.get(h.e); if (e) w.kill(e); if (!h.real) { c.wk = null; this.mk(w, c, _, S); w.snd('pop', h.x, h.z); _.miss = (_.miss || 0) + 1; return w.note(c, pick(['아무것도 없습니다', '먼지뿐입니다', '여기는 아닙니다'])); } ping(w, c, 'coin'); if (S.got) S.got(w, c, _); if (++_.got >= (S.c || 1)) { _.last = [h.x, h.z, S.mn]; return next(w, c, h.hq ?? (S.h ? c.hq ?? .8 : Math.max(.4, 1 - (_.miss || 0) * .15))); } c.wk = null; this.mk(w, c, _, S); },
     off(w, c, _) { for (const h of _.hid || []) { const e = w.ents.get(h.e); if (e) w.kill(e); } _.miss = 0; },
@@ -184,14 +249,64 @@ export const K = {
     act(w, c, _, S) { doing(w, c, S); }, end(w, c, _, S) { const m = _.mx || 0, e = _.de && w.ents.get(_.de); _.mx = 0; if (e) swap(w, _, e, S); next(w, c, 1 - m * .5); },
   },
 };
-{ const o = ACT.wdo; ACT.wdo = (w, c) => { const _ = c._g, q = c.wk; if (!_) return o(w, c); const S = _.S[c.gig.i]; if (!q || q.no || c.pg || c.tg || !S || q.f && !q.h || !K[S.k].act) return; const f = q.f && w.chars.get(q.f); if (Math.hypot((f ? f.x : q.x) - c.x, (f ? f.z : q.z) - c.z) > 3.6 || c.y > 3.2) return; K[S.k].act(w, c, _, S); }; }
-DONE.gig = (w, c) => { const _ = c._g, S = _?.S[c.gig?.i], q = c.wk; if (!S || !q || Math.hypot(q.x - c.x, q.z - c.z) > 4.6) return; if (S.h && c.hq < .45) {
+{ const o = ACT.wdo; ACT.wdo = (w, c) => { const _ = c._g, q = c.wk; if (!_) return o(w, c); const S = _.S[c.gig.i]; if (!q || q.no || c.pg || c.tg || !S || q.f && !q.h || !K[S.k].act) return; if (!canWorkAt(w, c, q)) return w.note(c, '대상에 더 가까이 다가가세요. 사이에 벽이 있으면 작업할 수 없습니다.', 'bad'); K[S.k].act(w, c, _, S); }; }
+DONE.gig = (w, c) => { const _ = c._g, S = _?.S[c.gig?.i], q = c.wk; if (!S || !q) return; if (!canWorkAt(w, c, q, 4.6)) return w.note(c, '대상에서 멀어져 작업을 중단했습니다.', 'bad'); if (S.h && c.hq < .45) {
     const why = { wire: '스피커에서 이어지는 선을 두 번 찾으세요.', reel: '줄이 끊어지지 않게 물고기 반대쪽으로 버티세요.', pan: '양면을 적당히 익혀야 합니다.', mix: '표시된 비율에 맞춰 섞으세요.', pot: '불을 조절해 알맞게 익히세요.', dust: '흔적을 더 자세히 확인하세요.', grab: '상대가 돌아볼 때 손을 떼세요.' };
     if (S.vic) { w.crime(c, '소매치기', 60); return fail(w, c, '주머니에 손을 넣다 들켰습니다.'); }
     return w.note(c, (why[S.h] || '작업이 미흡합니다.') + ' 다시 시도하세요.', 'bad');
   }
   K[S.k].end?.(w, c, _, S); };
-{ const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); for (const c of w.chars.values()) { if (c.bot) { if (c._bye && (w.t > c._bye + 20 || (w.t > c._bye || Math.random() < dt) && !people(w).some(p => eyes(w, p, c.x, c.z) || w.t < c._bye && zone(p.z) === zone(c.z) && D2(p, c.x, c.z) < 24))) w.removeChar(c); continue; } const _ = c._g; if (c.gig && !_) { c.gig = null; c.wk = null; c.tg = null; } if (c.tg) talkTick(w, c); if (!_) continue; if (c.j === _.j && c.ko > 0 && HOOK.keep?.(w, c)) { _.st += dt; continue; } if (c.j !== _.j || c.ko > 0 || c.ja > 0) { if (c.ko > 0 || c.ja > 0) fail(w, c, '일을 끝내지 못했습니다.'); else { HOOK.gigend(w, c); c.wk = null; } continue; } const S = _.S[c.gig.i]; if (S?.skip?.(w, c, _)) { c.tg = null; next(w, c, 1); continue; } if (w.t - _.st > 240) { fail(w, c, '너무 오래 걸려 일감이 사라졌습니다.'); continue; } if (c.gig.f && !_.own) { const f = w.chars.get(c.gig.f); if (!f || f.ko > 0 || f.ja > 0) { fail(w, c, `${c.gig.fn} 님이 이야기할 형편이 아닙니다.`); continue; } if (f.ai && f.ai.job !== 'gig' && !f.ai.foe && !f.ai.raidP && !(f.wt > 0)) { f.ai.job = 'gig'; f.ai.gc = c.id; f.ai.path = null; } if (c.wk?.f === f.id) { c.wk.x = r2(f.x); c.wk.z = r2(f.z); } } if (S) K[S.k]?.tick?.(w, c, _, S, dt); } }; }
+const hasLeft = (w, c) => {
+  if (w.t > c._bye + 20) return true;
+  if (w.t < c._byeCheck) return false;
+  c._byeCheck = w.t + .75;
+  for (const p of w.chars.values()) {
+    if (p.bot || zone(p.z) !== zone(c.z)) continue;
+    if (w.t < c._bye && w.dist(p, c) < 24 || eyes(w, p, c.x, c.z)) return false;
+  }
+  return true;
+};
+const resetGig = (w, c) => {
+  const g = c.gig, f = w.chars.get(g.f);
+  if (f?.bot === 3 && f.zb === 7 && f.tgt === undefined && f.n === g.fn) w.removeChar(f);
+  c._lg = g.id;
+  if (c.pg?.k === 'gig') c.pg = null;
+  c._t = c.gig = c.wk = c.tg = null;
+  c.wkT = Math.max(w.t + 1, c.wcd || 0);
+  w.note(c, c.wo ? '이전 일감이 종료되어 새 일감을 배정합니다.' : '이전 의뢰가 종료됐습니다.');
+};
+{
+  const o = HOOK.tick;
+  HOOK.tick = (w, dt) => {
+    o(w, dt);
+    for (const c of w.chars.values()) {
+      if (c.bot) {
+        if (c._gp && c.tgt === undefined || c._bye && hasLeft(w, c)) w.removeChar(c);
+        continue;
+      }
+      const _ = c._g;
+      if (c.gig && !_) resetGig(w, c);
+      if (c.tg) talkTick(w, c);
+      if (!_) continue;
+      if (c.j === _.j && c.ko > 0 && HOOK.keep?.(w, c)) { _.st += dt; continue; }
+      if (c.j !== _.j || c.ko > 0 || c.ja > 0) {
+        if (c.ko > 0 || c.ja > 0) fail(w, c, '일을 끝내지 못했습니다.');
+        else { HOOK.gigend(w, c); c.wk = null; }
+        continue;
+      }
+      const S = _.S[c.gig.i];
+      if (S?.skip?.(w, c, _)) { c.tg = null; next(w, c, 1); continue; }
+      if (w.t - _.st > 240) { fail(w, c, '너무 오래 걸려 일감이 사라졌습니다.'); continue; }
+      if (c.gig.f && !_.own) {
+        const f = w.chars.get(c.gig.f);
+        if (!f || f.ko > 0 || f.ja > 0) { fail(w, c, `${c.gig.fn} 님이 이야기할 형편이 아닙니다.`); continue; }
+        if (f.ai && !f.ai.job && !f.ai.foe && !f.ai.raidP && !f.hir && !f.pg && !f.vh && !(f.wt > 0)) meetClient(w, c, f);
+        if (c.wk?.f === f.id) { c.wk.x = r2(f.x); c.wk.z = r2(f.z); }
+      }
+      if (S) K[S.k]?.tick?.(w, c, _, S, dt);
+    }
+  };
+}
 { const o = HOOK.downed2; HOOK.downed2 = (w, v, by, ...r) => { const p = v.zb === 6 && w.chars.get(v.tgt), _ = p?._g, S = _?.S[p.gig?.i]; if (_ && S?.k === 'hold') { v.tgt = 0; } else if (_ && S?.k === 'fight') { _.npcs = _.npcs.filter(i => i !== v.id); if (K.fight.more(w, p, _)) { v.tgt = 0; if (p.wk?.f === v.id) p.wk.f = 0; } } return o?.(w, v, by, ...r); }; }
 // 도구와 치트가 쓰는 길잡이: 지금 어디로 가야 일이 되는지
 export const hint = (w, c) => { const _ = c._g, S = _?.S[c.gig?.i]; if (!S) return null; if (S.k === 'find') { const h = _.hid.find(h => h.real); return h && { x: h.x, z: h.z, act: 1 }; } if (S.k === 'tail') { const f = w.chars.get(_.tl); return f && { x: f.x + Math.sin(f.yw) * 9, z: f.z + Math.cos(f.yw) * 9, tail: 1 }; } if (S.k === 'chase') { const f = w.chars.get(_.tl); return f && { x: f.x, z: f.z, tail: 1 }; } if (S.k === 'hold') return { x: _.last[0], z: _.last[1], stay: 1 }; const q = c.wk; return q && { x: q.x, z: q.z, act: 1, f: q.f && !q.h ? q.f : 0 }; };
@@ -204,6 +319,6 @@ export function persuade(w, c, f, { kind, need = 60, on, st = 0 }) {
   const show = s => { const ks = A.filter(a => !(used[a[0]] > 1)).slice(0, 4), l = ks.length > 1 ? ks : A.slice(0, 3); c.tg = { f: f.id, n: f.n, s, o: l.map(a => a[1] + (a[2] ? ` ${money(a[2])}` : '')), b: r2(b / need), p }; c._t = { on: (w, c, i) => { const a = l[i], k = a[0]; if (a[2] && c.m < a[2]) return w.note(c, '돈이 부족합니다.', 'bad'); if (a[2]) { c.m -= a[2]; f.m += a[2]; } used[k] = (used[k] || 0) + 1; const v = TEMP[T].v[k] ?? 0, d = v * 13 * (used[k] > 1 ? .55 : 1) + rnd(-3, 5); b = Math.max(0, b + d); if (v < 0) p -= 2; else if (v < 1 || used[k] > 1) p--; if (v > 0) f.em = ''; w.snd(v > 0 ? 'chip' : 'bad', f.x, f.z, .5); const say = line(REACT[T][v > 1 ? 2 : v > 0 ? 1 : 0]); if (b >= need) { c.tg = null; w.say(f, line(TEMP[T].yes)); return on(1, b / need); } if (p <= 0) { c.tg = null; w.say(f, line(TEMP[T].no)); return on(0, b / need); } show(say); } }; };
   show(line(TEMP[T].hi[kind] || TEMP[T].hi.ask)); w.snd('swap', f.x, f.z);
 }
-ACT.tsel = (w, c, i) => { i = Math.floor(num(i, -1, 9, -1)); const t = c._t; if (!c.tg || !t || w.t - (c._tT ?? -9) < .3) return; if (i < 0) { c.tg = null; c._t = null; return; } if (!c.tg.o[i]) return; c._tT = w.t; t.on(w, c, i); };
-const talkTick = (w, c) => { const f = c._t?.p || w.chars.get(c.tg.f); if (!c._t || !f || f.ko > 0 || c.ko > 0 || c.ja > 0 && !c._t.jl || D2(c, f.x, f.z) > 5) { c.tg = null; c._t = null; return; } if (f.ai && !f.ai.foe) { f.ai.path = null; f.ai.face(c); f.ai.wait = Math.max(f.ai.wait || 0, 2); } };
+ACT.tsel = (w, c, i) => { i = Math.floor(num(i, -1, 9, -1)); const t = c._t; if (!c.tg || !t || w.t - (c._tT ?? -9) < .3) return; if (i < 0) { c.tg = null; c._t = null; return; } if (!c.tg.o[i] || !talkTick(w, c)) return; c._tT = w.t; t.on(w, c, i); if (!c.tg && c._t === t) c._t = null; };
+const talkTick = (w, c) => { const f = c._t?.p || w.chars.get(c.tg.f); if (!c._t || !f || f.ko > 0 || c.ko > 0 || c.ja > 0 && !c._t.jl || D2(c, f.x, f.z) > 5 || !c._t.p && c.gig?.k === 'talk' && c.wk?.f === f.id && !canWorkAt(w, c, c.wk, 5)) { c.tg = null; c._t = null; return; } if (f.ai && !f.ai.foe) { f.ai.path = null; f.ai.face(c); f.ai.wait = Math.max(f.ai.wait || 0, 2); } return true; };
 void JOBS; void WEAPONS; void spend; void propAt; void TEMPS;

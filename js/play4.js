@@ -1,16 +1,28 @@
 // 놀거리 4: 깃발 자리, 동네 사건, 달 탐사
-import { GOALP, SPOTS, AREAS, GANGS, EVENTS, ENTS, WEAPONS, PETS, VEHS, HATS, SKINS, MOONQ, REFUEL, ALIEN, ALIENP, RACE, PAD, LANDER, BACKS, landAt, mnz, ugz, zone, floorAt, moonY, money, pkv } from './data.js';
+import { GOALP, SPOTS, AREAS, GANGS, EVENTS, ENTS, WEAPONS, PETS, VEHS, HATS, SKINS, MOONQ, REFUEL, ALIEN, ALIENP, RACE, PAD, LANDER, BACKS, UG, landAt, mnz, ugz, zone, floorAt, moonY, money, pkv } from './data.js';
 import { doors } from './world.js'; import { quiet, ROUGH } from './newb.js'; import { GSZ, GHP, gnear } from './giant.js';
-import { ACT, DONE, HOOK, rnd, pick, r2, num, inRect, outside, spend, giveWare } from './sim.js';
+import { ACT, DONE, HOOK, EYE, rnd, pick, r2, num, inRect, outside, spend, giveWare } from './sim.js';
 import { spot, ping, sys, ach, gain, track, own, owns, fling, bump, draw, openCrate } from './play3.js';
 const people = w => [...w.chars.values()].filter(c => !c.bot), alive = c => c.ko <= 0 && c.ja <= 0 && !c.brd;
-export const openAt = (w, x, z, r = 9, pad = .5) => { for (let k = 0; k < 90; k++) { const a = k * 2.4, d = Math.sqrt(k) * r / 9.4, X = x + Math.sin(a) * d, Z = z + Math.cos(a) * d, L = landAt(Z, X); if (X < L.x0 + 1.5 || X > L.x1 - 1.5 || Z < L.z0 + 1.5 || Z > L.z1 - 1.5 || zone(Z) !== zone(z) || !outside(X, Z) || !zone(Z) && Z > 46.5) continue; const o = { x: X, y: 0, z: Z }; w.push(o, w.around(X, Z), pad, 1.8); if (Math.hypot(o.x - X, o.z - Z) < .02 && w.ground(X, Z, .3, w.around(X, Z)) < .32) return [r2(X), r2(Z)]; } return null; };
+export const openAt = (w, x, z, r = 9, pad = .5, accept) => {
+  for (let k = 0; k < 90; k++) {
+    const a = k * 2.4, d = Math.sqrt(k) * r / 9.4, X = r2(x + Math.sin(a) * d), Z = r2(z + Math.cos(a) * d), L = landAt(Z, X);
+    if (X < L.x0 + 1.5 || X > L.x1 - 1.5 || Z < L.z0 + 1.5 || Z > L.z1 - 1.5 || zone(Z) !== zone(z) || HOOK.yardReserved?.(X, Z, pad) || L !== UG && !outside(X, Z) || !zone(Z) && Z > 46.5) continue;
+    const o = { x: X, y: 0, z: Z }, blocks = w.around(X, Z);
+    w.push(o, blocks, pad, 1.8);
+    if (!o.hitw && (!accept || accept(X, Z)) && w.ground(X, Z, .3, blocks) < .32 && (mnz(Z) || w.clear(X, EYE, Z, X, .2, Z))) return [X, Z];
+  }
+  return null;
+};
 
 ACT.goal = (w, c, k) => { k = { 'w:': 'work', 'm:': 'main' }[String(k).slice(0, 2)] || k; const m = Object.hasOwn(GOALP, k) && GOALP[k]; if (!m || c.gol?.[k]) return; (c.gol ||= {})[k] = 1; c.m += m; w.note(c, `처음 해 본 일 보상 +$${m}`, 'good'); };
 
 // ---------- 구역 ----------
 const FLAG = { dock: [20, 38], house: [-60, -14.5], park: [-68, 19], east: [57, -11.1], night: [70, 17], junk: [-60, -46], pad: [-9, -46], fac: [66, -38], beach: [-38, 38], fun: [58, 38] };
 export const flagAt = (w, i) => (w.flg ||= AREAS.map(a => openAt(w, ...FLAG[a.id], 8, .7) || FLAG[a.id]))[i];
+export function placeFlags(w) {
+  AREAS.forEach((a, i) => { const id = w.fgE?.[i]; if (id && w.ents.has(id)) return; let f = null; const [x, z] = flagAt(w, i); for (const q of [...w.ents.values()]) if (q.k === 'zflag' && q.d.a === i) { if (f || Math.hypot(q.x - x, q.z - z) > 1.5) w.kill(q); else f = q; } if (!f) { f = w.spawn('zflag', x, 0, z, 0, 0, { a: i }); } (w.fgE ||= [])[i] = f.id; });
+}
 
 // ---------- 동네 사건 ----------
 const spots = w => { for (let k = 0; k < 30; k++) { const p = openAt(w, rnd(-88, 88), rnd(-88, 44), 4); if (p) return p; } return [-3, 6]; }, around = (w, x, z, a, b) => { for (let k = 0; k < 20; k++) { const q = rnd(6.28), d = rnd(a, b), p = openAt(w, x + Math.sin(q) * d, z + Math.cos(q) * d, 3); if (p) return p; } return null; };
@@ -95,7 +107,7 @@ ACT.mbase = (w, c) => { if (!spot(c, 'mbase', 4)) return; if (w.t < (w.mbT || 0)
 { const old = HOOK.tick; HOOK.tick = (w, dt) => {
   old(w, dt); fly(w); const e = w.evt; if (e) { TICK[e.k]?.(w, e, dt); if (w.evt === e && w.t > e.u) endEvent(w); } else if ((w.evT = (w.evT ?? 150) - dt) <= 0) { w.evT = 60; startEvent(w, nextEvent(w)); w.nxE = ''; w.lsE = w.evt?.k; }
   if ((w.p4 = (w.p4 || 0) - dt) > 1e-6) return; w.p4 += .25;
-  AREAS.forEach((a, i) => { const id = w.fgE?.[i]; if (id && w.ents.has(id)) return; let f = null; const [x, z] = flagAt(w, i); for (const q of [...w.ents.values()]) if (q.k === 'zflag' && q.d.a === i) { if (f || Math.hypot(q.x - x, q.z - z) > 1.5) w.kill(q); else f = q; } if (!f) { f = w.spawn('zflag', x, 0, z, 0, 0, { a: i }); } (w.fgE ||= [])[i] = f.id; });
+  placeFlags(w);
   for (const q of w.ents.values()) if (q.k === 'meteor' && w.t > q.d.u) w.kill(q);
   for (const c of w.chars.values()) {
     if (c.bot || !alive(c)) continue;
