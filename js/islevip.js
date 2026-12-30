@@ -1,6 +1,6 @@
 // 교도소 섬(규칙) 7: 거물 빼내기. 공중전화로 의뢰를 받아, 섬에 갇힌 사람 하나를 데리고 나와 동네의 연락책에게 넘긴다
 // w.vip = { k 누구, by 받은 사람, pt 같이하는 사람들, s 'prep' 섬에 있음 | 'out' 담 밖 | 'hand' 동네, u 끝나는 때, p { note 쪽지, boat 0 없음 1 부두 2 나감 3 섬으로 오는 중, bm 사공 }, c 방, id, a 믿음, f 따라가는 사람, x 들킨 횟수, so 독방, w 알아보는 말, sp 연락책 자리 }
-import { World, ACT, DONE, HOOK, rnd, pick, r2, spend, nearSpot } from './sim.js';
+import { World, ACT, DONE, HOOK, rnd, pick, r2, spend } from './sim.js';
 import { ENTS, isz, zone, money, josa } from './data.js';
 import { npc } from './play6.js';
 import { openTalk, inView } from './gigs.js';
@@ -37,7 +37,7 @@ WHY.push((w, c) => mine(w, c) && w.vip.s !== 'hand' ? `${josa(V$(w).n, '을')} �
 export function whyV(w, c) { // 지금 못 받는 까닭. 화면도 같이 쓴다
   if (w.gov(c)) return '공무원은 받을 수 없습니다.'; if (c.j === 'addict') return '섬까지 갈 수 없는 직업입니다.'; if (lvl(c) < LV) return `레벨 ${LV}부터 받을 수 있습니다. 지금 레벨 ${lvl(c)}.`; if (w.vip) return w.vip.pt.includes(c.id) ? '이미 맡고 있습니다.' : w.vip.s !== 'prep' ? '다른 사람들이 빼내는 중입니다.' : w.vip.pt.length >= CREW ? '자리가 다 찼습니다.' : ''; return w.vipT > w.t ? `다음 의뢰는 ${Math.ceil((w.vipT - w.t) / 60)}분 뒤에 들어옵니다.` : '';
 }
-const atPhone = (w, c) => up(c) && !c.zb && !c.pf && nearSpot(c, 'phone', 2.6);
+const atPhone = (w, c) => up(c) && !c.zb && !c.pf && w.atSpot(c, 'phone', 2.6);
 ACT.vtake = (w, c, k) => {
   if (!atPhone(w, c) || !Object.hasOwn(VIPS, k)) return; const y = w.vip ? '이미 다른 사람이 맡았습니다.' : whyV(w, c); if (y) return no(w, c, y); if (!spend(w, c, DEP)) return; const used = new Set(pris(w).map(o => o.il.c)), V = VIPS[k];
   w.vip = { k, by: c.id, pt: [c.id], s: 'prep', u: r2(w.t + LIMT), p: { note: 0, boat: 0, bm: 0 }, c: [2, 6, 1, 5, 0].find(i => !used.has(i)) ?? 2, id: 0, a: 0, f: 0, x: 0, so: 0, w: Math.floor(rnd(WORDS.length)), sp: null }; ping(w, c, 'swap'); w.note(c, `${V.j} ${josa(V.n, '을')} 섬에서 빼내세요. 공중전화에서 Z를 누르면 의뢰 서류를 다시 볼 수 있습니다.`, 'big');

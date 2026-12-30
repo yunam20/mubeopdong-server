@@ -3,7 +3,7 @@
 // c.lbd = [{ i 번호, k 종류, p 세기 0~1, t 성질(시험 전에는 없음), x 덤 재료, mk 만든 사람이 들고 있음 }]  c.lbi = { k 알아낸 것, u, p 집 }
 // w.lab = { st 진열대, od 주문, dm 찾는 정도, ac 사고 }
 import { ENTS, PROPS, PROP, JOBS, money, josa, zone, floorAt } from './data.js';
-import { ACT, DONE, HOOK, World, rnd, pick, r2, spend, nearChar, nearEnt, inRect } from './sim.js';
+import { ACT, DONE, HOOK, World, rnd, pick, r2, spend, nearChar, touchEnt, inRect } from './sim.js';
 import { doors } from './world.js'; import { ping, gain, fling } from './play3.js'; import { openAt } from './play4.js'; import { BJOB } from './ai.js'; import { finish, list } from './play6.js'; import { openTalk } from './gigs.js'; import { DEAL, ask } from './deal.js';
 import { areaOf } from './aft.js'; import { RUM, teach, offRoad } from './hobo.js'; import { things, worth } from './rich.js'; import { squad } from './guard.js'; import { gradeOf } from './hand.js'; import { PARTS } from './yard.js'; import { skill } from './play7.js';
 import { MV, PAY, LOCK, RXL, RECM, ANTS, ODD, ODDK, DEV, DK, TR, TK, PCOST, RCOST, XTRA, MSPLIT, HOLD0, HOLDS, FX, FXK, HAIRC, OFFER, TASK, HEY, HOWM, LOWM, NOPE, DONEM, ACC, ACX, ACR, ACT_, ACN, FEE, FINE, GRACE, VENT, LOOKM, COUGH, BTO } from './labdata.js'; import { readQ } from './labgame.js';
@@ -48,7 +48,7 @@ export function oddGo(w, c, k) { // 이상한 신호를 붙잡았다: 다른 일
 ACT.lbant = (w, c, id) => { const t = nearChar(w, c, id, 3.8); if (!t || !free(c) || t.pg?.k !== 'lbrx' || t.bot || c.pg) return; if (t._an) return w.note(c, '이미 다른 사람이 들고 있습니다.', 'bad'); if (c._anT > w.t) return w.note(c, `팔이 아픕니다. ${Math.ceil(c._anT - w.t)}초 뒤에 다시 들 수 있습니다.`, 'bad'); c._anT = w.t + 40; t._an = { id: c.id, t: w.t + 40 }; w.snd('swap', c.x, c.z); w.note(c, '안테나를 들었습니다. 다 잴 때까지 옆에 있으세요.', 'good'); w.note(t, `${c.n} 님이 안테나를 들어 줍니다. 더 많이 받습니다.`, 'good'); };
 // 떨어진 달 조각, 숨긴 상자, 떨어뜨린 장치
 ACT.lbpick = (w, c, id) => {
-  const e = nearEnt(w, c, id, 3); if (!e || !free(c) || c.pg) return; if (e.k === 'lbh') return void (w.progress(c, 'lbdig', 2.4, id, '여는 중'), w.snd('pick', e.x, e.z));
+  const e = touchEnt(w, c, id, 3); if (!e || !free(c) || c.pg) return; if (e.k === 'lbh') return void (w.progress(c, 'lbdig', 2.4, id, '여는 중'), w.snd('pick', e.x, e.z));
   if (e.k === 'lbm') { w.kill(e); w.snd('im_stone', c.x, c.z); if (isSci(c)) { const l = L(c); l.mo = Math.min(4, (l.mo || 0) + 1); c.lab = { ...l }; return w.note(c, `달 조각을 주웠습니다. 장치에 넣으면 세집니다. (${l.mo}/4)`, 'good'); } c.m += 55; ping(w, c, 'cash'); return w.note(c, '달 조각을 연구소에서 사 갔습니다. +$55', 'good'); }
   if (e.k === 'lbit') { if (bag(c).length >= capOf(c)) return w.note(c, `장치는 ${capOf(c)}개까지 들 수 있습니다.`, 'bad'); const { own, u, ...it } = e.d.it; w.kill(e); put(c, { ...it, mk: own === c.id ? 1 : 0 }); w.snd('swap', c.x, c.z); w.note(c, `${josa(DEV[it.k].n, '을')} 주웠습니다.`, 'good'); }
 };

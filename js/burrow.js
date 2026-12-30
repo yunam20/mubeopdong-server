@@ -73,7 +73,7 @@ export class Idler extends Walker {
 const going = (w, n, B) => { if (n._sit !== 1) { n._sit = 1; n.em = ''; n.gna = 0; const L = POI.map(q => [q, D2(n, ...q)]).filter(q => q[1] > 14 && q[1] < 60).sort((a, b) => a[1] - b[1]).slice(0, 5), q = L.length ? pick(L)[0] : POI[0]; B.go(q[0] + rnd(-1, 1), q[1] + rnd(-1, 1), () => { n._out = 0; }); n._out = w.t + 14; } if (w.t > n._out) w.removeChar(n); };
 function chase(w, n, B) {
   const t = w.chars.get(n._cv); if (!t || !up(t) || w.t > n._ct || t.gnp || zone(t.z) !== zone(n.z) || w.dist(n, t) > 24 || n.gnn.k === 'own' && !inn(n.gnn.p, t, .5)) return calm(w, n, LN.lose);
-  if (w.dist(n, t) < 1.15 && Math.abs(n.y - t.y) < 1.2 && opn(w, n.x, n.y + .6, n.z, t.x, t.y + .5, t.z, .3)) return nab(w, t, n); if (w.t > n._cg) { n._cg = w.t + .4; if (!B.go(t.x, t.z, null, 1) && (n._cf = (n._cf || 0) + 1) > 6) { n._cf = 0; calm(w, n, LN.lose); } }
+  if (w.dist(n, t) < 1.15 && Math.abs(n.y - t.y) < 1.2 && opn(w, n.x, n.y + .6, n.z, t.x, t.y + .5, t.z, .3)) return nab(w, t, n); if (w.t > n._cg) { n._cg = w.t + .4; if (!B.go(t.x, t.z, null, 1) && (n._burrowFails = (n._burrowFails || 0) + 1) > 6) { n._burrowFails = 0; calm(w, n, LN.lose); } }
 }
 const tell = (w, n) => { let k = .62, c = 0; for (const o of w.chars.values()) if (gnome(o) && D2(o, n.x, n.z) < 14) { c++; if (!o.bot) k = Math.max(k, .62 + .035 * jrank(o)); } return k + (c > 1 ? .4 : 0); }; // 둘이면 하나가 망을 봐 줘서 더 일찍 안다
 function cycle(w, n, B) {

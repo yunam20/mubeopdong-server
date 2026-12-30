@@ -2,7 +2,7 @@
 import { GOALP, SPOTS, AREAS, GANGS, EVENTS, ENTS, WEAPONS, PETS, VEHS, HATS, SKINS, MOONQ, REFUEL, ALIEN, ALIENP, RACE, PAD, LANDER, BACKS, UG, landAt, mnz, ugz, zone, floorAt, moonY, money, pkv } from './data.js';
 import { doors } from './world.js'; import { quiet, ROUGH } from './newb.js'; import { GSZ, GHP, gnear } from './giant.js';
 import { ACT, DONE, HOOK, EYE, rnd, pick, r2, num, inRect, outside, spend, giveWare } from './sim.js';
-import { spot, ping, sys, ach, gain, track, own, owns, fling, bump, draw, openCrate } from './play3.js';
+import { ping, sys, ach, gain, track, own, owns, fling, bump, draw, openCrate } from './play3.js';
 const people = w => [...w.chars.values()].filter(c => !c.bot), alive = c => c.ko <= 0 && c.ja <= 0 && !c.brd;
 export const openAt = (w, x, z, r = 9, pad = .5, accept) => {
   for (let k = 0; k < 90; k++) {
@@ -64,7 +64,7 @@ HOOK.downed2 = (w, v, by) => {
 HOOK.stomp = (w, c) => { w.emit('stomp', { x: r2(c.x), y: r2(c.y), z: r2(c.z) }); for (const v of w.chars.values()) { const d = Math.hypot(v.x - c.x, v.z - c.z); if (v === c || !alive(v) || v.zb || v.ai?.dummy || d > 7 || Math.abs(v.y - c.y) > 2 || !w.open(c.x, c.y + .9, c.z, v)) continue; const k = 1 - d / 8, L = d || 1; w.hurt(v, 34 * k, c, '거인 발 구르기'); fling(w, v, (v.x - c.x) / L * 12 * k, 6 * k + 2, (v.z - c.z) / L * 12 * k); } };
 
 // ---------- 전력 차단기 ----------
-ACT.sw = (w, c) => { if (!spot(c, 'switch', 3) || c.pg) return; if (w.dark > w.t) return w.note(c, '이미 내려가 있습니다.'); if (w.t < (w.swT || 0)) return w.note(c, `자물쇠가 걸려 있습니다. ${Math.ceil((w.swT - w.t) / 60)}분 뒤에 풀립니다.`, 'bad'); w.progress(c, 'sw', 4, 0, '차단기 내리는 중'); w.snd('hatch', c.x, c.z); };
+ACT.sw = (w, c) => { if (!w.atSpot(c, 'switch', 3) || c.pg) return; if (w.dark > w.t) return w.note(c, '이미 내려가 있습니다.'); if (w.t < (w.swT || 0)) return w.note(c, `자물쇠가 걸려 있습니다. ${Math.ceil((w.swT - w.t) / 60)}분 뒤에 풀립니다.`, 'bad'); w.progress(c, 'sw', 4, 0, '차단기 내리는 중'); w.snd('hatch', c.x, c.z); };
 DONE.sw = (w, c) => { w.swT = w.t + 420; if (!w.evt || w.evt.k === 'dark') startEvent(w, 'dark', { by: c.id }); else { w.dark = r2(w.t + 60); w.emit('blk', {}); w.all(`정전! ${EVENTS.dark.d}.`, 'ev'); } w.crime(c, '전력 시설 파괴', 90); gain(w, c, 20); };
 
 // ---------- 달까지 ----------
@@ -74,13 +74,13 @@ export const moonCost = (c, k) => k === 'go' ? cut(c, c.mq?.go ? REFUEL : MOONQ[
 HOOK.part = (w, c) => { const q = Q(c); if (q.s.parts) { c.m += 400; return w.note(c, '남는 로켓 부품을 고물상이 $400에 가져갔습니다.', 'good'); } c.mq = { ...q, p: q.p + 1 }; ping(w, c, 'win'); if (c.mq.p >= MOONQ[0].g) step(w, c, 'parts'); else w.note(c, `로켓 부품 ${c.mq.p}/${MOONQ[0].g}`, 'big'); };
 HOOK.chip = (w, c) => step(w, c, 'chip'); HOOK.tower = (w, c) => { if (step(w, c, 'code')) w.note(c, '기계에 발사 암호가 적혀 있습니다: 1969', 'big'); };
 ACT.sci = (w, c, op) => {
-  if (!spot(c, 'scient', 4.5)) return; if (op === 'start') { if (!c.mq) { c.mq = { p: 0, s: {}, go: 0, fl: 0, mo: 0 }; ping(w, c, 'notice'); w.note(c, '달 탐사 시작! 준비물은 M 메뉴의 할 일에 있습니다.', 'big'); } return; }
+  if (!w.atSpot(c, 'scient', 4.5)) return; if (op === 'start') { if (!c.mq) { c.mq = { p: 0, s: {}, go: 0, fl: 0, mo: 0 }; ping(w, c, 'notice'); w.note(c, '달 탐사 시작! 준비물은 M 메뉴의 할 일에 있습니다.', 'big'); } return; }
   if (op === 'ms') { const n = c.ms || 0; if (!n) return; const v = n * 650; c.ms = 0; c.m += v; ping(w, c, 'bigwin'); return w.note(c, `월석 ${n}개를 ${money(v)}에 팔았습니다.`, 'big'); } if ((op === 'fuel' || op === 'chip') && c.mq && !c.mq.s[op] && spend(w, c, moonCost(c, op))) step(w, c, op);
 };
-ACT.suit = (w, c) => { if ((spot(c, 'wear', 4.5) || HOOK.bell?.(w, c)) && c.mq && !c.mq.s.suit && spend(w, c, moonCost(c, 'suit'))) step(w, c, 'suit'); };
-ACT.launch = (w, c) => { if (!spot(c, 'launch', 4)) return; if (w.fly) return w.note(c, '이미 발사 준비 중입니다. 로켓에 타세요!', 'bad'); if (!moonReady(c)) return w.note(c, `아직 준비가 덜 됐습니다: ${MOONQ.filter(m => m.k !== 'go' && !c.mq?.s?.[m.k]).map(m => m.n).join(', ')}`, 'bad'); if (!spend(w, c, moonCost(c, 'go'))) return; c.mq = { ...c.mq, go: (c.mq.go || 0) + 1 }; w.fly = { s: 1, u: r2(w.t + 60), by: c.n }; w.all(`${c.n} 님이 로켓을 발사합니다! 60초 뒤 출발. 타고 싶으면 발사장으로!`, 'ev'); w.snd('siren', PAD[0], PAD[1]); };
+ACT.suit = (w, c) => { if ((w.atSpot(c, 'wear', 4.5) || HOOK.bell?.(w, c)) && c.mq && !c.mq.s.suit && spend(w, c, moonCost(c, 'suit'))) step(w, c, 'suit'); };
+ACT.launch = (w, c) => { if (!w.atSpot(c, 'launch', 4)) return; if (w.fly) return w.note(c, '이미 발사 준비 중입니다. 로켓에 타세요!', 'bad'); if (!moonReady(c)) return w.note(c, `아직 준비가 덜 됐습니다: ${MOONQ.filter(m => m.k !== 'go' && !c.mq?.s?.[m.k]).map(m => m.n).join(', ')}`, 'bad'); if (!spend(w, c, moonCost(c, 'go'))) return; c.mq = { ...c.mq, go: (c.mq.go || 0) + 1 }; w.fly = { s: 1, u: r2(w.t + 60), by: c.n }; w.all(`${c.n} 님이 로켓을 발사합니다! 60초 뒤 출발. 타고 싶으면 발사장으로!`, 'ev'); w.snd('siren', PAD[0], PAD[1]); };
 ACT.board = (w, c) => {
-  const s = spot(c, 'rocket', 5); if (!s || c.pf || c.brd) return; if (s.moon) { if (!c.pg) { w.progress(c, 'home2', 3, 0, '착륙선 시동 거는 중'); w.snd('hatch', c.x, c.z); } return; }
+  const s = w.atSpot(c, 'rocket', 5); if (!s || c.pf || c.brd) return; if (s.moon) { if (!c.pg) { w.progress(c, 'home2', 3, 0, '착륙선 시동 거는 중'); w.snd('hatch', c.x, c.z); } return; }
   if (w.fly?.s !== 1) return w.note(c, '문이 잠겨 있습니다. 관제실 콘솔에서 발사 준비를 해야 열립니다.', 'bad'); c.vh = ''; c.em = ''; c.w = 'hand'; c.brd = 1; c.st = [PAD[0], 13, PAD[1], 3.14]; w.snd('hatch', PAD[0], PAD[1]); w.all(`${c.n} 님이 로켓에 탔습니다. (${[...w.chars.values()].filter(q => q.brd).length}명)`);
 };
 ACT.unboard = (w, c) => { if (!c.brd || w.fly?.s !== 1) return; c.brd = 0; w.teleport(c, PAD[0] + rnd(-1, 1), PAD[1] + 8); };
@@ -92,16 +92,16 @@ function fly(w) {
 }
 export const rocketY = t => t <= 0 ? 0 : t * t * 1.15 + t * .4;
 HOOK.arrive = arrive;
-ACT.more = (w, c, i) => { const s = spot(c, 'more', 3.4); if (!s || s.i !== i || c.pg) return; if ((w.mor[i] || 0) > w.t) return w.note(c, `다 캔 자리입니다. ${Math.ceil(w.mor[i] - w.t)}초 뒤에 다시.`); w.progress(c, 'more', c.inv.pickaxe ? 2.4 : 5, i, '월석 캐는 중'); w.snd('mine', s.x, s.z); };
+ACT.more = (w, c, i) => { const s = w.atSpot(c, 'more', 3.4, i); if (!s || s.i !== i || c.pg) return; if ((w.mor[i] || 0) > w.t) return w.note(c, `다 캔 자리입니다. ${Math.ceil(w.mor[i] - w.t)}초 뒤에 다시.`); w.progress(c, 'more', c.inv.pickaxe ? 2.4 : 5, i, '월석 캐는 중'); w.snd('mine', s.x, s.z); };
 DONE.more = (w, c, i) => { if ((w.mor[i] || 0) > w.t) return; for (let k = 0; k < 8; k++) w.mor[k] ??= 0; w.mor[i] = r2(w.t + 80); const n = 2 + Math.floor(rnd(3)); c.ms = (c.ms || 0) + n; w.snd('orebreak', c.x, c.z); ping(w, c, 'win'); gain(w, c, 25); track(w, c, 'ore', n); w.note(c, `월석 +${n} (${c.ms}개)`, 'big'); };
 ACT.alien = (w, c, i) => {
-  if (!spot(c, 'alien', 5) || !ALIEN[i]) return; const [k, id] = ALIEN[i], p = ALIENP[id]; if (owns(c, k, id) && k !== 'w') return w.note(c, '이미 있습니다.'); if ((c.ms || 0) < p) return w.note(c, `월석이 ${p - (c.ms || 0)}개 모자랍니다.`, 'bad'); c.ms -= p; if (k === 'w') giveWare(c, id); else own(c, k, id); ping(w, c, 'bigwin'); gain(w, c, 200);
+  if (!w.atSpot(c, 'alien', 5) || !ALIEN[i]) return; const [k, id] = ALIEN[i], p = ALIENP[id]; if (owns(c, k, id) && k !== 'w') return w.note(c, '이미 있습니다.'); if ((c.ms || 0) < p) return w.note(c, `월석이 ${p - (c.ms || 0)}개 모자랍니다.`, 'bad'); c.ms -= p; if (k === 'w') giveWare(c, id); else own(c, k, id); ping(w, c, 'bigwin'); gain(w, c, 200);
   w.note(c, `${{ w: WEAPONS, v: VEHS, p: PETS, s: SKINS, h: HATS }[k][id].n} 받음`, 'big'); if (k === 'p') c.pet = id; if (k === 'h') c.hat = id;
 };
 ACT.mflag = (w, c) => { if (!mnz(c.z) || c.mq?.fl || c.y > moonY(c.x, c.z) + 1) return; c.mq = { ...Q(c), fl: 1 }; w.mfl.push([r2(c.x - Math.sin(c.yw)), r2(c.z - Math.cos(c.yw)), r2(c.yw), c.n, c.gg || '']); if (w.mfl.length > 12) w.mfl.shift(); ach(w, c, 'flag'); gain(w, c, 500); c.m += 5000; w.all(`${c.n} 님이 달에 깃발을 꽂았습니다! 밤하늘을 보세요.`, 'ev'); };
 export const RIDDLE = [['무법동 유치장 벽은 몇 번 긁어야 뚫리는가', ['3번', '7번', '12번', '40번'], 2], ['발사 암호는 무엇인가', ['0000', '1969', '7777', '2026'], 1], ['가장 비싼 것은 무엇인가', ['UFO', '핵융합 프린터', '하늘 고래', '집에 가는 마음'], 3]];
-ACT.mono = (w, c, i, a) => { if (!spot(c, 'mono', 4)) return; HOOK.found?.(w, c, 12); if (c.mq?.mo || !Number.isInteger(i) || !RIDDLE[i]) return; if (w.t < (c.moT || 0)) return w.note(c, '돌판이 조용합니다. 잠시 뒤에 다시.', 'bad'); if (i !== (c.moI || 0)) return; if (a !== RIDDLE[i][2]) { c.moI = 0; c.moT = w.t + 8; ping(w, c, 'bad'); fling(w, c, rnd(-6, 6), 9, 8); return w.note(c, '틀렸다.', 'bad'); } ping(w, c, 'good'); c.moI = i + 1; if (c.moI < RIDDLE.length) return; c.moI = 0; c.mq = { ...Q(c), mo: 1 }; c.m += 100000; own(c, 'b', 'wing'); c.bak = 'wing'; ach(w, c, 'mono'); gain(w, c, 1500); ping(w, c, 'bigwin'); w.note(c, '돌판이 열렸다. 천사 날개와 $100,000', 'big'); w.all(`${c.n} 님이 달 뒤편의 돌판을 열었습니다!`, 'ev'); };
-ACT.mbase = (w, c) => { if (!spot(c, 'mbase', 4)) return; if (w.t < (w.mbT || 0)) return w.note(c, `운석 장전 중. ${Math.ceil(w.mbT - w.t)}초.`, 'bad'); w.mbT = w.t + 150; const l = people(w).filter(q => q !== c && !zone(q.z) && alive(q)), t = l.length ? pick(l) : null, p = t ? openAt(w, t.x, t.z, 9, 1) || spots(w) : openAt(w, -3, 5, 6, 1); w.all(`${c.n} 님이 달에서 운석을 떨어뜨립니다!`, 'bad'); startEvent(w, 'meteor', { at: p, u: r2(w.t + 12) }); gain(w, c, 30); };
+ACT.mono = (w, c, i, a) => { if (!w.atSpot(c, 'mono', 4)) return; HOOK.found?.(w, c, 12); if (c.mq?.mo || !Number.isInteger(i) || !RIDDLE[i]) return; if (w.t < (c.moT || 0)) return w.note(c, '돌판이 조용합니다. 잠시 뒤에 다시.', 'bad'); if (i !== (c.moI || 0)) return; if (a !== RIDDLE[i][2]) { c.moI = 0; c.moT = w.t + 8; ping(w, c, 'bad'); fling(w, c, rnd(-6, 6), 9, 8); return w.note(c, '틀렸다.', 'bad'); } ping(w, c, 'good'); c.moI = i + 1; if (c.moI < RIDDLE.length) return; c.moI = 0; c.mq = { ...Q(c), mo: 1 }; c.m += 100000; own(c, 'b', 'wing'); c.bak = 'wing'; ach(w, c, 'mono'); gain(w, c, 1500); ping(w, c, 'bigwin'); w.note(c, '돌판이 열렸다. 천사 날개와 $100,000', 'big'); w.all(`${c.n} 님이 달 뒤편의 돌판을 열었습니다!`, 'ev'); };
+ACT.mbase = (w, c) => { if (!w.atSpot(c, 'mbase', 4)) return; if (w.t < (w.mbT || 0)) return w.note(c, `운석 장전 중. ${Math.ceil(w.mbT - w.t)}초.`, 'bad'); w.mbT = w.t + 150; const l = people(w).filter(q => q !== c && !zone(q.z) && alive(q)), t = l.length ? pick(l) : null, p = t ? openAt(w, t.x, t.z, 9, 1) || spots(w) : openAt(w, -3, 5, 6, 1); w.all(`${c.n} 님이 달에서 운석을 떨어뜨립니다!`, 'bad'); startEvent(w, 'meteor', { at: p, u: r2(w.t + 12) }); gain(w, c, 30); };
 
 // ---------- 매 틱 ----------
 { const old = HOOK.tick; HOOK.tick = (w, dt) => {

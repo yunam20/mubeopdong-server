@@ -2,7 +2,7 @@
 // w.kch[자리] 는 모두에게 보이는 부엌, w._kch 는 방장만 아는 것(손님 속마음, 약 탄 그릇). 방장이 바뀌면 와 있던 손님은 보통 손님이 된다
 import { ENTS, josa, money, zone } from './data.js';
 import { ACT, DONE, HOOK, rnd, pick, r2, num, clean, spend, outside } from './sim.js';
-import { ping, gain, spot, PROF } from './play3.js';
+import { ping, gain, PROF } from './play3.js';
 import { DEAL, ask } from './deal.js';
 import { npc } from './play6.js';
 import { openAt } from './play4.js';
@@ -232,7 +232,7 @@ export const bagN = c => Object.values(c.ckb || {}).reduce((s, v) => s + v, 0);
 ACT.ckbuy = (w, c, k, s, n) => { // 가게로 가져다 달라고 한다. 직접 사 오는 것보다 비싸다
   if (!SITEK(k) || KC(w, k).o !== c.id && !isC(w, c, k) || SITE[k].own || !Object.hasOwn(ING, s) || !ING[s].c) return; const K = KC(w, k); n = Math.floor(num(n, 1, 10, 5)); if ((K.st[s]?.[0] || 0) + K.inb.reduce((a, q) => a + (q[0] === s ? q[1] : 0), 0) + n > CAPST) return w.note(c, `${josa(ING[s].n, '은')} 더 둘 데가 없습니다.`, 'bad'); if (!spend(w, c, Math.round(ING[s].c * n * DLV))) return; K.inb = [...K.inb, [s, n, r2(w.t + 12)]]; w.snd('coin', c.x, c.z);
 };
-ACT.ckbag = (w, c, s, n) => { if (!up(c) || !spot(c, 'conv', 4) || !Object.hasOwn(ING, s) || !ING[s].c) return; n = Math.floor(num(n, 1, 10, 5)); n = Math.min(n, BAG - bagN(c)); if (n < 1) return w.note(c, '장바구니가 꽉 찼습니다.', 'bad'); if (!spend(w, c, ING[s].c * n)) return; c.ckb = { ...c.ckb, [s]: (c.ckb?.[s] || 0) + n }; ping(w, c, 'coin'); };
+ACT.ckbag = (w, c, s, n) => { if (!up(c) || !w.atSpot(c, 'conv', 4) || !Object.hasOwn(ING, s) || !ING[s].c) return; n = Math.floor(num(n, 1, 10, 5)); n = Math.min(n, BAG - bagN(c)); if (n < 1) return w.note(c, '장바구니가 꽉 찼습니다.', 'bad'); if (!spend(w, c, ING[s].c * n)) return; c.ckb = { ...c.ckb, [s]: (c.ckb?.[s] || 0) + n }; ping(w, c, 'coin'); };
 const fishN = cm => cm >= 90 ? 3 : cm >= 45 ? 2 : 1;
 ACT.ckin = (w, c, k) => { // 장바구니와 물고기 통에 든 것을 가게에 넣는다
   if (!SITEK(k) || !up(c) || !atK(c, k) || SITE[k].own || !see(w, c, k)) return; const K = KC(w, k), own = w.chars.get(K.o); if (!own) return; if (own !== c && !isC(w, c, k)) return sellIn(w, c, k, own); let n = 0; const b = { ...c.ckb }; for (const s in b) { const a = stockIn(w, K, s, b[s]); n += a; b[s] -= a; if (s === 'mush') { H(w, k).mx += Math.min(a, c._mx || 0); c._mx = Math.max(0, (c._mx || 0) - a); } if (!b[s]) delete b[s]; } c.ckb = Object.keys(b).length ? b : null; let f = 0; while (countFish(w, c) && (K.st.fish?.[0] || 0) < CAPST - 2 && f < 8) { const q = takeFish(w, c); if (!q) break; stockIn(w, K, 'fish', fishN(q.cm)); f++; } if (!n && !f) return w.note(c, '넣을 재료가 없습니다.'); w.snd('place', c.x, c.z); w.note(c, `재료를 넣었습니다: ${Object.keys(K.st).map(s => `${ING[s].n} ${K.st[s][0]}`).join(', ')}`, 'good');
@@ -274,7 +274,7 @@ ACT.cktry = (w, c, id) => { // 남에게 먼저 먹여 본다
 };
 const bite = (w, c, t) => { const p = c.ckp; if (!p || p.tr) return; c.ckp = { ...p, tr: 1 }; w.say(t, pick(['잘 먹을게요', '한 입만요'])); munch(w, t, p, c._ckx, .3); if (c._ckx) w.later(3.6, () => w.note(c, `${t.n} 님 상태가 이상합니다.`, 'bad')); else w.later(3.6, () => w.note(c, `${t.n} 님은 멀쩡합니다.`)); }; DEAL.cktry = { yes: (w, t, c) => bite(w, c, t), no(w, t, c) { w.note(c, `${t.n} 님이 안 먹겠답니다.`); } };
 ACT.ckdump = (w, c) => { if (!c.ckp) return; c.ckp = null; c._ckx = null; w.snd('flush', c.x, c.z); };
-ACT.ckdrug = (w, c, d) => { if (!Object.hasOwn(DRUG, d) || !up(c) || !spot(c, 'bm', 4)) return; if (c.ckx?.n > 2 && c.ckx.k === d) return w.note(c, '더는 안 판답니다.', 'bad'); if (!spend(w, c, DRUG[d].c)) return; c.ckx = { k: d, n: c.ckx?.k === d ? c.ckx.n + 1 : 1 }; w.note(c, `${josa(DRUG[d].n, '을')} 샀습니다. 카운터에 나온 그릇에 탈 수 있습니다.`); };
+ACT.ckdrug = (w, c, d) => { if (!Object.hasOwn(DRUG, d) || !up(c) || !w.atSpot(c, 'bm', 4)) return; if (c.ckx?.n > 2 && c.ckx.k === d) return w.note(c, '더는 안 판답니다.', 'bad'); if (!spend(w, c, DRUG[d].c)) return; c.ckx = { k: d, n: c.ckx?.k === d ? c.ckx.n + 1 : 1 }; w.note(c, `${josa(DRUG[d].n, '을')} 샀습니다. 카운터에 나온 그릇에 탈 수 있습니다.`); };
 ACT.ckspk = (w, c, k, id) => { // 카운터에 나와 있는 남의 그릇에 탄다. 가까이 있는 사람이 보고 있으면 들킨다
   if (!SITEK(k) || !up(c) || c.pg || !(c.ckx?.n > 0) || !atK(c, k, 2.7) || !see(w, c, k)) return; const o = KC(w, k).od.find(o => o.i === id && (o.s === 'ready' || o.s === 'carry')); if (!o || o.c === c.id) return; w.progress(c, 'ckspk', 1.1, [k, id], '그릇에 손대는 중');
 };

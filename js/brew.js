@@ -1,6 +1,6 @@
 // 밀주: 재료를 고르고, 불을 맞춰 내리고, 팔 곳을 고른다. 많이 끓이면 냄새가 새어 나가 경찰이 따라온다
 import { VEHS } from './ridedata.js'; import { ENTS, JOBS, PROP, PROPS, money, zone } from './data.js';
-import { ACT, DONE, HOOK, World, nearEnt, nearSpot, propAt, spend, rnd, pick, r2, num, haul } from './sim.js';
+import { ACT, DONE, HOOK, World, touchEnt, propAt, spend, rnd, pick, r2, num, haul } from './sim.js';
 import { doors } from './world.js';
 import { ping, gain } from './play3.js';
 import { skill } from './play7.js';
@@ -22,7 +22,7 @@ export const nameB = k => `${k[1] === '1' ? '' : '탁한 '}${BR[k[0]].n}`, listB
 export const day = w => (w.mp || 28) / 29 * (w.laws.moon ? 1 : .75), valB = (w, k) => BR[k[0]].v * (k[1] === '1' ? 1 : .4) * day(w);
 const put1 = (l, k, n = 1) => { l[k] = (l[k] || 0) + n; if (!(l[k] > 0)) delete l[k]; return l; }, sumV = (w, l) => { let v = 0; for (const k of KEYS_B) v += (l?.[k] || 0) * valB(w, k); return v; };
 const B = w => w.brw ||= { dm: 1, od: null }, up = c => c.ko <= 0 && c.ja <= 0 && !c.pf && !c.brd && !c.hin, D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-export const still = e => e?.k === 'still', homeOf = e => e._bp !== undefined && e._bx === e.x ? e._bp : (e._bx = e.x, e._bp = propAt(e.x, e.z)?.id || '');
+export const still = e => e?.k === 'still', homeOf = e => e._bp !== undefined && e._bx === e.x && e._bz === e.z ? e._bp : (e._bx = e.x, e._bz = e.z, e._bp = propAt(e.x, e.z)?.id || '');
 // 같이 일하는 사이: 같은 갱단이거나 집 열쇠를 준 사람
 export const pal = (w, oid, c) => { const o = w.chars.get(oid); if (!o || !c) return false; if (o === c || o.gg && o.gg === c.gg) return true; for (const p of PROPS) if (w.pr[p.id].o === oid && mate(w, c, p.id)) return true; return false; };
 Object.assign(ENTS, { brbox: { n: '술 상자', s: [.66, .34, .46], hp: 9999, loose: 1 } });
@@ -32,7 +32,7 @@ const merge = (a, b) => { for (const k in b || {}) a[k] = (a[k] || 0) + b[k]; re
 // ---------- ① 재료 넣고 ② 불 맞추기 ----------
 export const why = (w, c, e) => e.d.fi ? '불부터 끄세요' : e.d.b ? '다른 사람이 끓이는 중입니다' : cnt(e.d.l) + BATCH > BOXN ? '상자가 꽉 찼습니다. 먼저 들고 나가세요' : c.brx ? '들고 있는 상자부터 내려놓으세요' : '';
 ACT.brew = (w, c, id, k) => {
-  const e = nearEnt(w, c, id); if (!still(e) || !Object.hasOwn(BR, k) || c.pg || w.gov(c)) return; if (e.o !== c.id && !pal(w, e.o, c)) return w.note(c, '남의 제조기입니다.', 'bad'); const no = why(w, c, e); if (no) return w.note(c, no + '.', 'bad'); if (!spend(w, c, BR[k].c)) return;
+  const e = touchEnt(w, c, id); if (!still(e) || !Object.hasOwn(BR, k) || c.pg || w.gov(c)) return; if (e.o !== c.id && !pal(w, e.o, c)) return w.note(c, '남의 제조기입니다.', 'bad'); const no = why(w, c, e); if (no) return w.note(c, no + '.', 'bad'); if (!spend(w, c, BR[k].c)) return;
   Object.assign(e.d, { b: 1, rc: k, wh: c.id }); w.snd('splash', e.x, e.z); w.progress(c, 'brew', 14, id, `${BR[k].n} 내리는 중`, { h: 'brew', mn: 11, lv: BR[k].lv, o: { k } });
 };
 DONE.brew = (w, c, id) => {
@@ -43,22 +43,22 @@ DONE.brew = (w, c, id) => {
 { const o = HOOK.hbad; HOOK.hbad = (w, c, p, n) => { o?.(w, c, p, n); if (p.k !== 'brew' || n !== 3) return; const e = w.ents.get(p.a); if (still(e) && c.pg === p) { c.pg = null; blaze(w, e, c); } }; }
 // 불이 나면 1.6초 동안 끈다. 그냥 두면 제조기가 타 버린다
 function blaze(w, e, c) { Object.assign(e.d, { b: 0, fi: 1, sm: 100 }); w.snd('flameup', e.x, e.z); w.emit('brfl', { x: e.x, y: r2(e.y + 1.1), z: e.z }); if (c) w.note(c, '술이 넘쳐 불이 붙었습니다! E로 끄세요.', 'bad'); if (e.o !== c?.id) w.alarm(e.o, '밀주 제조기에 불이 붙었습니다!'); }
-ACT.brput = (w, c, id) => { const e = nearEnt(w, c, id); if (!still(e) || !e.d.fi || c.pg) return; w.progress(c, 'brput', 1.6, id, '불 끄는 중'); };
+ACT.brput = (w, c, id) => { const e = touchEnt(w, c, id); if (!still(e) || !e.d.fi || c.pg) return; w.progress(c, 'brput', 1.6, id, '불 끄는 중'); };
 DONE.brput = (w, c, id) => { const e = w.ents.get(id); if (!e?.d.fi) return; e.d.fi = 0; w.snd('splash', e.x, e.z); w.note(c, '불을 껐습니다.', 'good'); };
 // 냄새 줄이기: 창문을 열면 금방 빠지지만 그동안 밖에서 훤히 보인다. 환풍기는 냄새가 절반만 밴다
-ACT.brair = (w, c, id) => { const e = nearEnt(w, c, id); if (!still(e) || e.d.wo > w.t || e.o !== c.id && !pal(w, e.o, c)) return; if ((e.d.sm || 0) < 5) return w.note(c, '냄새가 거의 없습니다.'); e.d.wo = r2(w.t + 15); w.snd('door', e.x, e.z); w.note(c, '15초 동안 냄새를 뺍니다. 밖에서 연기가 보이니 경찰이 있는지 보세요.'); };
-ACT.brvent = (w, c, id) => { const e = nearEnt(w, c, id); if (!still(e) || e.d.vt || e.o !== c.id && !pal(w, e.o, c) || !spend(w, c, VENTP)) return; e.d.vt = 1; w.snd('metalslam', e.x, e.z, 1); w.note(c, '환풍기를 달았습니다. 이제 냄새가 절반만 뱁니다.', 'good'); };
+ACT.brair = (w, c, id) => { const e = touchEnt(w, c, id); if (!still(e) || e.d.wo > w.t || e.o !== c.id && !pal(w, e.o, c)) return; if ((e.d.sm || 0) < 5) return w.note(c, '냄새가 거의 없습니다.'); e.d.wo = r2(w.t + 15); w.snd('door', e.x, e.z); w.note(c, '15초 동안 냄새를 뺍니다. 밖에서 연기가 보이니 경찰이 있는지 보세요.'); };
+ACT.brvent = (w, c, id) => { const e = touchEnt(w, c, id); if (!still(e) || e.d.vt || e.o !== c.id && !pal(w, e.o, c) || !spend(w, c, VENTP)) return; e.d.vt = 1; w.snd('metalslam', e.x, e.z, 1); w.note(c, '환풍기를 달았습니다. 이제 냄새가 절반만 뱁니다.', 'good'); };
 
 // ---------- 나르기 ----------  c.brx 두 손에 든 상자 { l 술, by 만든 사람: 병 수 }, c.brp 주머니
 const busyH = c => c.brx || c.mxc || c.sg || c.bagv || c.hb || c.hc || c.gig?.cr || c.vh || c.pf || c.brd || c.hin;
 const stole = (w, c, e) => { const p = homeOf(e), o = still(e) ? e.o : p && w.pr[p].o; return o && o !== c.id && !pal(w, o, c) ? o : 0; };
 ACT.brtake = (w, c, id) => {
-  const e = nearEnt(w, c, id, 3.4); if (!e || c.pg || !cnt(e.d.l) || !still(e) && e.k !== 'brbox') return; if (w.gov(c)) return ACT.brseize(w, c, id); if (e.d.fi) return w.note(c, '불부터 끄세요.', 'bad'); if (busyH(c)) return w.note(c, '두 손이 비어 있어야 듭니다.', 'bad');
+  const e = touchEnt(w, c, id, 3.4); if (!e || c.pg || !cnt(e.d.l) || !still(e) && e.k !== 'brbox') return; if (w.gov(c)) return ACT.brseize(w, c, id); if (e.d.fi) return w.note(c, '불부터 끄세요.', 'bad'); if (busyH(c)) return w.note(c, '두 손이 비어 있어야 듭니다.', 'bad');
   const o = stole(w, c, e); c.brx = { l: { ...e.d.l }, by: { ...(still(e) ? e.d.mk : e.d.by) } }; c.w = 'hand'; if (still(e)) { e.d.l = {}; e.d.mk = {}; } else w.kill(e); w.snd('grabm', c.x, c.z); w.note(c, `술 상자를 들었습니다. ${listB(c.brx.l)}`, 'good');
   if (o) { w.crime(c, '절도', 80); w.alarm(o, '누가 술 상자를 들고 갑니다!'); }
 };
 ACT.brpour = (w, c, id) => { // 주머니에 옮겨 담기: 비싼 것부터 여섯 병까지. 겉으로 안 보인다
-  const e = nearEnt(w, c, id, 3.4); if (!e || c.pg || w.gov(c) || !still(e) && e.k !== 'brbox' || e.d.fi) return; const l = { ...e.d.l }, q = { ...c.brp }; let n = 0; for (const k of KEYS_B) while (l[k] > 0 && cnt(q) < POCK) { put1(l, k, -1); put1(q, k); n++; } if (!n) return cnt(q) >= POCK ? w.note(c, `주머니에는 ${POCK}병까지 들어갑니다.`, 'bad') : undefined;
+  const e = touchEnt(w, c, id, 3.4); if (!e || c.pg || w.gov(c) || !still(e) && e.k !== 'brbox' || e.d.fi) return; const l = { ...e.d.l }, q = { ...c.brp }; let n = 0; for (const k of KEYS_B) while (l[k] > 0 && cnt(q) < POCK) { put1(l, k, -1); put1(q, k); n++; } if (!n) return cnt(q) >= POCK ? w.note(c, `주머니에는 ${POCK}병까지 들어갑니다.`, 'bad') : undefined;
   const o = stole(w, c, e); c.brp = q; e.d.l = l; if (!cnt(l)) { if (still(e)) e.d.mk = {}; else w.kill(e); } w.snd('swap', c.x, c.z); w.note(c, `${n}병을 주머니에 넣었습니다.`, 'good'); if (still(e) && e.o !== c.id && !o) w.note(w.chars.get(e.o), `${c.n} 님이 술 ${n}병을 주머니에 넣었습니다.`); if (o) { w.crime(c, '절도', 80); w.alarm(o, '누가 밀주를 훔쳐 갔습니다!'); }
 };
 const setBox = (w, c, l, by, x = c.x, y = c.y, z = c.z) => { const L = [...w.ents.values()].filter(e => e.k === 'brbox'); if (L.length > 23) w.kill(L[0]); return w.spawn('brbox', r2(x), r2(y + .3), r2(z), r2(c.yw), 0, { l, by, dp: 1, t: r2(w.t) }); };
@@ -73,7 +73,7 @@ const spill = (w, c) => { const l = merge({ ...c.brx?.l }, c.brp), by = c.brx?.b
 for (const [k, m] of [['ride', '술 상자는 손수레나 쇼핑 카트에만 실을 수 있습니다.'], ['job', '술 상자를 든 채로는 직업을 바꿀 수 없습니다.'], ['pitjoin', '술 상자를 든 채로는 투기장에 나갈 수 없습니다.']]) { const o = ACT[k]; if (o) ACT[k] = (w, c, ...r) => c.brx && !(k === 'ride' && (c.vh || VEHS[r[0] || c.vhl]?.load)) ? w.note(c, m, 'bad') : o(w, c, ...r); }
 // 경찰: 상자와 제조기를 압수한다
 ACT.brseize = (w, c, id) => {
-  const e = nearEnt(w, c, id, 3.4); if (!e || !w.cop(c) || e.k !== 'brbox' && !still(e)) return; if (still(e)) return ACT.seize(w, c, id); if (!w.laws.moon) return w.note(c, '지금은 술이 합법입니다.', 'bad'); const n = cnt(e.d.l); w.kill(e); w.snd('glass', e.x, e.z); haul(w, c, n * SEIZE * 4); gain(w, c, 8); w.note(c, `밀주 ${n}병 압수. 수당 ${money(n * SEIZE)}`, 'good'); for (const i in e.d.by || {}) w.note(w.chars.get(+i), `${c.n} 님이 술 상자를 압수했습니다.`, 'bad');
+  const e = touchEnt(w, c, id, 3.4); if (!e || !w.cop(c) || e.k !== 'brbox' && !still(e)) return; if (still(e)) return ACT.seize(w, c, id); if (!w.laws.moon) return w.note(c, '지금은 술이 합법입니다.', 'bad'); const n = cnt(e.d.l); w.kill(e); w.snd('glass', e.x, e.z); haul(w, c, n * SEIZE * 4); gain(w, c, 8); w.note(c, `밀주 ${n}병 압수. 수당 ${money(n * SEIZE)}`, 'good'); for (const i in e.d.by || {}) w.note(w.chars.get(+i), `${c.n} 님이 술 상자를 압수했습니다.`, 'bad');
 };
 { const o = ACT.seize; ACT.seize = (w, c, id, ...r) => { const e = w.ents.get(id), n = still(e) ? cnt(e.d.l) : 0, m = c.m; o(w, c, id, ...r); if (n && !w.ents.has(id) && c.m > m) { haul(w, c, n * SEIZE * 4); w.note(c, `안에 있던 술 ${n}병도 압수했습니다. +${money(n * SEIZE)}`, 'good'); } }; }
 HOOK.brv = (w, e) => Math.round(sumV(w, e.d.l) * .4); // 제조기를 부순 사람이 건지는 값
@@ -86,7 +86,7 @@ const pay = (w, c, m, by, T) => { // 상자에 든 술은 만든 사람 몫 40%
 export const barSum = (w, l, dm = B(w).dm) => { let m = 0; for (const k of KEYS_B) for (let i = l?.[k] || 0; i--;) { m += valB(w, k) * dm; dm = Math.max(.5, dm - .04); } return [Math.round(m), dm]; };
 export const stock = c => merge({ ...c.brx?.l }, c.brp);
 ACT.brsell = (w, c) => {
-  const n = cnt(stock(c)); if (!n || !nearSpot(c, 'bar', 4) || w.gov(c)) return; const [a, d1] = barSum(w, c.brx?.l), [b, d2] = barSum(w, c.brp, d1), by = c.brx?.by; c.brx = null; c.brp = {}; B(w).dm = Math.round(d2 * 1000) / 1000; if (a) pay(w, c, a, by, '술집에 상자째 팔았습니다.'); if (b) pay(w, c, b, null, a ? '주머니 술' : `술집에 ${n}병 팔았습니다.`); gain(w, c, n); skill(w, c); law(w, c, '밀주 판매');
+  const n = cnt(stock(c)); if (!n || !w.atSpot(c, 'bar', 4) || w.gov(c)) return; const [a, d1] = barSum(w, c.brx?.l), [b, d2] = barSum(w, c.brp, d1), by = c.brx?.by; c.brx = null; c.brp = {}; B(w).dm = Math.round(d2 * 1000) / 1000; if (a) pay(w, c, a, by, '술집에 상자째 팔았습니다.'); if (b) pay(w, c, b, null, a ? '주머니 술' : `술집에 ${n}병 팔았습니다.`); gain(w, c, n); skill(w, c); law(w, c, '밀주 판매');
 };
 // 길에서 봇에게: 술집보다 비싸게 사지만 한 사람이 4분에 한 병
 const LIKE = { gangster: 'c', mobboss: 'c', boxer: 'c', guard: 'c', hobo: 'c', hoboking: 'c', thief: 'a', ninja: 'a', citizen: 'a', medic: 'a', cook: 'a', pirate: 'p', miner: 'p', gundealer: 'p', hitman: 'p', scient: 'p', gnome: 'p' };
@@ -146,7 +146,7 @@ function sniff(w) { // 순찰하던 봇 경찰이 냄새를 맡으면 영장을 
   if (!w.laws.moon) return; for (const e of w.ents.values()) {
     if (!still(e)) continue; const o = w.chars.get(e.o), R = o && reachB(w, e); if (!R || w.gov(o) || (w._brC ||= {})[e.id] > w.t || !o.bot && w.t - (o.jnT ?? -999) < 240 || o.bot && Math.random() < .9) continue;
     const b = [...w.chars.values()].find(c => c.bot === 1 && c.ai && w.cop(c) && up(c) && !c.ai.foe && !['chase', 'seize'].includes(c.ai.job) && zone(c.z) === zone(e.z) && D(c, e) < R); if (!b) continue; w._brC[e.id] = w.t + 240; const p = homeOf(e), A = b.ai; w.say(b, pick(['어디서 술 냄새가 나는데', '이 연기 뭐야?', '누가 술을 끓이나 본데']), 'yell'); A.wait = 14; A.path = null; if (!o.bot) { w.alarm(o.id, '경찰이 술 냄새를 맡았습니다! 곧 들어옵니다. 술 상자부터 옮기세요.'); }
-    const bust = () => { if (!up(b) || !w.cop(b) || !w.ents.has(e.id) || A.foe || A.job === 'chase') return; A.job = 'seize'; b.w = 'baton'; A.go(e.x, e.z, () => { A.job = null; if (w.ents.has(e.id) && D(e, b) < 3.6) ACT.seize(w, b, e.id); for (const q of [...w.ents.values()]) if (q.k === 'brbox' && D(q, b) < 3.3) ACT.brseize(w, b, q.id); b.w = 'hand'; }, 1, { breach: 1, pick: 1 }) || (A.job = null, b.w = 'hand'); };
+    const bust = () => { if (!up(b) || !w.cop(b) || !w.ents.has(e.id) || A.foe || A.job === 'chase') return; A.searchProperty(e, p, 'moon', () => { for (const q of [...w.ents.values()]) if (q.k === 'brbox' && D(q, b) < 3.3) ACT.brseize(w, b, q.id); }); };
     w.later(13, () => { if (!w.ents.has(e.id) || !up(b)) return; if (!p || !w.pr[p].o) bust(); else HOOK.askw?.(w, b, p, bust); });
   }
 }

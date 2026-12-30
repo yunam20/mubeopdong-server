@@ -2,7 +2,7 @@
 // 돈은 낚을 때가 아니라 팔 때 들어온다. 다른 파일이 쓰는 접점은 맨 아래 "생선 넘기기"에 있다.
 import { ENTS, SPOTS, BRIDGE, WEAPONS, money, josa, zone, pkv } from './data.js';
 import { FISH } from './longdata.js';
-import { ACT, DONE, HOOK, World, nearSpot, spend, rnd, pick, r2, num } from './sim.js';
+import { ACT, DONE, HOOK, World, spend, rnd, pick, r2, num } from './sim.js';
 import { ping, gain, spot } from './play3.js';
 import { DEAL, ask } from './deal.js';
 import { npc } from './play6.js';
@@ -75,7 +75,7 @@ const spillF = (w, c) => { const q = c.fkt, e = bucketOf(w, c); if (!q) return 0
 for (const [k, m] of [['ride', '손에 든 것을 내려놓아야 탈 수 있습니다.'], ['job', '손에 든 것을 내려놓아야 직업을 바꿀 수 있습니다.'], ['pitjoin', '손에 든 것을 내려놓고 오세요.']]) { const o = ACT[k]; if (o) ACT[k] = (w, c, ...r) => c.fkt?.b && !(k === 'ride' && c.vh) ? w.note(c, m, 'bad') : o(w, c, ...r); }
 
 // ---------- 미끼 사기 ----------
-ACT.fbuy = (w, c, k) => { k = Math.round(num(k, 0, 2)); const B = BAIT[k], q = kit(c); if (!B?.c || !up(c) || !spotF(c) && !nearSpot(c, 'fishm', 4)) return; if (q.a[k] + B.q > BMAX[k]) return w.note(c, `${josa(B.n, '은')} ${BMAX[k]}개까지만 들 수 있습니다.`, 'bad'); if (!spend(w, c, B.c)) return; const a = [...q.a]; a[k] += B.q; touch(c, { a, u: k }); w.snd('coins', c.x, c.z); };
+ACT.fbuy = (w, c, k) => { k = Math.round(num(k, 0, 2)); const B = BAIT[k], q = kit(c); if (!B?.c || !up(c) || !spotF(c) && !w.atSpot(c, 'fishm', 4)) return; if (q.a[k] + B.q > BMAX[k]) return w.note(c, `${josa(B.n, '은')} ${BMAX[k]}개까지만 들 수 있습니다.`, 'bad'); if (!spend(w, c, B.c)) return; const a = [...q.a]; a[k] += B.q; touch(c, { a, u: k }); w.snd('coins', c.x, c.z); };
 
 // ---------- 던지기와 물기 ----------  c.fs = { s 1 기다림 2 물었음 3 당기는 중, t 던진 때, u 다음 때, x z 찌, w 물, b 미끼, k 흔적, g 대물, h 같이 당기는 사람 }
 const marks = (w, k) => F$(w).p.filter(m => m.w === k), giantAt = (w, g) => ({ x: r2(g.x + Math.sin(w.t * .22 + g.x) * 2.4), z: g.z }); export const giantF = giantAt;
@@ -196,10 +196,10 @@ export const outF = (w, c, at) => { const b = c.fkt?.b; if (!b) return null; if 
 const share = (w, c, b, v) => { const l = (b.who || []).map(i => w.chars.get(i)).filter(o => o && o !== c && person(o)).slice(0, 2); if (b.o && b.o !== c.id) { c.m += v; return v; } let s = 0; for (const o of l) { const m = Math.round(v * .3); o.m += m; s += m; ping(w, o, 'cash'); w.note(o, `${c.n} 님이 ${josa(FISH[b.i][0], '을')} 팔았습니다. 당신 몫 +${money(m)}`, 'good'); } c.m += v - s; return v - s; };
 ACT.fgive = (w, c, at, id) => { // 들고 있는 것을 넘긴다
   if (!up(c) || typeof at !== 'string') return; if (at === 'cop') { const o = w.chars.get(id); if (!o || !w.cop(o) || !up(o) || w.dist(o, c) > 3.2 || !w.sees(c, o)) return; const q = outF(w, c, 'cop'); if (!q) return; const n = c.fkt.b.n; touch(c, { b: null }); c.m += q.v; if (!o.bot) { o.m += COPG; w.note(o, `${c.n} 님이 증거물을 가져왔습니다. 수당 +${money(COPG)}`, 'good'); } else w.say(o, pick(['이거 한참 찾았습니다', '좋은 일 하셨네요'])); if (/증거물/.test(c.wr || '') && c.wl === 1) w.unwant(c); gain(w, c, 15); ping(w, c, 'cash'); return w.note(c, `증거물 신고 보상 +${money(q.v)}. "${n}" 사건이 다시 열립니다.`, 'good'); }
-  if (!['bm', 'wear', 'pick', 'fishm', 'food'].includes(at) || !nearSpot(c, at, 4)) return; const q = outF(w, c, at), b = c.fkt?.b; if (!q) return; touch(c, { b: null }); const m = b.k === 'big' ? share(w, c, b, q.v) : (c.m += q.v, q.v); gain(w, c, 15); w.snd('coins', c.x, c.z); ping(w, c, 'cash'); if (b.k === 'gun') w.crime(c, '불법 무기 판매', 90); w.note(c, `${{ cash: '가방 안의 돈', gun: '권총 값', doll: '"어디 갔었니!" 사례금', chest: '상자 값', big: `${FISH[b.i]?.[0]} 값` }[b.k]} +${money(m)}`, 'good');
+  if (!['bm', 'wear', 'pick', 'fishm', 'food'].includes(at) || !w.atSpot(c, at, 4)) return; const q = outF(w, c, at), b = c.fkt?.b; if (!q) return; touch(c, { b: null }); const m = b.k === 'big' ? share(w, c, b, q.v) : (c.m += q.v, q.v); gain(w, c, 15); w.snd('coins', c.x, c.z); ping(w, c, 'cash'); if (b.k === 'gun') w.crime(c, '불법 무기 판매', 90); w.note(c, `${{ cash: '가방 안의 돈', gun: '권총 값', doll: '"어디 갔었니!" 사례금', chest: '상자 값', big: `${FISH[b.i]?.[0]} 값` }[b.k]} +${money(m)}`, 'good');
 };
 ACT.fsell = (w, c, at, i, chk) => { // 통에 든 것을 판다. at: fishm 생선 장수, food 핫도그. i: '*' 전부 또는 몇 번째
-  if (!up(c) || at !== 'fishm' && at !== 'food' || !nearSpot(c, at, 4)) return; const l = [...(c.fkt?.l || [])], hot = at === 'fishm', k = hot ? 1 : STANDX; let s; if (i === '*') s = l.splice(0); else { i = Math.round(num(i, 0, BK)); if (!l[i] || chk !== undefined && l[i][0] !== chk) return; s = l.splice(i, 1); } if (!s.length) return;
+  if (!up(c) || at !== 'fishm' && at !== 'food' || !w.atSpot(c, at, 4)) return; const l = [...(c.fkt?.l || [])], hot = at === 'fishm', k = hot ? 1 : STANDX; let s; if (i === '*') s = l.splice(0); else { i = Math.round(num(i, 0, BK)); if (!l[i] || chk !== undefined && l[i][0] !== chk) return; s = l.splice(i, 1); } if (!s.length) return;
   const m = s.reduce((a, e) => a + Math.max(1, Math.round(valF(w, e, hot) * k)), 0); touch(c, { l }); syncPail(w, c); c.m += m; gain(w, c, 2 * s.length); w.snd('coins', c.x, c.z); ping(w, c, 'cash'); w.note(c, `${s.length > 1 ? `${s.length}마리` : FISH[s[0][0]][0]} 팔았습니다. +${money(m)}`, 'good');
 };
 // 지갑 주인에게

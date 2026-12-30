@@ -1,16 +1,16 @@
 // 전용 서버와 손님이 같이 쓰는 것: 열쇠, 방 코드, 나간 사람 맡아 두기, 바뀐 것만 보내기.
 // 브라우저의 crypto.subtle 은 http 랜 주소에서 못 쓰므로 X25519 와 SHA-256 을 직접 계산한다 (tools/hosttest.mjs 가 node 것과 맞춰 본다).
-import { PROPS, JOBS, ENTS, WEAPONS, DEN, zone } from './data.js'; import { ACT, HOOK, World, r2, pick } from './sim.js'; import { profile, PROF } from './play3.js'; import { jailRec } from './jail.js'; import { clear } from './play6.js';
+import { PROPS, JOBS, ENTS, WEAPONS, DEN, zone } from './data.js'; import { ACT, HOOK, World, r2, pick, CUSTODY } from './sim.js'; import { profile, PROF } from './play3.js'; import { jailRec } from './jail.js'; import { clear } from './play6.js';
 
 import { hash } from './identity.js';
 export * from './identity.js';
 let ver0 = ''; export const VER = () => ver0 ||= hash([JOBS, ENTS, WEAPONS].map(o => Object.keys(o).sort()).concat([PROPS.map(p => p.id).sort(), [...PROF].map(String).sort(), ['wire2']]).join(';')).slice(0, 8); // 규칙 파일을 모두 읽은 뒤에 세야 양쪽이 같다. // 서버와 사이트의 판이 같은지
 
 // ---------- 나간 사람 맡아 두기 ---------- 방에서 빼되 가진 것, 놓은 물건, 집은 기록에 담는다. 집은 비워 두고 이름만 남는다
-const copy = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v)), BAG = ['yp', 'yk', 'brp', 'mxi', 'bmo']; // 주머니에 든 것. 나갈 때 땅에 쏟지 않는다
+const copy = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v)), BAG = ['yp', 'yk', 'brp', 'mxi', 'bmo', 'odr', 'bj', 'rgr', ...CUSTODY]; // 주머니에 든 것. 나갈 때 땅에 쏟지 않는다
 export const lastOf = (w, me) => ({ hp: me.pf && me.pfh ? Math.round(me.pfh[0]) : me.ko > 0 ? 100 : Math.round(me.hp), ar: Math.round(me.pf && me.pfh ? me.pfh[1] : me.ar), wt: Math.round(me.wt), wl: me.wl || 0, ...jailRec(me), wr: me.wr || '', h: me.hot > w.t ? 1 : 0, ...HOOK.lastx?.(w, me) });
 export const recOf = (w, c) => ({ id: c.id, n: c.n, cl: c.cl, p: profile(c), l: lastOf(w, c), m: Math.max(0, Math.round(c.m) || 0), hu: Math.round(c.hu), j: c.j, inv: copy(c.inv), am: copy(c.am), lic: c.lic || 0, x: r2(c.x), y: r2(c.y), z: r2(c.z), yw: r2(c.yw), bag: Object.fromEntries(BAG.filter(k => c[k]).map(k => [k, copy(c[k])])), en: [], pr: {} });
-export function detach(w, c) { clear(w, c); for (const q of [...w.chars.values()]) if (q.tmp && q.tgt === c.id && (q.zb === 6 || q.zb === 7)) w.removeChar(q); // 하던 일의 상대도 같이 치운다. 안 그러면 오래 켠 방에 쌓인다
+export function detach(w, c) { if (c.rg) HOOK.offRange?.(w, c); if (c.il) HOOK.relock?.(w, c); clear(w, c); for (const q of [...w.chars.values()]) if (q.tmp && q.tgt === c.id && (q.zb === 6 || q.zb === 7)) w.removeChar(q); // 하던 일의 상대도 같이 치운다. 안 그러면 오래 켠 방에 쌓인다
   const b = recOf(w, c).bag; for (const k of BAG) if (c[k]) c[k] = typeof c[k] === 'object' ? {} : 0; const o = c._out = { en: [], pr: {} }; w.removeChar(c); c._out = null; return { ...recOf(w, c), bag: b, en: o.en, pr: o.pr };
 }
 export function drop(w, r) { // 맡아 둔 집과 물건을 놓아준다. 물건값 절반을 돌려준다

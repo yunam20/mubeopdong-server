@@ -48,7 +48,7 @@ HOOK.tkGo = (w, e) => {
   for (const q of w.ents.values()) { const o = q.o && w.chars.get(q.o); if (o && !o.bot && solid(q) && R.l.some(([x, z], i) => i % 3 === 0 && Math.hypot(q.x - x, q.z - z) < 2.2)) w.note(o, `수송차가 지나갈 길에 ${josa(ENTS[q.k].n, '이')} 있습니다. 안 치우면 경비가 부숩니다.`, 'bad'); }
 };
 HOOK.tkEnd = (w, e) => { // 끝나면 남긴 것을 모두 치운다
-  const t = w.ents.get(e.id); if (t) w.kill(t); for (const q of [...w.ents.values()]) if (q.k === 'tblk' || q.k === 'loot' && q.d.tk) w.kill(q); for (const c of [...w.chars.values()]) if (c.zb === 3 && (c.n === GN || c.n === RN)) w.removeChar(c); for (const c of w.chars.values()) if (c.pg?.k?.startsWith('tk')) c.pg = null; w._tk = null; w.dirty = true;
+  const t = w.ents.get(e.id); if (t) w.kill(t); for (const q of [...w.ents.values()]) if (q.k === 'tblk' || q.k === 'loot' && (q.d.tk || e.id && q.d.cargo === e.id)) w.kill(q); for (const c of [...w.chars.values()]) if (c.zb === 3 && (c.n === GN || c.n === RN)) w.removeChar(c); for (const c of w.chars.values()) if (c.pg?.k?.startsWith('tk')) c.pg = null; w._tk = null; w.dirty = true;
 };
 
 // ---------- 들키기 ----------  경비와 경찰은 앞을 볼 때만 본다. 등 뒤에서 하는 일은 모른다
@@ -169,7 +169,7 @@ function slow(w, e, t, K) { // 1초에 네 번
   const G = crewOf(w), F = foes(w).filter(c => D(c, t.x, t.z) < 28 && !c._run); if (t.d.dr && !(e.s === 'stop' && e.st === 'load') && !K.dk && G.some(g => D(g, t.x, t.z) < 12 && faces(g, t) > 0 && w.t > (K.dq || 0))) { K.dk = 1; K.al = w.t + 60; say(w, '뒷문이 열렸다! 누가 손댔어!'); tell(w, '누가 뒷문을 열었습니다. 닫아야 합니다.', 'bad'); } if (!t.d.dr) K.dk = 0;
   if (e.s === 'stop') {
     const S = ROUTES[e.r].s[e.i], carry = G.some(g => g.bagv); if (e.st === 'pap') { if (w.t < e.t1 || F.length) return; e.st = 'load'; e.t1 = r2(w.t + 24); if (G.length && !t.d.dr) openDoor(w, t); for (const g of G) if (g.ai) g.ai.path = null; return; }
-    if (S[5] < 0 && !t.d.b) e.pl = 0; if (w.t > e.t1 || !e.pl && !carry && !F.length) { for (const q of [...w.ents.values()]) if (q.k === 'loot' && q.d.tk) { if (G.length) { w.kill(q); t.d.b++; } else delete q.d.tk; } if (S[5] < 0 && e.pl > 0 && G.length) { const n = Math.min(e.pl, t.d.b); t.d.b -= n; e.in = Math.max(1, e.in - n); } e.pl = 0; board(w, e); } return;
+    if (S[5] < 0 && !t.d.b) e.pl = 0; if (w.t > e.t1 || !e.pl && !carry && !F.length) { for (const q of [...w.ents.values()]) if (q.k === 'loot' && q.d.tk) { if (G.length) { w.kill(q); t.d.b++; } else { q.d.cargo = e.id; delete q.d.tk; } } if (S[5] < 0 && e.pl > 0 && G.length) { const n = Math.min(e.pl, t.d.b); t.d.b -= n; e.in = Math.max(1, e.in - n); } e.pl = 0; board(w, e); } return;
   }
   if (e.s === 'hold') {
     K.blk += e.why === 'block' ? .25 : 0; const old = w.t - e.t1, b = ahead(w, e, t, 5.5); if (old > HOLD) { if (t.d.fl) fixTire(w, t, e); if (b) smash(w, b, '수송차가'); for (const c of foes(w)) c._run = 1; if (old > HOLD + 4) board(w, e); return; }

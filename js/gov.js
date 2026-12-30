@@ -1,6 +1,6 @@
 // 정부: 선거와 공약, 시 예산, 지지율, 영장 결재, 경찰에게 내리는 지시, 사면, 시장의 횡령
 import { PROPS, PROP, JOBS, LAWS, ENTS, GJ, WEAPONS, money, josa, zone } from './data.js';
-import { World, ACT, DONE, HOOK, rnd, pick, r2, num, spend, jobStop, nearSpot, stars, inRect } from './sim.js';
+import { World, ACT, DONE, HOOK, rnd, pick, r2, num, spend, jobStop, stars, inRect } from './sim.js';
 import { ask, DEAL } from './deal.js';
 import { BJOB } from './ai.js';
 import { HOSTILE, squad } from './guard.js';
@@ -149,17 +149,28 @@ function race(w) { // 1초마다: 봇 후보, 유세
 
 // ---------- 영장 결재 ----------  g.wr = [{ i, p 집, b 신청한 사람, n, y 이유, k 증거(0~2), a 결재할 사람, u }]
 const near = (w, c, pid) => { const p = PROP[pid]; let y = ''; for (const e of w.ents.values()) { const E = ENTS[e.k]; if (!E?.pr && !E?.il || !inRect(p.r, e.x, e.z) || Math.hypot(e.x - c.x, e.z - c.z) > 9 + (E.pr || 1) * 2) continue; if (!w.laws[E.pr ? 'printer' : 'moon']) continue; if (E.pr) return '안에서 프린터 소리가 남'; if (e.k === 'still' && !(HOOK.brreach?.(w, e) > 0)) continue; y = '안에서 술 끓이는 냄새가 남'; } return y; };
-const proof = (w, c, pid) => { const o = w.chars.get(w.pr[pid].o); if (o?.wt > 0) return [2, '집주인이 수배 중']; const y = near(w, c, pid), q = c.scn?.[pid]; if (!y && q?.n && w.t - q.t < 240 && w.laws.printer) return [2, `계량기가 빨리 돎 (기계 ${q.n}대쯤)`]; return y ? [2, y] : c.tip?.p === pid ? [2, '주민 신고가 들어옴'] : [0, '증거 없음']; };
-const judge = (w, by, owner, not) => { const ok = c => up(c) && !c.zb && c.id !== by && c.id !== owner && c.id !== not && !c.hin, L = all(w); return L.find(c => c.j === 'mayor' && ok(c)) || L.find(c => c.j === 'chief' && ok(c)) || null; };
+const insideWanted = (w, pid, id) => {
+  const t = w.chars.get(id);
+  return t && t.wt > 0 && up(t) && !t.goneT && inRect(PROP[pid].r, t.x, t.z);
+};
+const witnessed = (w, c, pid, t) => t !== c && insideWanted(w, pid, t.id) && !t.hid && !t.gz && !t.hin && zone(c.z) === zone(t.z) && w.dist(c, t) < (stars(t) > 2 ? 90 : 28) && w.sees(c, t);
+const currentWarrant = (w, q, c) => !!w.pr[q.p].o && (!q.owner || w.pr[q.p].o === q.owner) && c && !c.goneT && w.cop(c) && (!q.target || up(c) && insideWanted(w, q.p, q.target));
+const proof = (w, c, pid) => { const o = w.chars.get(w.pr[pid].o); if (o?.wt > 0) return [2, '집주인이 수배 중']; if (all(w).some(t => witnessed(w, c, pid, t))) return [2, '건물 안에서 수배자를 목격함']; const y = near(w, c, pid), q = c.scn?.[pid]; if (!y && q?.n && w.t - q.t < 240 && w.laws.printer) return [2, `계량기가 빨리 돎 (기계 ${q.n}대쯤)`]; return y ? [2, y] : c.tip?.p === pid ? [2, '주민 신고가 들어옴'] : [0, '증거 없음']; };
+const judge = (w, by, owner, not) => { const ok = c => up(c) && !c.goneT && !c.zb && c.id !== by && c.id !== owner && c.id !== not && !c.hin, L = all(w); return L.find(c => c.j === 'mayor' && ok(c)) || L.find(c => c.j === 'chief' && ok(c)) || null; };
 const grant = (w, pid, by) => { w.pr[pid].w = r2(w.t + 100); sys(w, `[영장] ${PROP[pid].n} 수색 영장 발부${by ? ` (${JOBS[by.j].n} ${by.n})` : ''}`, 'want'); w.alarm(w.pr[pid].o, `${PROP[pid].n}에 수색 영장이 나왔습니다! 숨길 게 있으면 지금 숨기세요.`); };
 const put = (w, c, q, A) => { q.a = A?.id || 0; q.u = r2(w.t + (A && !A.bot ? 20 : rnd(2, 4.5))); if (A && !A.bot) { if (!ask(w, c, A, 'warq', 19, { far: 1, i: q.i, t: `${c.n}: ${PROP[q.p].n} 수색 영장 신청`, s: `이유: ${q.y}`, a: '승인', b: '거절' })) w.note(A, `${c.n} 님이 영장을 신청했습니다. 메뉴의 시청에서 결재하세요.`, 'big'); } };
-export function askw(w, c, pid, yes, no) {
-  const g = w.gv; if (c.bot && w._wx?.[c.id + pid] > w.t) return no?.(); if (g.wr.some(q => q.p === pid)) { w.note(c, '이미 신청이 들어간 집입니다.'); return no?.(); } const [k, y] = proof(w, c, pid), A = judge(w, c.id, w.pr[pid].o), q = { i: ++g.wn, p: pid, b: c.id, n: c.n, y, k, a: 0, u: 0 }; g.wr.push(q); (w._wq ||= {})[q.i] = [yes, no]; put(w, c, q, A); w.note(c, A ? `${JOBS[A.j].n}에게 ${PROP[pid].n} 영장을 신청했습니다. 이유: ${y}` : `${PROP[pid].n} 영장을 신청했습니다.`);
+export function askw(w, c, pid, yes, no, target = 0) {
+  if (target && (!w.pr[pid]?.o || !w.cop(c) || !w.chars.has(target) || !witnessed(w, c, pid, w.chars.get(target)))) return no?.();
+  const g = w.gv; if (c.bot && w._wx?.[c.id + pid] > w.t) return no?.(); if (g.wr.some(q => q.p === pid)) { w.note(c, '이미 신청이 들어간 집입니다.'); return no?.(); } const [k, y] = proof(w, c, pid), A = judge(w, c.id, w.pr[pid].o), q = { i: ++g.wn, p: pid, owner: w.pr[pid].o, target, b: c.id, n: c.n, y, k, a: 0, u: 0 }; g.wr.push(q); (w._wq ||= {})[q.i] = [yes, no]; put(w, c, q, A); w.note(c, A ? `${JOBS[A.j].n}에게 ${PROP[pid].n} 영장을 신청했습니다. 이유: ${y}` : `${PROP[pid].n} 영장을 신청했습니다.`);
 }
 function decide(w, q, y, by) {
-  const g = w.gv, cb = w._wq?.[q.i], c = w.chars.get(q.b); g.wr = g.wr.filter(r => r !== q); if (w._wq) delete w._wq[q.i]; if (by?.q?.k === 'warq' && by.q.i === q.i) by.q = null; const A = by || w.chars.get(q.a); if (!w.pr[q.p].o) return cb?.[1]?.();
+  const g = w.gv, cb = w._wq?.[q.i], c = w.chars.get(q.b); g.wr = g.wr.filter(r => r !== q); if (w._wq) delete w._wq[q.i]; if (by?.q?.k === 'warq' && by.q.i === q.i) by.q = null; const A = by || w.chars.get(q.a); if (!currentWarrant(w, q, c)) {
+    if (A?.q?.k === 'warq' && A.q.i === q.i) A.q = null;
+    if (c) w.note(c, '수색 조건이 바뀌어 영장 신청이 취소됐습니다.');
+    return cb?.[1]?.();
+  }
   if (y) { grant(w, q.p, by); if (c) { w.note(c, `${PROP[q.p].n} 영장이 나왔습니다. 100초 안에 들어가세요.`, 'good'); ping(w, c, 'good'); } if (by?.bot && Math.random() < .6) w.say(by, pick(['영장 나갑니다', '들어가 보세요', '확실한 거 맞죠?'])); cb?.[0]?.(); }
-  else { if (c) { w.note(c, `${A ? JOBS[A.j].n + '이 ' : ''}${PROP[q.p].n} 영장을 거절했습니다.${q.k ? '' : ' 프린터 소리가 들리는 곳까지 가서 신청하면 잘 나옵니다.'}`, 'bad'); (w._wx ||= {})[q.b + q.p] = w.t + (c.bot ? 300 : 60); } if (by?.bot && Math.random() < .6) w.say(by, pick(['증거를 가져오세요', '이걸로는 안 됩니다', '아무 집이나 부수면 안 되죠'])); cb?.[1]?.(); }
+  else { if (q.target) (w._denied ||= {})[q.p] = w.t + 60; if (c) { w.note(c, `${A ? JOBS[A.j].n + '이 ' : ''}${PROP[q.p].n} 영장을 거절했습니다.${q.k ? '' : ' 프린터 소리가 들리는 곳까지 가서 신청하면 잘 나옵니다.'}`, 'bad'); (w._wx ||= {})[q.b + q.p] = w.t + (c.bot ? 300 : 60); } if (by?.bot && Math.random() < .6) w.say(by, pick(['증거를 가져오세요', '이걸로는 안 됩니다', '아무 집이나 부수면 안 되죠'])); cb?.[1]?.(); }
 }
 HOOK.askw = askw;
 ACT.warrant = (w, c, pid) => {
@@ -169,7 +180,7 @@ ACT.warrant = (w, c, pid) => {
 ACT.wans = (w, c, i, y) => { const q = w.gv.wr.find(q => q.i === i); if (!q || c.id === q.b || c.j !== 'mayor' && c.j !== 'chief' || c.id === w.pr[q.p].o) return; decide(w, q, y ? 1 : 0, c); };
 DEAL.warq = { yes(w, c, b, q) { ACT.wans(w, c, q.i, 1); }, no(w, c, b, q, late) { if (!late) ACT.wans(w, c, q.i, 0); } };
 function desk(w) { // 결재를 기다리는 영장
-  for (const q of [...w.gv.wr]) { const A = w.chars.get(q.a), c = w.chars.get(q.b); if (!c || !w.pr[q.p].o || !w.cop(c)) { decide(w, q, 0, null); continue; } if (w.t < q.u) continue;
+  for (const q of [...w.gv.wr]) { const A = w.chars.get(q.a), c = w.chars.get(q.b); if (!currentWarrant(w, q, c)) { decide(w, q, 0, null); continue; } if (w.t < q.u) continue;
     if (A && !A.bot) { const N = judge(w, q.b, w.pr[q.p].o, A.id); if (A.q?.k === 'warq' && A.q.i === q.i) A.q = null; if (N && N.bot && q.a !== N.id) { w.note(A, `대답이 없어서 ${PROP[q.p].n} 영장은 ${JOBS[N.j].n}에게 넘어갔습니다.`); put(w, c, q, N); } else decide(w, q, q.k ? 1 : 0, null); } // 사람이 답이 없으면 서장이, 서장도 없으면 증거대로
     else decide(w, q, A ? Math.random() < [.2, .7, .95][q.k] : 1, A); }
 }
@@ -218,8 +229,8 @@ ACT.pardon = (w, c, id) => {
 
 // ---------- 횡령 ----------  금고 돈을 자루에 담아 암시장까지 들고 간다. 누가 보면 들통난다
 export const skimOf = w => Math.floor(Math.min(1200, w.tr * .35) / 10) * 10;
-ACT.skim = (w, c) => { const g = w.gv; if (c.j !== 'mayor' || !nearSpot(c, 'vault', 3.2) || c.pg) return; if (c.bagv) return w.note(c, '이미 한 자루 메고 있습니다.', 'bad'); if (w.t < (g.skT || 0)) return w.note(c, `장부를 맞추는 중입니다. ${Math.ceil(g.skT - w.t)}초 뒤에 다시 할 수 있습니다.`, 'bad'); if (w.tr < 400 || w.ctr) return w.note(c, '지금은 챙길 돈이 없습니다.', 'bad'); w.progress(c, 'skim', 5, 0, '자루에 담는 중'); w.snd('key', c.x, c.z); };
-DONE.skim = (w, c) => { const g = w.gv; if (c.j !== 'mayor' || w.tr < 400 || c.bagv) return; const n = skimOf(w); w.tr -= n; g.odd += n; g.skT = r2(w.t + 200); c.bagv = n; c.w = 'hand'; w.snd('cash', c.x, c.z); w.note(c, `시 돈 ${josa(money(n), '을')} 챙겼습니다. 아무도 못 보게 지하 암시장까지 가세요.`, 'big'); };
+ACT.skim = (w, c) => { const g = w.gv; if (c.j !== 'mayor' || !w.atSpot(c, 'vault', 3.2) || c.pg) return; if (c.bagv) return w.note(c, '이미 한 자루 메고 있습니다.', 'bad'); if (w.t < (g.skT || 0)) return w.note(c, `장부를 맞추는 중입니다. ${Math.ceil(g.skT - w.t)}초 뒤에 다시 할 수 있습니다.`, 'bad'); if (w.tr < 400 || w.ctr) return w.note(c, '지금은 챙길 돈이 없습니다.', 'bad'); w.progress(c, 'skim', 5, 0, '자루에 담는 중'); w.snd('key', c.x, c.z); };
+DONE.skim = (w, c) => { const g = w.gv; if (c.j !== 'mayor' || w.tr < 400 || c.bagv || !w.atSpot(c, 'vault', 3.6)) return; const n = skimOf(w); w.tr -= n; g.odd += n; g.skT = r2(w.t + 200); c.bagv = n; c.w = 'hand'; w.snd('cash', c.x, c.z); w.note(c, `시 돈 ${josa(money(n), '을')} 챙겼습니다. 아무도 못 보게 지하 암시장까지 가세요.`, 'big'); };
 export function expose(w, c, by) {
   const g = w.gv; leave(w, c); g.id = 0; g.pr = ''; g.od = null; w.elT = 20; w.all(`${c.n} 시장이 시 돈을 빼돌리다 들켰습니다! 시장 자리에서 쫓겨났습니다.`, 'bad'); w.snd('siren', c.x, c.z); w.crime(c, '시 돈 횡령', 130, 1); if (by && !by.bot) { by.m += 150; gain(w, by, 40); w.note(by, '비리를 밝혀냈습니다. +$150. 이제 잡으면 됩니다.', 'big'); }
 }

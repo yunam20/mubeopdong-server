@@ -1,6 +1,6 @@
 // 봇이 먼저 말을 걸어 온다: 강도, 뇌물, 손님, 구걸, 경호, 청부, 신고, 습격, 선거
 import { AREAS, ENTS, GANGK, GJ, HIREP, JOBS, PROPS, PROP, WARES, WEAPONS, lvOf, money, josa, zone, jrank } from './data.js';
-import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, giveWare, inRect, homeMate, jobStop, nearSpot } from './sim.js';
+import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, giveWare, touchChar, inRect, homeMate, jobStop } from './sim.js';
 import { BJOB } from './ai.js';
 import { skill } from './play7.js';
 import { ping, sys, gain } from './play3.js';
@@ -12,14 +12,14 @@ const inHome = (w, c) => PROPS.some(p => w.pr[p.id].o === c.id && inRect(p.r, c.
 export const DEAL = {};
 const small = new Set(['lbtest', 'lbbuy', 'hbeg', 'hrum', 'hwat', 'hjob', 'beg', 'hire', 'more', 'sell']); // 거절하거나 대답하지 않으면 같은 부탁은 1분, 2분, 4분, 7분씩 쉬었다 온다. 받아들이면 처음으로 돌아간다. 사람이 하는 부탁은 막지 않는다
 const SOFT = new Set(['gjjob', 'mcall', 'sell', 'beg', 'hire', 'more', 'gnrq', 'order']), tired = (w, b, c, k, x) => { const r = SOFT.has(k) && c._rfz?.[k]; if (!r || w.chars.get(x?.v ?? b.id)?.bot !== 1 && k !== 'gjjob') return false; return w.t - r[1] < Math.min(420, 60 * 2 ** (r[0] - 1)); }, told = (w, c, k, y) => { if (!SOFT.has(k) || !c) return; const o = c._rfz ||= {}; if (y) delete o[k]; else o[k] = [Math.min(4, (o[k]?.[0] || 0) + 1), w.t]; };
-export const ask = (w, b, c, k, sec, x) => { if (c.q && !(small.has(c.q.k) && !small.has(k)) || tired(w, b, c, k, x)) return false; c.q = { f: b.id, n: b.n, k, u: r2(w.t + sec), ...x }; ping(w, c, 'notice'); return true; };
-const answer = (w, c, y) => { const q = c.q; c.q = null; told(w, c, q.k, y); const b = w.chars.get(q.f); if (!b || b.ko > 0 || b.ja > 0 || !q.far && w.dist(b, c) > 9) return w.note(c, `${q.n} 님이 가 버렸습니다.`); DEAL[q.k][y ? 'yes' : 'no'](w, c, b, q); };
+export const ask = (w, b, c, k, sec, x) => { if (c.goneT || b.goneT || c.q && !(small.has(c.q.k) && !small.has(k)) || tired(w, b, c, k, x)) return false; c.q = { f: b.id, n: b.n, k, u: r2(w.t + sec), ...x }; ping(w, c, 'notice'); return true; };
+const answer = (w, c, y) => { const q = c.q; c.q = null; told(w, c, q.k, y); const b = w.chars.get(q.f); if (!b || b.goneT || c.goneT || b.ko > 0 || b.ja > 0 || !q.far && w.dist(b, c) > 9) return w.note(c, `${q.n} 님이 가 버렸습니다.`); DEAL[q.k][y ? 'yes' : 'no'](w, c, b, q); };
 { const y = ACT.yes, n = ACT.no; ACT.yes = (w, c) => { if (!c.q?.k) return y(w, c); answer(w, c, 1); }; ACT.no = (w, c) => { if (!c.q?.k) return n(w, c); answer(w, c, 0); }; HOOK.qend = (w, c, q) => { told(w, c, q.k, 0); const b = w.chars.get(q.f); if (q.k && b && b.ko <= 0) DEAL[q.k].no(w, c, b, q, 1); }; }
 const visit = (w, b, c, on, run) => { b.ai.job = 'visit'; b.ai.vis = { t: c.id, u: w.t + 24, on, run }; b.ai.path = null; b.st = null; b.em = ''; return true; };
 BJOB.visit = (B, w, c) => {
   const V = B.vis, t = w.chars.get(V.t);
-  if (!t || !up(t) || w.t > V.u || zone(t.z) !== zone(c.z)) { B.job = null; B.path = null; return; }
-  if (w.dist(t, c) < 2.3 && w.sees(c, t)) { B.path = null; B.face(t); B.job = 'wait'; return V.on(t); }
+  if (!t || t.goneT || !up(t) || w.t > V.u || zone(t.z) !== zone(c.z)) { B.job = null; B.path = null; return; }
+  if (touchChar(w, c, t.id, 2.3) && w.sees(c, t)) { B.path = null; B.face(t); B.job = 'wait'; return V.on(t); }
   if (B.path && Math.hypot(t.x - V.x, t.z - V.z) < 1.5) return;
   V.x = t.x; V.z = t.z;
   if (!B.go(t.x + rnd(-.8, .8), t.z + rnd(-.8, .8), null, V.run ? 1 : 0)) B.job = null;
@@ -48,19 +48,26 @@ ACT.bribe = (w, c, id) => { // 쫓아오는 경찰에게 먼저 건넨다
 };
 // ---------- 손님 ----------
 DEAL.sell = {
-  yes(w, c, b, q) { const W = WARES[c.j]?.[q.it]; if (!W) return; const st = q.st && HOOK.gstake?.(w, c, q.it), cost = st ? 0 : W.cost * q.c; if (q.st && !st) return w.note(c, '총 상자가 가까이 있어야 내줄 수 있습니다.', 'bad'); if (c.m < cost) return w.note(c, `물건 떼 올 돈 ${josa(money(cost), '이')} 부족합니다.`, 'bad'); c.m += q.m - cost; ping(w, c, 'cash'); w.note(c, st ? `${josa(W.n, '을')} ${money(q.m)}에 팔았습니다.` : `${W.n}${q.c > 1 ? ` ${q.c}개` : ''} 팔고 ${money(q.m - cost)} 남겼습니다.`, 'good'); gain(w, c, 12); skill(w, c); giveWare(b, q.it); w.say(b, pick(['굿', '잘 쓸게요', '영수증 돼요?', '단골 할게요'])); b.ai.job = null; },
+  yes(w, c, b, q) { const W = WARES[c.j]?.[q.it]; if (!W) return; if (!touchChar(w, c, b.id, 5.5)) return w.note(c, '손님에게 닿지 않아 판매를 취소했습니다.', 'bad'); const st = q.st && HOOK.gstake?.(w, c, q.it), cost = st ? 0 : W.cost * q.c; if (q.st && !st) return w.note(c, '총 상자가 가까이 있어야 내줄 수 있습니다.', 'bad'); if (c.m < cost) return w.note(c, `물건 떼 올 돈 ${josa(money(cost), '이')} 부족합니다.`, 'bad'); c.m += q.m - cost; ping(w, c, 'cash'); w.note(c, st ? `${josa(W.n, '을')} ${money(q.m)}에 팔았습니다.` : `${W.n}${q.c > 1 ? ` ${q.c}개` : ''} 팔고 ${money(q.m - cost)} 남겼습니다.`, 'good'); gain(w, c, 12); skill(w, c); giveWare(b, q.it); w.say(b, pick(['굿', '잘 쓸게요', '영수증 돼요?', '단골 할게요'])); b.ai.job = null; },
   no(w, c, b, q, late) { w.say(b, late ? '바쁘신가 보네' : pick(['비싸게 구네', '다른 데 가야지', '장사 접으세요'])); },
 };
 DEAL.beg = { yes(w, c, b, q) { if (!spend(w, c, q.m)) return; b.m += q.m; b.thx = [c.id, r2(w.t + rnd(60, 130))]; w.say(b, pick(['복 받으실 거예요', '이 은혜 안 잊음', '와 진짜 주네'])); gain(w, c, 10); }, no(w, c, b) { w.say(b, pick(['에이 치사해', '돈 많아 보이는데', '얼굴 기억했다'])); } };
 // ---------- 경호 ----------  b.hir = [누구, 언제까지]
 export const HIRES = 300, hired = (w, c) => [...w.chars.values()].filter(b => b.hir?.[0] === c.id);
 const GUN = { guard: 'pistol', gangster: 'pistol', mobboss: 'revolver', citizen: 'bat', hobo: 'bat', thief: 'crowbar', ninja: 'dagger', pirate: 'saber', gnome: 'bat', boxer: 'hand' };
+export function escort(w, b, c, time = HIRES) {
+  if (b.st) { Object.assign(b, w.rise(b.st, b)); b.st = null; }
+  b.em = '';
+  b.hir = [c.id, r2(w.t + time)];
+  b.ai.job = 'esc';
+  b.ai.path = b.ai.on = null;
+}
 ACT.hire = (w, c, id) => {
-  const b = w.chars.get(id), p = b && HIREP[b.j]; if (!p || !b.bot || w.dist(b, c) > 5) return; if (b.hir) return w.note(c, b.hir[0] === c.id ? '이미 고용했습니다.' : '다른 사람이 고용했습니다.'); if (hired(w, c).length >= 2) return w.note(c, '경호원은 두 명까지입니다.', 'bad'); if (b.wt > 0 || b.ai?.foe) return w.note(c, '지금은 바쁩니다.', 'bad'); if (!spend(w, c, p)) return;
-  b.m += p; b.hir = [c.id, r2(w.t + HIRES)]; b.ai.job = 'esc'; b.ai.path = null; w.say(b, pick(['오케이 5분입니다', '뒤는 맡기세요', '돈값은 합니다'])); w.note(c, `${b.n} 님이 5분 동안 따라다니며 지켜 줍니다.`, 'good');
+  const b = touchChar(w, c, id, 5), p = b && HIREP[b.j]; if (!p || b.bot !== 1 || b.zb || !b.ai || !up(b) || c.goneT) return; if (b.hir) return w.note(c, b.hir[0] === c.id ? '이미 고용했습니다.' : '다른 사람이 고용했습니다.'); if (hired(w, c).length >= 2) return w.note(c, '경호원은 두 명까지입니다.', 'bad'); if (b.wt > 0 || b.ai?.foe) return w.note(c, '지금은 바쁩니다.', 'bad'); if (!spend(w, c, p)) return;
+  b.m += p; escort(w, b, c); w.say(b, pick(['오케이 5분입니다', '뒤는 맡기세요', '돈값은 합니다'])); w.note(c, `${b.n} 님이 5분 동안 따라다니며 지켜 줍니다.`, 'good');
 };
 DEAL.hire = { yes(w, c, b) { ACT.hire(w, c, b.id); }, no(w, c, b) { c.hrN = w.t + 700; w.say(b, '생각 바뀌면 불러요'); } };
-DEAL.more = { yes(w, c, b) { b.hir = null; ACT.hire(w, c, b.id); }, no(w, c, b) { w.say(b, '수고하세요'); } };
+DEAL.more = { yes(w, c, b) { ACT.hire(w, c, b.id); }, no(w, c, b) { w.say(b, '수고하세요'); } };
 BJOB.esc = (B, w, c) => {
   const o = w.chars.get(c.hir?.[0]); if (!o) { B.job = null; return; } if (o.ko > 0 || o.ja > 0) { B.path = null; return; }
   const bad = e => e && e !== c && e !== o && e.ko <= 0 && e.ja <= 0 && zone(e.z) === zone(c.z) && w.dist(e, c) < 24 && !(e.hir?.[0] === o.id) && !(c.gg && e.gg === c.gg) && (!w.cop(e) || c.gg), e = [w.t - (o.hxT ?? -99) < 7 && w.chars.get(o.hxb), w.t - (o.hyT ?? -99) < 5 && w.chars.get(o.hya)].find(bad);
@@ -68,7 +75,7 @@ BJOB.esc = (B, w, c) => {
   const d = zone(o.z) === zone(c.z) ? w.dist(o, c) : 99; if (d > 2.6) { if (!B.path || Math.random() < .4) B.go(o.x + rnd(-1.2, 1.2), o.z + rnd(-1.2, 1.2), null, d > 6 ? 1 : 0, c.gg ? { pick: 1, breach: 1 } : {}); } else { B.path = null; if (Math.random() < .1) B.look = o.yw + rnd(-1.5, 1.5); }
 };
 { const o = ACT.gather; ACT.gather = (w, c) => { // 두목: 갱단원을 데리고 다닌다
-  if (c.j !== 'mobboss') return o(w, c); if (w.t - (c.gaT ?? -99) < 45) return w.note(c, `${Math.ceil(45 - (w.t - c.gaT))}초 뒤에 다시 부를 수 있습니다.`, 'bad'); c.gaT = w.t; let n = 0; for (const b of members(w, c.gg)) if (b !== c && b.bot && b.ai && up(b) && zone(b.z) === zone(c.z)) { b.hir = [c.id, r2(w.t + 100)]; b.ai.job = 'esc'; b.ai.path = null; n++; } w.say(c, '얘들아 따라와!', 'yell'); w.note(c, n ? `갱단원 ${n}명이 100초 동안 따라다니며 같이 싸웁니다.` : '부를 수 있는 갱단원이 없습니다.', n ? 'good' : 'bad');
+  if (c.j !== 'mobboss') return o(w, c); if (w.t - (c.gaT ?? -99) < 45) return w.note(c, `${Math.ceil(45 - (w.t - c.gaT))}초 뒤에 다시 부를 수 있습니다.`, 'bad'); c.gaT = w.t; let n = 0; for (const b of members(w, c.gg)) if (b !== c && b.bot && b.ai && up(b) && zone(b.z) === zone(c.z)) { if (b.hir && (b.hir[0] !== c.id || b.hir[1] > w.t + 100)) continue; escort(w, b, c, 100); n++; } w.say(c, '얘들아 따라와!', 'yell'); w.note(c, n ? `갱단원 ${n}명이 100초 동안 따라다니며 같이 싸웁니다.` : '부를 수 있는 갱단원이 없습니다.', n ? 'good' : 'bad');
 }; }
 // ---------- 돈 내놓으라고 하기 ----------  갱단만. 한 사람을 4분에 한 번
 ACT.shake = (w, c, id) => {
@@ -98,12 +105,14 @@ const START = {
 const GAP = { sell: [50, 85], tip: [150, 220] };
 DEAL._v = { visit, nearest, START, arm(b, f, w) { const g = GUN[b.j] || 'bat'; b.inv[g] = b.inv[g] || 1; if (WEAPONS[g].gun) b.am[g] = 50; b.w = g; b.ai.foe = f.id; b.ai.foeT = w.t + 9; } }; // 무기상의 밤배(gunship.js)가 같이 쓴다
 function life(w) {
-  for (const c of human(w)) {
+  for (const c of w.chars.values()) {
+    if (c.bot) continue;
+    if (!up(c)) { if (c.tip && w.t >= c.tip.u) c.tip = null; continue; }
     c.jnT ??= w.t; if (c.tip && (w.t > c.tip.u || !c.tip.r && (w.cop(c) ? !machIn(w, PROP[c.tip.p]) : cashIn(w, PROP[c.tip.p]) < 10 || shut(w, c, c.tip.p)))) { c.tip = null; c.dlT = w.t + rnd(40, 80); } c.dlT ??= w.t + rnd(60, 90); if (c.q || w.t < c.dlT || zone(c.z) === 2 || c.zb || c.wt > 0 || c.vh) continue; const old = w.t - c.jnT > 260;
     const L = [['beg', 1], ['hire', old ? 1 : .3]]; if (WARES[c.j]) L.push(['sell', 6]); if (old) L.push(['mug', 2.4], ['hitme', .7]); if (w.cop(c) || GJ(c.j) || c.j === 'thief') L.push(['tip', 5]); let k = ''; while (L.length) { let r = rnd(L.reduce((s, q) => s + q[1], 0)), i = 0; while ((r -= L[i][1]) > 0 && i < L.length - 1) i++; if (START[L[i][0]](w, c)) { k = L[i][0]; break; } L.splice(i, 1); } c.dlT = w.t + (k ? rnd(...(GAP[k] || [95, 165])) : 15);
   }
   for (const b of w.chars.values()) {
-    if (b.hir) { const o = w.chars.get(b.hir[0]); if (!o || w.t > b.hir[1]) { const g = b.gg && o?.gg === b.gg; b.hir = null; if (b.ai?.job === 'esc') b.ai.reset(); if (o && !g && up(o) && b.bot && w.dist(o, b) < 9 && HIREP[b.j]) { b.ai.job = 'wait'; b.ai.vis = { t: o.id }; if (!ask(w, b, o, 'more', 12, { m: HIREP[b.j], t: `${b.n}: 5분 끝났습니다. 더 할까요?`, s: `5분 더 ${money(HIREP[b.j])}`, a: '더 고용하기', b: '보내기' })) b.ai.job = null; } } else if (b.ai && !b.ai.job && !b.ai.foe && b.ko <= 0 && b.ja <= 0) b.ai.job = 'esc'; }
+    if (b.hir) { const o = w.chars.get(b.hir[0]); if (!o || w.t > b.hir[1]) { const g = b.gg && o?.gg === b.gg; b.hir = null; if (b.ai?.job === 'esc') b.ai.reset(); if (o && !g && up(o) && b.bot && b.ai && up(b) && touchChar(w, o, b.id, 5) && HIREP[b.j]) { b.ai.job = 'wait'; b.ai.vis = { t: o.id }; if (!ask(w, b, o, 'more', 12, { m: HIREP[b.j], t: `${b.n}: 5분 끝났습니다. 더 할까요?`, s: `5분 더 ${money(HIREP[b.j])}`, a: '더 고용하기', b: '보내기' })) b.ai.job = null; } } else if (b.ai && !b.ai.job && !b.ai.foe && b.ko <= 0 && b.ja <= 0) b.ai.job = 'esc'; }
     if (b.thx && w.t > b.thx[1]) { const c = w.chars.get(b.thx[0]); b.thx = null; if (c && up(c) && idle(b) && Math.random() < .5) visit(w, b, c, () => { const m = 20 + Math.floor(rnd(60)); c.m += m; b.ai.job = null; ping(w, c, 'coins'); w.say(b, `아까 고마웠어요. 주운 돈인데 ${money(m)} 드림`); w.note(c, `${b.n} 님이 은혜를 갚았습니다. +${money(m)}`, 'good'); }); }
   }
   town(w); chat(w);
@@ -138,7 +147,7 @@ HOOK.vend = (w, v) => { const t = w.chars.get(v.c); if (!t || t.j !== v.j) retur
 { const o = HOOK.guard; HOOK.guard = (w, v, d, by, q) => !v.bot && by?.bot === 1 && !by.zb && by.ai && by.ai.foe !== v.id && !by.ai.raidP ? 0 : o ? o(w, v, d, by, q) : d; }
 // ---------- 총기 허가와 신고 ----------
 export const LICP = 400, LICS = 900;
-ACT.lic = (w, c) => { if (!nearSpot(c, 'laws', 6) || w.gov(c) || c.wt > 0 || c.lic > w.t + 60 || !spend(w, c, LICP)) return; c.lic = r2(w.t + LICS); w.tr += LICP; ping(w, c, 'good'); w.note(c, '총기 허가증을 샀습니다. 15분 동안 길에서 총을 들고 다녀도 됩니다.', 'good'); };
+ACT.lic = (w, c) => { if (!w.atSpot(c, 'laws', 6) || w.gov(c) || c.wt > 0 || c.lic > w.t + 60 || !spend(w, c, LICP)) return; c.lic = r2(w.t + LICS); w.tr += LICP; ping(w, c, 'good'); w.note(c, '총기 허가증을 샀습니다. 15분 동안 길에서 총을 들고 다녀도 됩니다.', 'good'); };
 { const o = HOOK.jailed; HOOK.jailed = (w, c, by) => { o?.(w, c, by); c.lic = 0; c.tip = null; }; }
 { const o = HOOK.cmd; HOOK.cmd = (w, c, k, r) => {
   if (!['신고', '911'].includes(k)) return o?.(w, c, k, r); if (w.t - (c.rpT ?? -99) < 40) return w.note(c, '방금 신고했습니다.', 'bad'), true; c.rpT = w.t; const t = w.t - (c.hxT ?? -99) < 25 && w.chars.get(c.hxb); if (t && HOOK.defends?.(w, t, c)) w.note(c, `먼저 때린 쪽은 당신이라 ${t.n} 님은 수배되지 않습니다.`, 'bad'); else if (t && !w.gov(t) && !t.zb) w.crime(t, clean(r, 24) || '폭행', 90, 1); sys(w, `[신고] ${c.n}: ${clean(r, 40) || '도와주세요'}`, 'want'); let n = 0; for (const b of w.chars.values()) if (w.cop(b) && idle(b) && zone(b.z) === zone(c.z) && n < 2) { b.ai.come(c); n++; } w.note(c, n ? `경찰 ${n}명이 오고 있습니다.` : '지금 올 수 있는 경찰이 없습니다.', n ? 'good' : 'bad'); return true;

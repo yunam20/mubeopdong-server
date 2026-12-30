@@ -2,7 +2,7 @@
 // w.pcb = { l: 쪽지들 }   c.pcl = 들고 있는 짐들(맨 앞이 먼저 갈 곳)   c.prp = 평판 { p, n 횟수, s 연속, r 단골 }   c.snd = 사람에게 맡긴 물건과 돈
 import { SPOTS, PROP, PROPS, ENTS, WEAPONS, JOBS, GEAR, money, josa, zone, canUse, cantUse, floorAt, GJ } from './data.js';
 import { doors, findPath, W, H } from './world.js';
-import { ACT, DONE, HOOK, World, rnd, pick, r2, num, nearSpot, nearEnt, nearChar, inRect, outside } from './sim.js';
+import { ACT, DONE, HOOK, World, rnd, pick, r2, num, touchEnt, nearChar, inRect, outside } from './sim.js';
 import { ping, gain, track } from './play3.js'; import { pkv } from './goods.js';
 import { npc } from './play6.js'; import { openAt } from './play4.js'; import { Walker, openTalk, spotAt, near1, leave as walkOff } from './gigs.js';
 import { vacant } from './home.js'; import { BJOB, Brain } from './ai.js'; import { ask, DEAL } from './deal.js'; import { skill } from './play7.js';
@@ -87,16 +87,16 @@ const start = (w, c, q, o = {}) => { const { s, e, bt, ...j } = q; Object.assign
 const room = (w, c, k) => { if (load(c) + KIND[k].w <= cap(c)) return 1; w.note(c, KIND[k].w > 1 ? '무거운 짐은 두 자리가 필요합니다.' : `한 번에 ${cap(c)}개까지 들 수 있습니다.`, 'bad'); return 0; };
 const can = (w, c) => { if (c.pf || c.hin || c.brd || c.gh) return 0; if (c.bagv || c.hb || c.hc) { w.note(c, '지금은 손이 없습니다.', 'bad'); return 0; } return 1; };
 ACT.parcel = (w, c) => { // 게시판에서 바로 받기: 처음에는 쉬운 짐, 그 뒤로는 가까운 쪽지
-  if (!nearSpot(c, 'parcel') || !can(w, c)) return; if (isNew(c)) { if (c.pcl?.length) return w.note(c, `${c.pcl[0].n}에 먼저 가져다주세요.`); const j = start(w, c, firstJob(w, c)); return w.note(c, `${gname(j)}: ${j.n} 앞까지. ${money(j.m)}`, 'good'); }
+  if (!w.atSpot(c, 'parcel') || !can(w, c)) return; if (isNew(c)) { if (c.pcl?.length) return w.note(c, `${c.pcl[0].n}에 먼저 가져다주세요.`); const j = start(w, c, firstJob(w, c)); return w.note(c, `${gname(j)}: ${j.n} 앞까지. ${money(j.m)}`, 'good'); }
   const q = (w.pcb?.l || []).filter(q => q.k !== 'man' && SLOT[q.s] <= plv(c) && load(c) + KIND[q.k].w <= cap(c)).sort((a, b) => a.L - b.L)[0]; if (q) ACT.patake(w, c, q.i); else w.note(c, '지금 받을 수 있는 쪽지가 없습니다.', 'bad');
 };
 ACT.patake = (w, c, i) => { // 쪽지 한 장 떼기
-  const q = w.pcb?.l.find(q => q.i === i); if (!nearSpot(c, 'parcel', 4.6) || !can(w, c)) return; if (!q) return w.note(c, '다른 사람이 먼저 떼어 갔습니다.', 'bad'); if (q.k === 'man') { if (q.to === c.id) return pickup(w, c, q); if (q.fr === c.id && !q.or) return w.note(c, '직접 맡긴 물건입니다.', 'bad'); } else if (SLOT[q.s] > plv(c)) return w.note(c, `배달 평판 ${PLV[SLOT[q.s]][0]}부터 맡을 수 있습니다.`, 'bad');
+  const q = w.pcb?.l.find(q => q.i === i); if (!w.atSpot(c, 'parcel', 4.6) || !can(w, c)) return; if (!q) return w.note(c, '다른 사람이 먼저 떼어 갔습니다.', 'bad'); if (q.k === 'man') { if (q.to === c.id) return pickup(w, c, q); if (q.fr === c.id && !q.or) return w.note(c, '직접 맡긴 물건입니다.', 'bad'); } else if (SLOT[q.s] > plv(c)) return w.note(c, `배달 평판 ${PLV[SLOT[q.s]][0]}부터 맡을 수 있습니다.`, 'bad');
   if (!room(w, c, q.k)) return; w.pcb.l = w.pcb.l.filter(o => o !== q); const j = start(w, c, q); w.snd('paper', c.x, c.z); if (j.sp) w.note(c, `${josa(gname(j), '을')} 노리는 사람이 있답니다. 조심하세요.`, 'bad'); else w.note(c, `${gname(j)}: ${j.n}. ${KIND[j.k].s}`); if (j.k === 'live') w.snd('pop', c.x, c.z, .7);
 };
 ACT.pasel = (w, c, i) => { const j = mine(c, i); if (!j) return; c.pcl = [j, ...c.pcl.filter(q => q !== j)]; sync(c); };
 ACT.padrop = (w, c, i) => { // 내려놓기. 게시판 앞이면 돌려주기
-  const j = mine(c, i) || (i === undefined && c.pcl?.[0]); if (!j || c.pg || j.s === 'out') return; const at = nearSpot(c, 'parcel', 4.6);
+  const j = mine(c, i) || (i === undefined && c.pcl?.[0]); if (!j || c.pg || j.s === 'out') return; const at = w.atSpot(c, 'parcel', 4.6);
   if (!at) { rm(c, j); drop(w, c, j, 0); return w.note(c, `${josa(gname(j), '을')} 내려놓았습니다. 90초 안에 다시 들어야 합니다.`); }
   rm(c, j); ping(w, c, 'paper'); if (j.st) { const v = Math.round(j.m * .25 * j.st); c.m += v; w.note(c, `잃어버린 짐을 돌려주었습니다${v ? ` +${money(v)}` : ''}`, 'good'); if (j.k === 'man') repost(w, j); return; }
   if (j.k === 'man') { repost(w, j); return w.note(c, '쪽지를 다시 붙였습니다.'); } const ok = w.t - j.t0 < 10 && !(j.q < 100) && !j.op; if (ok && j.s0 === undefined && !j.f1) w.pcb.l.push(...back(w, j)); else if (!j.f1) bad(w, c); w.note(c, ok || j.f1 ? '짐을 돌려놓았습니다.' : '배달을 포기했습니다. 평판이 조금 떨어집니다.', ok || j.f1 ? '' : 'bad');
@@ -207,7 +207,7 @@ const box = (w, j, x, z, by, y) => { const g = gmodel(j), e = w.spawn('pbox', r2
 function drop(w, c, j, ko) { cancelKnock(j); const a = rnd(6.28), r = ko ? rnd(.5, 1) : .9, x = c.x + (ko ? Math.sin(a) : -Math.sin(c.yw)) * r, z = c.z + (ko ? Math.cos(a) : -Math.cos(c.yw)) * r, o = { x, y: c.y || 0, z }; w.push(o, w.around(x, z), .3, 1); const e = box(w, j, o.x, o.z, c.id, c.y); e.d.ko = ko ? 1 : 0; if (c.bot) e.d.u = r2(w.t + 40); if (j.st) { e.d.by = j.by; } w.snd('thud', x, z, .6); if (j.k === 'glass' && ko) { j.q = r2(Math.max(15, j.q - 45)); w.snd('glass', x, z, .7); } return e; }
 const insure = (w, e, by, why) => { const j = e.d.j, o = w.chars.get(j.by); if (!o || o === by || o.bot || j.k === 'man' || j.ded || !(e.d.ko || e.d.dr)) return; const v = Math.round(j.m * .3 * e.d.p); if (v < 1) return; o.m += v; j.ded = v; ping(w, o, 'cash'); w.note(o, `${why} 보험금 +${money(v)}`); return v; };
 ACT.pagrab = (w, c, id) => {
-  const e = nearEnt(w, c, id, 2.7); if (e?.k !== 'pbox' || c.pg) return; const d = e.d, j = d.j; if (d.ct) return grabCat(w, c, e); if (!can(w, c)) return;
+  const e = touchEnt(w, c, id, 2.7); if (e?.k !== 'pbox' || c.pg) return; const d = e.d, j = d.j; if (d.ct) return grabCat(w, c, e); if (!can(w, c)) return;
   if (j.k === 'man' && j.to === c.id) { w.kill(e); return pickup(w, c, j); } const own = j.by === c.id; if (!own && !room(w, c, j.k)) return; if (own && !room(w, c, j.k)) return;
   if (own) { w.kill(e); if (j.st) { delete j.st; delete j.st0; } c.pcl = [...(c.pcl || []), j]; sync(c); w.snd('placem', c.x, c.z); return w.note(c, `${josa(gname(j), '을')} 다시 들었습니다.`, 'good'); }
   if (w.cop(c)) { w.kill(e); insure(w, e, c, `${c.n} 경찰이 짐을 찾아 돌려보냈습니다.`); const v = Math.round(j.m * .25 * d.p); c.m += v; gain(w, c, 8); if (j.k === 'man') repost(w, j); return w.note(c, `잃어버린 짐을 게시판으로 돌려보냈습니다${v ? ` +${money(v)}` : ''}`, 'good'); }
@@ -261,12 +261,12 @@ const manJob = (w, s, t, k, f, or) => { const h = homeOf(w, t); return { i: nid(
 const holder = q => q.or ? q.to : q.fr; // 물건과 돈을 묶어 둔 사람: 시킨 물건이면 받는 사람, 보내는 물건이면 보낸 사람
 const free = (w, c, t) => { if (!c.snd) { if (w.pcb.l.filter(q => q.k === 'man').length < 6) return 1; w.note(c, '게시판이 꽉 찼습니다. 조금 뒤에 다시 하세요.', 'bad'); return 0; } w.note(c, '먼저 맡긴 짐이 도착한 뒤에 다시 할 수 있습니다.', 'bad'); return 0; };
 ACT.pasend = (w, c, id, k) => {
-  const t = w.chars.get(id); if (!nearSpot(c, 'parcel', 4.6) || !t || t === c || t.bot || !canSend(c, k) || !free(w, c, t)) return; const no = canGet(t, k); if (no) return w.note(c, `${t.n} 님이 받을 수 없는 물건입니다.`, 'bad'); const f = feeOf(w, t); if (c.m < f) return w.note(c, `배달비 ${josa(money(f), '이')} 필요합니다.`, 'bad');
+  const t = w.chars.get(id); if (!w.atSpot(c, 'parcel', 4.6) || !t || t === c || t.bot || !canSend(c, k) || !free(w, c, t)) return; if (t.goneT) return w.note(c, '받는 사람이 접속 중이 아닙니다.', 'bad'); const no = canGet(t, k); if (no) return w.note(c, `${t.n} 님이 받을 수 없는 물건입니다.`, 'bad'); const f = feeOf(w, t); if (c.m < f) return w.note(c, `배달비 ${josa(money(f), '이')} 필요합니다.`, 'bad');
   c.m -= f; const a = c.am[k] || 0; c.inv[k]--; if (!(c.inv[k] > 0)) { delete c.inv[k]; if (D0(WEAPONS, k)?.gun) delete c.am[k]; if (c.w === k) c.w = 'hand'; } const q = manJob(w, c, t, k, f); w.pcb.l.push(q); c.snd = { i: q.i, k, a: D0(WEAPONS, k)?.gun ? a : 0, p: 0, f, u: r2(w.t + 300) }; ping(w, c, 'paper'); w.note(c, `${t.n} 님에게 ${josa(nameOf(k), '을')} 보냅니다. 배달비 -${money(f)}`, 'good'); w.note(t, `${c.n} 님이 ${josa(nameOf(k), '을')} 보냈습니다. 배달을 기다리거나 게시판에서 직접 찾으세요.`); call(w, q);
 };
 const call = (w, q) => { for (const c of w.chars.values()) if (!c.bot && c.id !== q.fr && c.id !== q.to && w.t - (c._pt ?? -999) < 180) w.note(c, `게시판에 새 쪽지: ${q.n}, ${money(q.m)}`); };
 // 파는 사람에게 집 앞까지 시키기
-export const orderNo = (w, c, b, k) => { if (!b || b === c || !sellsOf(b.j).includes(k)) return '팔지 않는 물건입니다.'; const g = canGet(c, k); if (g) return g; if (!b.bot && rankOf(b.j, k) > jrank(b)) return `${b.n} 님은 아직 이 물건을 못 떼 옵니다.`; if (b.bot) { const s = noSale(w, c, b); if (s) return `${b.n}: ${s}`; } return ''; };
+export const orderNo = (w, c, b, k) => { if (!b || b === c || !sellsOf(b.j).includes(k)) return '팔지 않는 물건입니다.'; if (b.goneT) return '판매자가 접속 중이 아닙니다.'; const g = canGet(c, k); if (g) return g; if (!b.bot && rankOf(b.j, k) > jrank(b)) return `${b.n} 님은 아직 이 물건을 못 떼 옵니다.`; if (b.bot) { const s = noSale(w, c, b); if (s) return `${b.n}: ${s}`; } return ''; };
 ACT.pasee = (w, c, id) => { const b = w.chars.get(id); if (b?.bot && sellsOf(b.j).length && !noSale(w, c, b)) shelf(w, b); };
 ACT.paord = (w, c, id, k) => {
   const b = w.chars.get(id); if (!free(w, c, c)) return; const no = orderNo(w, c, b, k); if (no) return w.note(c, no, 'bad'); const p = askP(w, c, b, k), f = feeOf(w, c); if (c.m < p + f) return w.note(c, `배달비까지 ${josa(money(p + f), '이')} 필요합니다.`, 'bad');
@@ -290,7 +290,7 @@ const split = (w, j) => { const h = w.chars.get(holder(j)), s = h?.snd, got = Ma
 ACT.pacan = (w, c) => { const s = c.snd; if (!s) return; const q = w.pcb.l.find(q => q.i === s.i); if (!q) return w.note(c, '이미 배달하러 떠났습니다.', 'bad'); w.pcb.l = w.pcb.l.filter(o => o !== q); refund(w, c, s, '취소했습니다.'); };
 
 // ---------- 봇 배달꾼 ----------  사람이 맡긴 짐이 남아 있거나, 게시판이 넉넉할 때 한 장 떼어 간다
-const walkable = b => b.bot === 1 && b.ai && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st && !b.pcl && zone(b.z) === 0 && !w_gov(b) && b.j !== 'addict' && b.j !== 'mayor' && !GJ(b.j);
+const walkable = b => b.bot === 1 && b.ai && b.hu >= 40 && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st && !b.pcl && zone(b.z) === 0 && !w_gov(b) && b.j !== 'addict' && b.j !== 'mayor' && !GJ(b.j);
 const w_gov = b => !!JOBS[b.j].gov;
 const sendBot = (w, q) => { const b = [...w.chars.values()].filter(b => walkable(b) && b.id !== q.fr && w.dist(b, BOARD) < 60).sort((a, b) => w.dist(a, BOARD) - w.dist(b, BOARD))[0]; if (!b) return 0; b.ai.pm = { i: q.i, u: w.t + 200 }; b.ai.job = 'mail'; b.ai.path = null; return 1; };
 BJOB.mail = (B, w, c) => {

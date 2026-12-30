@@ -2,13 +2,13 @@
 // 한 사람을 골라 뒤쫓으면 마지막으로 본 자리가 표시된다. 표적이 사람이면 쪽지를 받고 맞선다: 경호, 신고, 헛소문, 뒤집기, 지목. 버티면 돈을 받는다
 // w.ho.l 의뢰들, c.htr 청부업자가 뒤쫓는 의뢰 번호, c.hmk 표적이 받은 쪽지. 방장만 아는 것은 _ 로 시작하는 칸에 둔다
 import { WEAPONS, HIREP, VEHS, AREAS, zone, money, josa } from './data.js';
-import { ACT, DONE, HOOK, World, rnd, pick, r2, num, nearSpot } from './sim.js';
+import { ACT, DONE, HOOK, World, rnd, pick, r2, num } from './sim.js';
 import { ping, gain, fling } from './play3.js';
 import { openAt } from './play4.js';
 import { BJOB, Brain } from './ai.js';
 import { up, workPay } from './play6.js';
 import { skill } from './play7.js';
-import { ask, DEAL, hitCost, killer, HIRES } from './deal.js';
+import { ask, DEAL, hitCost, killer, escort } from './deal.js';
 import { inView, openTalk } from './gigs.js';
 import { COND } from './jobs7.js';
 import { KIND, makeCase } from './case.js';
@@ -105,7 +105,7 @@ const unmask = (w, v, h) => { if (!v.hmk?.ds) return; v.hmk = { ...v.hmk, ds: 0 
 const mine = v => v._hm && v.hmk && up(v), hunter = (w, v) => w.chars.get(v._hm?.by);
 ACT.hmg = (w, v) => { // 경호 부르기: 가까운 사람이 달려온다. 봇이 없으면 사람 경비에게 알린다
   if (!mine(v)) return; if (all(w).filter(b => b.hir?.[0] === v.id).length >= 2) return w.note(v, '경호원은 두 명까지입니다.', 'bad'); const b = all(w).filter(b => b.bot === 1 && HIREP[b.j] && b.ai && up(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !HOOK.gpost?.(w, b) && !(b.wt > 0) && zone(b.z) === zone(v.z) && D2(b, v.x, v.z) < 90).sort((a, b) => (HIREP[b.j] > 150) - (HIREP[a.j] > 150) || D2(a, v.x, v.z) - D2(b, v.x, v.z))[0];
-  if (b) { const p = HIREP[b.j]; if (v.m < p) return w.note(v, `${josa(money(p), '이')} 있어야 합니다.`, 'bad'); v.m -= p; b.m += p; b.hir = [v.id, r2(w.t + HIRES)]; b.ai.job = 'esc'; b.ai.path = null; w.say(b, '갑니다! 거기 계세요'); v.hmk = { ...v.hmk, gd: (v.hmk.gd || 0) + 1 }; return w.note(v, `${b.n} 님이 달려옵니다. -${money(p)}`, 'good'); }
+  if (b) { const p = HIREP[b.j]; if (v.m < p) return w.note(v, `${josa(money(p), '이')} 있어야 합니다.`, 'bad'); v.m -= p; b.m += p; escort(w, b, v); w.say(b, '갑니다! 거기 계세요'); v.hmk = { ...v.hmk, gd: (v.hmk.gd || 0) + 1 }; return w.note(v, `${b.n} 님이 달려옵니다. -${money(p)}`, 'good'); }
   let n = 0; for (const g of all(w)) if (!g.bot && g !== v && g.j === 'guard' && up(g) && g.id !== v._hm.by) { n++; w.note(g, `${v.n} 님이 경호를 부릅니다. 지도에 자리를 표시했습니다.`, 'big'); g.tip = { x: r2(v.x), z: r2(v.z), u: r2(w.t + 60), r: 1, t: `경호 요청: ${v.n}`, s: '곁에서 지켜 주고 값을 받으세요.' }; } HOOK.hitcall?.(w, v); w.note(v, n ? '경비를 하는 사람에게 알렸습니다.' : '지금 부를 수 있는 사람이 없습니다.', n ? 'good' : 'bad');
 };
 ACT.hmp = (w, v) => { if (!mine(v) || v.hmk.pc) return; const n = all(w).filter(b => w.cop(b) && up(b)).length; if (!n) return w.note(v, '지금은 경찰이 없습니다.', 'bad'); v.hmk = { ...v.hmk, pc: 1 }; callCops(w, null, v.x, v.z, `${v.n} 님을 노리는 사람`); for (const b of all(w)) if (w.cop(b) && b.bot && b.ai?.path) { const on = b.ai.on; b.ai.on = () => { on?.(); b.ai.wait = 26; }; } w.note(v, '신고했습니다. 경찰이 이쪽으로 옵니다.', 'good'); };
@@ -146,10 +146,10 @@ function place(w, c, id, o) {
   c.m -= m + x + f; ping(w, c, 'coins'); post(w, c, t, m, x, cd, num(o?.w, 0, 4, 4)); const n = all(w).some(b => takes(b) && !b.zb && b !== c && b !== t); w.note(c, n ? `${t.n} 님을 맡겼습니다. ${HT.keep / 60}분 안에 아무도 못 끝내면 돈은 돌아옵니다.` : `${t.n} 님을 맡겼습니다. 지금은 청부업자가 없습니다. ${HT.keep / 60}분 안에 아무도 못 끝내면 돈은 돌아옵니다.`, 'good');
 }
 ACT.hcall = (w, c, id, o) => {
-  if (!up(c) || c.pg || !Number.isInteger(id)) return; if (!nearSpot(c, 'phone', 2.6)) return; const no = canPost(w, c, w.chars.get(id)); if (no) return w.note(c, no, 'bad');
+  if (!up(c) || c.pg || !Number.isInteger(id)) return; if (!w.atSpot(c, 'phone', 2.6)) return; const no = canPost(w, c, w.chars.get(id)); if (no) return w.note(c, no, 'bad');
   c._hc = [id, o && typeof o === 'object' ? { w: o.w, c: o.c, u: o.u } : {}]; w.snd('coin', c.x, c.z); w.progress(c, 'hring', 3, id, '전화로 이야기하는 중');
 };
-DONE.hring = (w, c) => { const q = c._hc; c._hc = null; if (!q || !nearSpot(c, 'phone', 3)) return; const n0 = H(w).n, t = w.chars.get(q[0]); w.snd('radio', c.x, c.z); place(w, c, q[0], q[1]); if (H(w).n === n0) return; for (const p of all(w)) if (!p.bot && p !== c && up(p) && zone(p.z) === zone(c.z) && D2(p, c.x, c.z) < 5 && w.sees(p, c)) { w.note(p, p === t ? `통화를 엿들었습니다. ${c.n} 님이 당신을 맡겼습니다!` : `통화를 엿들었습니다. ${c.n} 님이 ${t.n} 님을 맡겼습니다.`, 'big'); ping(w, p, 'notice'); } };
+DONE.hring = (w, c) => { const q = c._hc; c._hc = null; if (!q || !w.atSpot(c, 'phone', 3)) return; const n0 = H(w).n, t = w.chars.get(q[0]); w.snd('radio', c.x, c.z); place(w, c, q[0], q[1]); if (H(w).n === n0) return; for (const p of all(w)) if (!p.bot && p !== c && up(p) && zone(p.z) === zone(c.z) && D2(p, c.x, c.z) < 5 && w.sees(p, c)) { w.note(p, p === t ? `통화를 엿들었습니다. ${c.n} 님이 당신을 맡겼습니다!` : `통화를 엿들었습니다. ${c.n} 님이 ${t.n} 님을 맡겼습니다.`, 'big'); ping(w, p, 'notice'); } };
 HOOK.posthit = (w, by, t, m, wt) => { if (whyNot(w, by, t)) return 0; if (by.id) { m = Math.min(m, Math.floor(by.m)); if (m < 100) return 0; by.m -= m; } const q = post(w, by, t, m); if (wt) q.wt = wt; return 1; }; // 봇이나 은행이 사람을 맡긴다
 function take(w, q) { // 전화로 들어온 의뢰를 봇이 받는다. 사람 청부업자와 누가 먼저 끝내는지 겨룬다
   const b = all(w).find(b => b.bot === 1 && b.j === 'hitman' && !b.zb && b.id !== q.c && b.id !== q.t && up(b) && b.ai && !b.ai.job && !b.ai.foe && !(b.wt > 0)); if (!b) return; if (q.cd && q.cd !== 'bolt') { const c = w.chars.get(q.c); if (c) c.m += q.x; q.x = 0; q.cd = ''; } botGo(w, b, q); const c = w.chars.get(q.c); if (c && !c.bot) w.note(c, `${b.n} 님이 의뢰를 받았습니다.`, 'good');

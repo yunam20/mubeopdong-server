@@ -1,8 +1,8 @@
 // 달 원정: 탐지기로 묻힌 광맥을 찾아 파고, 산소를 아껴 쓰고, 버려진 것을 챙겨 귀환선에 싣는다. 갈 때마다 자리와 찾을 거리가 바뀐다
 // 달 보스(moonboss.js)가 깨어 있는 동안에는 산소도 광맥도 모두 멈춘다
 import { ENTS, PAD, LANDER, MORES, moonY, mnz, zone, money } from './data.js';
-import { ACT, DONE, HOOK, World, nearEnt, propAt, rnd, pick, r2, num } from './sim.js';
-import { ping, gain, track, fling, spot } from './play3.js';
+import { ACT, DONE, HOOK, World, touchEnt, propAt, rnd, pick, r2, num } from './sim.js';
+import { ping, gain, track, fling } from './play3.js';
 import { mate } from './rich.js';
 const r4 = v => Math.round(v * 1e4) / 1e4; // 틱마다 조금씩 쌓는 값. r2 로 하면 틱이 잦을수록 어긋난다
 
@@ -79,7 +79,7 @@ export function expedition(w, l, tiny) {
 
 // ---------- 파기 ----------
 ACT.mxdig = (w, c, id) => {
-  const e = nearEnt(w, c, id, 3.2); if (no(w, c) || e?.k !== 'mxv' || c.pg) return; if (e.d.dn || !nextM(e) && !(e.d.k === 'f' && !e.d.dep)) return w.note(c, '더 팔 것이 없습니다.'); if (c.mxc) return full(w, c); const v = digging(w, id, c.id); if (v) return w.note(c, `${v.n} 님이 파고 있습니다. 옆에서 받쳐 줄 수 있습니다.`);
+  const e = touchEnt(w, c, id, 3.2); if (no(w, c) || e?.k !== 'mxv' || c.pg) return; if (e.d.dn || !nextM(e) && !(e.d.k === 'f' && !e.d.dep)) return w.note(c, '더 팔 것이 없습니다.'); if (c.mxc) return full(w, c); const v = digging(w, id, c.id); if (v) return w.note(c, `${v.n} 님이 파고 있습니다. 옆에서 받쳐 줄 수 있습니다.`);
   const pull = e.d.k === 'f' && e.d.dep > 0; w.progress(c, 'mxdig', 7, id, pull ? '쇳덩이 끌어올리는 중' : e.d.k === 'i' ? '얼음 캐는 중' : '파는 중', { h: pull ? 'mxwin' : 'mxdrl', mn: 3.4, lv: Math.min(5, 1 + e.d.dep + (e.d.s > 1 ? 1 : 0)), o: { k: e.d.k, d: e.d.dep, s: e.d.s, p: Math.round(dangerM(e, .7, helper(w, id, c.id)) * 100) } }); w.snd(pull ? 'machine' : 'mine', e.x, e.z, e.y + .5);
 };
 DONE.mxdig = (w, c, id) => {
@@ -96,10 +96,10 @@ function cave(w, c, e) { // 무너짐, 가스, 가라앉음
 }
 { const o = HOOK.hbad; HOOK.hbad = (w, c, p, n) => { o?.(w, c, p, n); if (p.k !== 'mxdig' || n !== 3 || c.pg !== p) return; const e = w.ents.get(p.a); c.pg = null; if (e?.k === 'mxv' && !e.d.dn && !no(w, c)) cave(w, c, e); }; }
 ACT.mxget = (w, c, id) => { // 챙기고 덮기. 먼저 챙기는 사람이 임자다
-  const e = nearEnt(w, c, id, 3.2); if (no(w, c) || e?.k !== 'mxv' || !(e.d.lt > 0) || c.pg) return; const n = e.d.lt, v = digging(w, id, c.id); if (v) return w.note(c, `${v.n} 님이 파는 중입니다.`, 'bad'); e.d.lt = 0; e.d.dn = 1; w.dirty = true; take(w, c, e.d.k, n);
+  const e = touchEnt(w, c, id, 3.2); if (no(w, c) || e?.k !== 'mxv' || !(e.d.lt > 0) || c.pg) return; const n = e.d.lt, v = digging(w, id, c.id); if (v) return w.note(c, `${v.n} 님이 파는 중입니다.`, 'bad'); e.d.lt = 0; e.d.dn = 1; w.dirty = true; take(w, c, e.d.k, n);
 };
 function take(w, c, k, n) { if (k === 'i') { c.mxi = (c.mxi || 0) + n; w.note(c, `얼음 +${n}. J를 누르면 녹여서 산소 ${ICEO}초를 채웁니다.`, 'good'); } else { c.ms = (c.ms || 0) + n; c.mxn = (c.mxn || 0) + n; track(w, c, 'ore', n); w.note(c, `월석 +${n} (${c.ms}개)`, 'big'); } w.snd('orebreak', c.x, c.z, c.y); ping(w, c, 'win'); gain(w, c, 8 * n); }
-ACT.mxbr = (w, c, id) => { const e = nearEnt(w, c, id, 3.4); if (no(w, c) || e?.k !== 'mxv' || e.d.dn || c.pg || c.mxc) return; if (helper(w, id, c.id)) return w.note(c, '이미 다른 사람이 받치고 있습니다.'); w.progress(c, 'mxbr', 25, id, '구덩이를 받치는 중. 위험이 절반'); w.snd('placem', e.x, e.z, e.y); const v = digging(w, id, c.id); if (v) w.note(v, `${c.n} 님이 받쳐 줍니다. 위험이 절반으로 줄었습니다.`, 'good'); }; DONE.mxbr = () => {};
+ACT.mxbr = (w, c, id) => { const e = touchEnt(w, c, id, 3.4); if (no(w, c) || e?.k !== 'mxv' || e.d.dn || c.pg || c.mxc) return; if (helper(w, id, c.id)) return w.note(c, '이미 다른 사람이 받치고 있습니다.'); w.progress(c, 'mxbr', 25, id, '구덩이를 받치는 중. 위험이 절반'); w.snd('placem', e.x, e.z, e.y); const v = digging(w, id, c.id); if (v) w.note(v, `${c.n} 님이 받쳐 줍니다. 위험이 절반으로 줄었습니다.`, 'good'); }; DONE.mxbr = () => {};
 ACT.mxhelp = (w, c, id) => { const v = w.chars.get(id); if (no(w, c) || !v || v === c || !held(w, v) || w.dist(c, v) > 3 || c.pg) return; w.progress(c, 'mxhelp', 1.5, id, `${v.n} 님 꺼내는 중`); w.snd('dig', v.x, v.z, v.y); };
 DONE.mxhelp = (w, c, id) => { const v = w.chars.get(id); if (!v || !held(w, v) || w.dist(c, v) > 3.4) return; v.rt = 0; gain(w, c, 20); w.note(v, `${c.n} 님이 꺼내 줬습니다.`, 'good'); w.snd('debris', v.x, v.z, v.y); };
 { const o = ACT.more; ACT.more = (w, c, i) => { if ((w.mor[i] || 0) > w.t + 1e6) return w.note(c, '다 캔 자리입니다. 땅속에 묻힌 것을 찾으세요.'); if (c.mxc) return full(w, c); return held(w, c) ? undefined : o(w, c, i); }; }
@@ -111,25 +111,25 @@ const pal = (w, c, id) => { const v = w.chars.get(id); return v && v !== c && !v
 ACT.mxo2 = (w, c, id) => { const v = pal(w, c, id); if (no(w, c) || !v || c.pg) return; if (c.o2 < SHARE + 20) return w.note(c, '나눠 줄 산소가 모자랍니다.', 'bad'); if (v.o2 > OMAX - 15) return w.note(c, '상대의 산소가 가득합니다.'); c.o2 = r2(c.o2 - SHARE); v.o2 = r2(Math.min(OMAX, v.o2 + SHARE)); w.snd('cool', v.x, v.z, v.y + 1); w.note(c, `${v.n} 님에게 산소 ${SHARE}초를 나눠 줬습니다.`, 'good'); w.note(v, `${c.n} 님이 산소 ${SHARE}초를 나눠 줬습니다.`, 'good'); };
 ACT.mxgive = (w, c, id) => { const v = pal(w, c, id); if (no(w, c) || !v || !(c.mxi > 0)) return; c.mxi--; v.mxi = (v.mxi || 0) + 1; w.snd('swap', v.x, v.z, v.y + 1); w.note(c, `${v.n} 님에게 얼음을 줬습니다.`, 'good'); w.note(v, `${c.n} 님이 얼음을 줬습니다. J를 누르면 산소가 됩니다.`, 'good'); };
 ACT.mxtank = (w, c) => { if (no(w, c) || !atShip(c) || w.mx.tk[c.id]) return; w.mx.tk = { ...w.mx.tk, [c.id]: 1 }; c.o2 = r2(Math.min(OMAX, (c.o2 || 0) + TANK)); w.snd('cool', c.x, c.z, c.y + 1); w.note(c, `예비 산소통을 달았습니다. 산소 +${TANK}초`, 'good'); };
-ACT.mxgen = (w, c, id) => { const e = nearEnt(w, c, id, 2.6); if (no(w, c) || e?.k !== 'mxg' || w.mx.gn || c.pg) return; w.progress(c, 'mxgen', 8, id, '산소 발생기 돌리는 중', { h: 'mxpan', mn: 3.5, lv: 2, o: { t: '산소 발생기' } }); w.snd('key', e.x, e.z, e.y + 1); };
+ACT.mxgen = (w, c, id) => { const e = touchEnt(w, c, id, 2.6); if (no(w, c) || e?.k !== 'mxg' || w.mx.gn || c.pg) return; w.progress(c, 'mxgen', 8, id, '산소 발생기 돌리는 중', { h: 'mxpan', mn: 3.5, lv: 2, o: { t: '산소 발생기' } }); w.snd('key', e.x, e.z, e.y + 1); };
 DONE.mxgen = (w, c, id) => { if (no(w, c) || w.mx.gn || !w.ents.has(id)) return; if ((c.hq ?? 1) <= 0) return w.note(c, '다시 꺼졌습니다.', 'bad'); w.mx.gn = 1; w.dirty = true; gain(w, c, 40); w.snd('power', GEN[0], GEN[1], 1); tell(w, `${c.n} 님이 버려진 기지의 산소 발생기를 살렸습니다. 안에 들어가면 산소가 찹니다.`, 'good'); };
 
 // ---------- 찾을 거리 ----------
 const reward = (w, c, r) => { const q = { r, by: c.n }; if (busyM(c)) drop(w, q, ...ahead(c)); else { c.mxc = q; c.w = 'hand'; } gain(w, c, 90); ping(w, c, 'bigwin'); w.emit('mxrd', { to: c.id, r }); };
 const ahead = c => [r2(c.x - Math.sin(c.yw) * 1.1), r2(c.z - Math.cos(c.yw) * 1.1)];
-const search = (k, a, kind, d, label, H) => { ACT[a] = (w, c, id) => { const e = nearEnt(w, c, id, 3); if (no(w, c) || e?.k !== k || e.d.op1 || c.pg) return; w.progress(c, a, d, id, label, H); w.snd(kind, e.x, e.z, e.y + 1); }; };
+const search = (k, a, kind, d, label, H) => { ACT[a] = (w, c, id) => { const e = touchEnt(w, c, id, 3); if (no(w, c) || e?.k !== k || e.d.op1 || c.pg) return; w.progress(c, a, d, id, label, H); w.snd(kind, e.x, e.z, e.y + 1); }; };
 search('mxs', 'mxsh', 'hatch', 7, '조종석 여는 중', { h: 'mxpan', mn: 3.5, lv: 3, o: { t: '비상 전원' } }); search('mxd', 'mxbd', 'cloth', 6, '먼지 터는 중', { h: 'mxbru', mn: 2.5, lv: 1 }); search('mxl', 'mxlk', 'key', 7, '서류함 번호 맞추는 중', { h: 'code', mn: 3.5, lv: 2 });
 const found = (w, c, id, k) => { const e = w.ents.get(id); if (no(w, c) || e?.k !== k || e.d.op1) return; if ((c.hq ?? 1) <= 0) return w.note(c, '열지 못했습니다. 다시 하세요.', 'bad'); e.d.op1 = 1; w.dirty = true; w.snd('door', e.x, e.z, e.y + 1); if (e.d.r) return reward(w, c, e.d.r); take(w, c, 'i', 2); };
 DONE.mxsh = (w, c, id) => found(w, c, id, 'mxs'); DONE.mxbd = (w, c, id) => found(w, c, id, 'mxd'); DONE.mxlk = (w, c, id) => found(w, c, id, 'mxl');
-ACT.mxst = (w, c, id) => { const e = nearEnt(w, c, id, 3); if (no(w, c) || e?.k !== 'mxt' || c.pg) return; if (c.mxc) return full(w, c); w.progress(c, 'mxst', 5, id, '뜨거운 돌 깨는 중', { h: 'mxdrl', mn: 2.6, lv: 3, o: { k: 'h' } }); w.snd('gisteam', e.x, e.z, e.y + .5); };
+ACT.mxst = (w, c, id) => { const e = touchEnt(w, c, id, 3); if (no(w, c) || e?.k !== 'mxt' || c.pg) return; if (c.mxc) return full(w, c); w.progress(c, 'mxst', 5, id, '뜨거운 돌 깨는 중', { h: 'mxdrl', mn: 2.6, lv: 3, o: { k: 'h' } }); w.snd('gisteam', e.x, e.z, e.y + .5); };
 DONE.mxst = (w, c, id) => { const e = w.ents.get(id); if (no(w, c) || e?.k !== 'mxt') return; const n = starV(w, e); w.kill(e); w.snd('orebreak', e.x, e.z, e.y); take(w, c, 's', n); };
-ACT.mxvt = (w, c, id) => { const e = nearEnt(w, c, id, 2.2); if (no(w, c) || e?.k !== 'mxp' || w.t - (c._mxV || -9) < 1.5 || c.pg) return; c._mxV = w.t; w.emit('mxfx', { k: 'vent', x: e.x, y: r2(e.y), z: e.z }); fling(w, c, -Math.sin(c.yw) * 8.4, 9.6, -Math.cos(c.yw) * 8.4, 1); };
+ACT.mxvt = (w, c, id) => { const e = touchEnt(w, c, id, 2.2); if (no(w, c) || e?.k !== 'mxp' || w.t - (c._mxV || -9) < 1.5 || c.pg) return; c._mxV = w.t; w.emit('mxfx', { k: 'vent', x: e.x, y: r2(e.y), z: e.z }); fling(w, c, -Math.sin(c.yw) * 8.4, 9.6, -Math.cos(c.yw) * 8.4, 1); };
 
 // ---------- 나르기 ----------  c.mxc 두 손에 든 물건 { r 종류, by 찾은 사람, st 전시장에서 훔침 }
 export function drop(w, q, x, z, y) { const L = [...w.ents.values()].filter(e => e.k === 'mxo'); if (L.length > 27) w.kill(L[0]); return w.spawn('mxo', r2(x), r2(y ?? (mnz(z) ? moonY(x, z) : 0)), r2(z), r2(rnd(6.28)), 0, { ...q, dp: mnz(z) ? undefined : 1, t: r2(w.t) }); }
 const homeO = (w, x, z) => { const p = !mnz(z) && propAt(x, z)?.id; return p && w.pr[p]?.o ? p : ''; };
 ACT.mxpick = (w, c, id) => {
-  const e = nearEnt(w, c, id, 3); if (!e || !up(c) || held(w, c) || c.pg) return; if (e.k === 'mxb') { w.kill(e); return take(w, c, 's', e.d.n); } if (e.k !== 'mxo') return; if (busyM(c)) return full(w, c);
+  const e = touchEnt(w, c, id, 3); if (!e || !up(c) || held(w, c) || c.pg) return; if (e.k === 'mxb') { w.kill(e); return take(w, c, 's', e.d.n); } if (e.k !== 'mxo') return; if (busyM(c)) return full(w, c);
   c.mxc = { r: e.d.r, by: e.d.by, ...(e.d.st ? { st: 1 } : {}) }; c.w = 'hand'; w.kill(e); w.snd('grabm', c.x, c.z, c.y + 1); const p = homeO(w, e.x, e.z); if (p && !mate(w, c, p)) { w.crime(c, '절도', 80); w.alarm(w.pr[p].o, `누가 ${nameO(e.d)}를 들고 갑니다!`); }
 };
 ACT.mxdrop = (w, c) => { const q = c.mxc; if (!q) return; const p = mnz(c.z) ? ahead(c) : (a => [a.x, a.z])(w.ahead(c, c.yw, .9)); c.mxc = null; drop(w, q, p[0], p[1], mnz(c.z) ? undefined : r2(c.y + .3)); w.snd('placem', c.x, c.z, c.y); };
@@ -153,7 +153,7 @@ ACT.mxgo = (w, c) => {
 };
 ACT.mxload = (w, c) => { if (no(w, c) || !atShip(c) || !c.mxc) return; const m = w.mx; if (m.ld.l.includes(c.id)) return; count(w); if (freeS(w) < 1) return w.note(c, '자리가 없습니다. 사람과 짐을 합쳐 여섯 자리입니다.', 'bad'); m.cg = [...m.cg, { ...c.mxc, o: c.id }]; c.mxc = null; w.dirty = true; w.snd('placem', LANDER[0], LANDER[1] + 2, 1); w.note(c, `착륙선에 실었습니다. ${count(w)}/${SEATS}자리`, 'good'); };
 ACT.mxunl = (w, c) => { if (no(w, c) || !atShip(c) || !w.mx.cg.length) return; if (busyM(c) || w.mx.ld.l.includes(c.id)) return full(w, c); const m = w.mx, { o: _, ...q } = m.cg.at(-1); m.cg = m.cg.slice(0, -1); c.mxc = q; c.w = 'hand'; w.dirty = true; w.snd('grabm', c.x, c.z, c.y + 1); };
-{ const o = ACT.board; ACT.board = (w, c, ...r) => { const s = spot(c, 'rocket', 5); if (s?.moon) return w.mb || !w.mx ? o(w, c, ...r) : ACT.mxgo(w, c); const f = w.fly; if (HOOK.mbno?.(w, c)) return; if (c.mxc) return w.note(c, '물건을 내려놓고 타세요.', 'bad'); if (f?.s === 1 && f.fa && f.id !== c.id && !c.bot && !c.brd) { if (c.m < f.fa) return w.note(c, `로켓 표가 ${money(f.fa)}입니다.`, 'bad'); o(w, c, ...r); if (c.brd) { c.m -= f.fa; f.fe = { ...f.fe, [c.id]: f.fa }; w.dirty = true; } return; } return o(w, c, ...r); }; }
+{ const o = ACT.board; ACT.board = (w, c, ...r) => { const s = w.atSpot(c, 'rocket', 5); if (s?.moon) return w.mb || !w.mx ? o(w, c, ...r) : ACT.mxgo(w, c); const f = w.fly; if (HOOK.mbno?.(w, c)) return; if (c.mxc) return w.note(c, '물건을 내려놓고 타세요.', 'bad'); if (f?.s === 1 && f.fa && f.id !== c.id && !c.bot && !c.brd) { if (c.m < f.fa) return w.note(c, `로켓 표가 ${money(f.fa)}입니다.`, 'bad'); o(w, c, ...r); if (c.brd) { c.m -= f.fa; f.fe = { ...f.fe, [c.id]: f.fa }; w.dirty = true; } return; } return o(w, c, ...r); }; }
 { const o = ACT.unboard; ACT.unboard = (w, c, ...r) => { const f = w.fly, b = c.brd; o(w, c, ...r); if (b && !c.brd && f?.fe?.[c.id]) { c.m += f.fe[c.id]; const q = { ...f.fe }; delete q[c.id]; f.fe = q; } }; }
 const paidM = c => { const q = c.mq; return !q ? 0 : q.pd ?? (q.s?.fuel ? 150000 : 0) + (q.s?.suit ? 80000 : 0) + (q.go ? 150000 : 0); }; export const leftM = c => Math.max(0, paidM(c) - (c.mq?.bk || 0));
 const pays = (k, when = () => 1) => { const o = ACT[k]; ACT[k] = (w, c, ...r) => { const a = c.m, p = paidM(c), g = when(c), was = !!c.mq; o(w, c, ...r); if (!c.mq) return; if (!was) c.mq = { ...c.mq, pd: 0 }; else if (g && c.m < a) c.mq = { ...c.mq, pd: Math.round(p + a - c.m) }; }; };
@@ -169,12 +169,12 @@ export function depart(w, L) { // 떠난다. 실은 짐은 발사장에 내려�
 
 // ---------- 지구에서 쓰는 곳 ----------
 const bank = (w, c) => { const v = Math.min(BACK, leftM(c)); if (v <= 0) return 0; c.m += v; c.mq = { ...c.mq, pd: paidM(c), bk: (c.mq.bk || 0) + v }; return v; }; // 들인 돈 돌려받기
-const sci = c => spot(c, 'scient', 4.5);
-ACT.mxsell = (w, c) => { const q = c.mxc; if (!q || !sci(c)) return; if (q.st) return w.note(c, '"전시장에서 없어진 물건이네요. 못 삽니다."', 'bad'); const v = worthO(q); c.mxc = null; c.m += v; const b = q.r === 'iron' ? 0 : bank(w, c); ping(w, c, 'bigwin'); gain(w, c, 40); w.note(c, `${nameO(q)} ${money(v)}에 넘겼습니다.${b ? ` 연구소가 달에 들인 돈 ${money(b)}도 돌려줬습니다.` : ''}`, 'big'); };
-ACT.mxshow = (w, c, id) => { const e = nearEnt(w, c, id, 3), q = c.mxc; if (e?.k !== 'mxc' || !q || !up(c)) return; if (q.r === 'iron') return w.note(c, '발굴품만 전시합니다.', 'bad'); if (q.st) return w.note(c, '"전시장에서 없어진 물건이네요."', 'bad'); if (e.d.r && e.d.n > 0) return w.note(c, '이미 전시 중입니다. 다른 자리에 놓으세요.', 'bad'); e.d = { r: q.r, by: c.n, o: c.id, n: VISITN, t: r2(w.t) }; c.mxc = null; c.m += SHOWV; const b = bank(w, c); w.dirty = true; ping(w, c, 'bigwin'); gain(w, c, 80); w.note(c, `${nameO(q)}를 전시했습니다. ${money(SHOWV)}, 월급날마다 관람료 ${money(VISIT)}${b ? `. 연구소가 달에 들인 돈 ${money(b)}도 돌려줬습니다` : ''}`, 'big'); w.all(`${c.n} 님이 달에서 가져온 ${nameO(q)}를 발사장에 전시했습니다.`, 'ev'); };
-ACT.mxrob = (w, c, id) => { const e = nearEnt(w, c, id, 3); if (e?.k !== 'mxc' || !e.d.r || !up(c) || c.pg || w.gov(c)) return; if (e.d.o === c.id) return; if (busyM(c)) return full(w, c); w.progress(c, 'mxrob', 9, id, '전시대 뜯는 중', { h: 'pry', mn: 5, lv: 3 }); w.alarm(e.d.o, '누가 내가 전시한 발굴품을 훔치고 있습니다!'); w.snd('im_metal', e.x, e.z); w.crime(c, '전시품 절도', 100); };
-DONE.mxrob = (w, c, id) => { const e = w.ents.get(id); if (e?.k !== 'mxc' || !e.d.r || busyM(c) || !nearEnt(w, c, id, 3)) return; c.mxc = { r: e.d.r, by: e.d.by, st: 1 }; c.w = 'hand'; e.d = {}; w.dirty = true; w.snd('glass', e.x, e.z); w.crime(c, '전시품 절도', 140, 1); w.note(c, `${nameO(c.mxc)}를 훔쳤습니다. 암시장에서 삽니다.`, 'big'); };
-ACT.mxfen = (w, c) => { const q = c.mxc; if (!q || q.r === 'iron' || !spot(c, 'bm', 4.5) || w.gov(c)) return; c.mxc = null; c.m += FENCED; ping(w, c, 'cash'); w.note(c, `${nameO(q)}를 ${money(FENCED)}에 넘겼습니다.`, 'good'); };
+const sci = (w, c) => w.atSpot(c, 'scient', 4.5);
+ACT.mxsell = (w, c) => { const q = c.mxc; if (!q || !sci(w, c)) return; if (q.st) return w.note(c, '"전시장에서 없어진 물건이네요. 못 삽니다."', 'bad'); const v = worthO(q); c.mxc = null; c.m += v; const b = q.r === 'iron' ? 0 : bank(w, c); ping(w, c, 'bigwin'); gain(w, c, 40); w.note(c, `${nameO(q)} ${money(v)}에 넘겼습니다.${b ? ` 연구소가 달에 들인 돈 ${money(b)}도 돌려줬습니다.` : ''}`, 'big'); };
+ACT.mxshow = (w, c, id) => { const e = touchEnt(w, c, id, 3), q = c.mxc; if (e?.k !== 'mxc' || !q || !up(c)) return; if (q.r === 'iron') return w.note(c, '발굴품만 전시합니다.', 'bad'); if (q.st) return w.note(c, '"전시장에서 없어진 물건이네요."', 'bad'); if (e.d.r && e.d.n > 0) return w.note(c, '이미 전시 중입니다. 다른 자리에 놓으세요.', 'bad'); e.d = { r: q.r, by: c.n, o: c.id, n: VISITN, t: r2(w.t) }; c.mxc = null; c.m += SHOWV; const b = bank(w, c); w.dirty = true; ping(w, c, 'bigwin'); gain(w, c, 80); w.note(c, `${nameO(q)}를 전시했습니다. ${money(SHOWV)}, 월급날마다 관람료 ${money(VISIT)}${b ? `. 연구소가 달에 들인 돈 ${money(b)}도 돌려줬습니다` : ''}`, 'big'); w.all(`${c.n} 님이 달에서 가져온 ${nameO(q)}를 발사장에 전시했습니다.`, 'ev'); };
+ACT.mxrob = (w, c, id) => { const e = touchEnt(w, c, id, 3); if (e?.k !== 'mxc' || !e.d.r || !up(c) || c.pg || w.gov(c)) return; if (e.d.o === c.id) return; if (busyM(c)) return full(w, c); w.progress(c, 'mxrob', 9, id, '전시대 뜯는 중', { h: 'pry', mn: 5, lv: 3 }); w.alarm(e.d.o, '누가 내가 전시한 발굴품을 훔치고 있습니다!'); w.snd('im_metal', e.x, e.z); w.crime(c, '전시품 절도', 100); };
+DONE.mxrob = (w, c, id) => { const e = w.ents.get(id); if (e?.k !== 'mxc' || !e.d.r || busyM(c) || !touchEnt(w, c, id, 3)) return; c.mxc = { r: e.d.r, by: e.d.by, st: 1 }; c.w = 'hand'; e.d = {}; w.dirty = true; w.snd('glass', e.x, e.z); w.crime(c, '전시품 절도', 140, 1); w.note(c, `${nameO(c.mxc)}를 훔쳤습니다. 암시장에서 삽니다.`, 'big'); };
+ACT.mxfen = (w, c) => { const q = c.mxc; if (!q || q.r === 'iron' || !w.atSpot(c, 'bm', 4.5) || w.gov(c)) return; c.mxc = null; c.m += FENCED; ping(w, c, 'cash'); w.note(c, `${nameO(q)}를 ${money(FENCED)}에 넘겼습니다.`, 'good'); };
 { const o = HOOK.payday; HOOK.payday = (w, c) => { o?.(w, c); if (c.bot) return; let n = 0; for (const e of w.ents.values()) if (e.k === 'mxc' && e.d.r && e.d.o === c.id && e.d.n > 0) { e.d.n--; n++; } if (n) { c.m += VISIT * n; w.note(c, `달 발굴품 관람료 +${money(VISIT * n)}`, 'good'); } }; }
 
 // ---------- 매 틱 ----------

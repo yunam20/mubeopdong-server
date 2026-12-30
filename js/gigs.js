@@ -62,9 +62,11 @@ BJOB.gig = (B, w, c) => {
   if (B.path || w.t < B.strollT || !p.gig.fa) return;
   B.strollT = w.t + 24;
   const [x, z] = p.gig.fa;
-  if (D2(c, x, z) > 3) return;
+  if (D2(c, x, z) > 3 || zone(c.z) !== zone(z)) return;
   const q = D2(c, x, z) < .75 ? near1(w, x, z, 2.2, .45, 1.4) : [x, z];
-  if (q && clearWalk(c.x, c.z, ...q, w.dyn)) B.go(...q);
+  if (!q) return;
+  const route = B.route(...q, {});
+  if (route?.every(step => step.door < 0 && D2(step, x, z) < 3.6)) B.leg(...q, null, 0, {}, route);
 };
 const idle = b => b.bot === 1 && b.ai && up(b) && !b.ai.job && !b.ai.gc && !b.pg && !b.vh && !b.tmp && !b.zb && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st;
 
@@ -227,7 +229,7 @@ export const K = {
   // 추격: 달아나는 사람을 붙잡는다
   chase: {
     on(w, c, _, S) { const o = cast(w, _, S.p)[0], q = o ? [o.x, o.z, o.n] : at(w, c, _, S), f = o || arrive(w, c, _, { look: 'thief', ...S }, S.p, q[0], q[1]); _.cast['*'] = [f.id]; _.tl = f.id; _.run = 0; _.hs = 0; if (o) { f.em = ''; f.st = null; f.ai.path = null; f.ai.hurtBy = 0; if (D2(c, f.x, f.z) < 14) { _.run = w.t; _.hs = w.t + 2.2; f.ai.md = 'run'; f.ai.pts = POI; w.say(f, pick(S.cry || ['튀어!', '잡을 수 있으면 잡아 봐!']), 'yell'); } } mark(w, c, { x: q[0], z: q[1], n: f.n, v: '', f: f.id, no: 1 }); dist(_, c, q[0], q[1]); _.est += 14; say(w, c, `${f.n} 붙잡기`); },
-    tick(w, c, _, S, dt) { const f = w.chars.get(_.tl); if (!f) return fail(w, c, '놓쳤습니다.'); const d = D2(c, f.x, f.z); c.wk.x = r2(f.x); c.wk.z = r2(f.z); if (!_.run) { if (d < 9 && w.sees(f, c)) { _.run = w.t; f.ai.md = 'run'; f.ai.pts = POI; w.say(f, pick(['튀어!', '잡을 수 있으면 잡아 봐!', '아 걸렸다']), 'yell'); w.snd('whistle', c.x, c.z); } return; } if (d < 1.9 && w.t > _.hs && Math.abs(c.y - f.y) < 1.4) { f.ai.path = null; f.ai.md = 'stand'; f.em = 'hands'; f.fl = 0; w.say(f, pick(S.got || ['아 알았어요, 놔요!', '숨차서 못 뛰겠다', '제가 졌습니다'])); w.snd('swap', f.x, f.z); _.last = [f.x, f.z, f.n]; if (S.keep) { c.gig.f2 = f.id; } return next(w, c, Math.max(.45, 1 - (w.t - _.run) / 60)); } if (d > 45 || w.t - _.run > 75) fail(w, c, '달아났습니다.'); },
+    tick(w, c, _, S, dt) { const f = w.chars.get(_.tl); if (!f) return fail(w, c, '놓쳤습니다.'); const d = D2(c, f.x, f.z); c.wk.x = r2(f.x); c.wk.z = r2(f.z); if (!_.run) { if (d < 9 && w.sees(f, c)) { _.run = w.t; f.ai.md = 'run'; f.ai.pts = POI; w.say(f, pick(['튀어!', '잡을 수 있으면 잡아 봐!', '아 걸렸다']), 'yell'); w.snd('whistle', c.x, c.z); } return; } if (d < 1.9 && w.t > _.hs && Math.abs(c.y - f.y) < 1.4 && w.reach(c, f)) { f.ai.path = null; f.ai.md = 'stand'; f.em = 'hands'; f.fl = 0; w.say(f, pick(S.got || ['아 알았어요, 놔요!', '숨차서 못 뛰겠다', '제가 졌습니다'])); w.snd('swap', f.x, f.z); _.last = [f.x, f.z, f.n]; if (S.keep) { c.gig.f2 = f.id; } return next(w, c, Math.max(.45, 1 - (w.t - _.run) / 60)); } if (d > 45 || w.t - _.run > 75) fail(w, c, '달아났습니다.'); },
   },
   // 싸움: 상대를 쓰러뜨리거나(경찰은 붙잡거나). play6 의 싸움 규칙을 그대로 쓴다
   fight: {

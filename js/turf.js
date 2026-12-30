@@ -70,7 +70,7 @@ export function start(w, i, g, by, npc) {
 function help(w, i, s) { const f = s.f; for (const g of [f.g, f.d]) { const L = members(w, g).filter(b => idle(b) && near(w, b, i, 150)), on = members(w, g).filter(b => b.bot && b.ai?.job === 'war' && b.ai.wi === i).length; if (L.length + on < 2) L.push(...members(w, g).filter(b => !L.includes(b) && b.bot === 1 && b.ai && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.foe && !b.ai.raidP && b.ai.job !== 'war' && !b.ai.own && !mine2(b) && near(w, b, i, 150))); send(w, L, i, Math.max(0, (f.nb && g === f.d ? 1 : 3) - on), TF.len); } }
 function end(w, i, how) { // win 뺏음, def 지킴, cop 경찰이 말림, off 물러남
   const s = zs(w, i), A = AREAS[i], f = s.f, W = H(w).z[A.id] || { who: {} }; delete s.f; s.tr = r2(w.t + TF.rest); s.x = 0; for (const g of [f.g, f.d]) if (w.ag?.[g]?.[0] === i) delete w.ag[g]; for (const k of ['tfh', 'tfa']) dismiss(w, k + i);
-  for (const c of w.chars.values()) if (c.pg?.k === 'tpaint' && c.pg.a[0] === i || c.pg?.k === 'tstop') c.pg = null; for (const g of [f.g, f.d]) for (const b of members(w, g)) if (b.bot && b.ai?.job === 'war' && b.ai.wi === i) { b.ai.job = null; b.ai.wait = 1; }
+  for (const c of w.chars.values()) if (c.pg?.k === 'tpaint' && c.pg.a[0] === i || c.pg?.k === 'tstop' && c.pg.a === i) c.pg = null; for (const g of [f.g, f.d]) for (const b of members(w, g)) if (b.bot && b.ai?.job === 'war' && b.ai.wi === i) { b.ai.job = null; b.ai.wait = 1; }
   const D = members(w, f.d), G = members(w, f.g); if (how === 'win') return; if (s.g) s.p = 100; const [x, z] = flagAt(w, i); w.snd('win', x, z);
   if (how === 'cop') { tell(w, [...D, ...G], `경찰이 ${A.n} 싸움을 말렸습니다. ${TF.rest / 60}분 동안 못 싸웁니다.`, 'bad'); return; }
   if (!s.g) return tell(w, [...D, ...G], `시간이 다 됐습니다. ${josa(A.n, '은')} 주인 없는 구역이 됐습니다.`, 'big'); const R = D.some(c => !c.bot && (W.who[c.id] || 0) >= 15) && paid(w, s);
@@ -120,16 +120,16 @@ function take(w, A, i, g, L) {
 
 // ---------- 경찰: 말리기 ----------  깃발 둘레에서 갱단을 다 쫓아낸 뒤에 할 수 있다. 싸우던 사람은 수배된다
 export const crowd = (w, i) => [...w.chars.values()].filter(c => alive(c) && (GANGS[c.gg] || c.tfa) && near(w, c, i, 6.5));
-ACT.tstop = (w, c, i) => { const s = zs(w, num(i, 0, 99)); if (!s?.f || !w.cop(c) || c.pg || !near(w, c, i, FLR)) return; if (crowd(w, i).length) return w.note(c, '깃발 둘레에 갱단이 남아 있습니다. 먼저 쫓아내거나 체포하세요.', 'bad'); w.progress(c, 'tstop', 6, i, '싸움 말리는 중'); w.say(c, pick(['다들 총 내려놓으세요!', '여기서 끝냅시다. 해산!', '경찰입니다. 집에 가세요!']), 'yell'); };
+ACT.tstop = (w, c, i) => { const s = Number.isInteger(i) && zs(w, i); if (!s?.f || !w.cop(c) || c.pg || !near(w, c, i, FLR)) return; if (crowd(w, i).length) return w.note(c, '깃발 둘레에 갱단이 남아 있습니다. 먼저 쫓아내거나 체포하세요.', 'bad'); w.progress(c, 'tstop', 6, i, '싸움 말리는 중'); w.say(c, pick(['다들 총 내려놓으세요!', '여기서 끝냅시다. 해산!', '경찰입니다. 집에 가세요!']), 'yell'); };
 DONE.tstop = (w, c, i) => {
-  const s = zs(w, i); if (!s?.f || !w.cop(c) || crowd(w, i).length) return; const f = s.f, L = [...w.chars.values()].filter(q => (q.gg === f.g || q.gg === f.d) && near(w, q, i, 30) && w.sees(c, q)), R = !c.bot && paid(w, s); end(w, i, 'cop'); for (const q of L) w.crime(q, '패싸움', 120, 1);
+  const s = zs(w, i); if (!s?.f || !w.cop(c) || !near(w, c, i, FLR) || crowd(w, i).length) return; const f = s.f, L = [...w.chars.values()].filter(q => (q.gg === f.g || q.gg === f.d) && near(w, q, i, 30) && w.sees(c, q)), R = !c.bot && paid(w, s); end(w, i, 'cop'); for (const q of L) w.crime(q, '패싸움', 120, 1);
   if (R) { c.m += 90; gain(w, c, 50); track(w, c, 'zone'); skill(w, c, 2); } w.note(c, `${AREAS[i].n} 싸움을 말렸습니다.${R ? ' +$90' : ''}${L.length ? ` 싸우던 ${L.length}명이 수배됐습니다.` : ''}`, 'big'); ping(w, c, 'win');
 };
 
 // ---------- 구역 물건 ----------
 export const boxWait = (w, c, i) => { const id = AREAS[i].id, s = zs(w, i); return Math.max(0, Math.ceil((id === 'beach' ? s?.cr || 0 : c.tfu?.[id] || 0) - w.t)); };
 ACT.tuse = (w, c, i) => {
-  i = num(i, 0, 99); const A = AREAS[i], s = zs(w, i), P = A && PERK[A.id]; if (!P || !s || !GJ(c.j) || !alive(c) || c.pg || !near(w, c, i, 9)) return; const mine = s.g === c.gg; if (!mine && A.id !== 'beach') return w.note(c, `${s.g ? GANGS[s.g].n : '아무'} 갱단${s.g ? '만' : '도 아직 못'} 쓰는 물건입니다.`, 'bad');
+  if (!Number.isInteger(i)) return; const A = AREAS[i], s = zs(w, i), P = A && PERK[A.id]; if (!P || !s || !GJ(c.j) || !alive(c) || c.pg || !near(w, c, i, 9)) return; const mine = s.g === c.gg; if (!mine && A.id !== 'beach') return w.note(c, `${s.g ? GANGS[s.g].n : '아무'} 갱단${s.g ? '만' : '도 아직 못'} 쓰는 물건입니다.`, 'bad');
   if (s.f) return w.note(c, '싸움이 끝난 뒤에 쓸 수 있습니다.', 'bad'); const q = boxWait(w, c, i); if (q) return w.note(c, `${q}초 뒤에 쓸 수 있습니다.`, 'bad'); if (A.id === 'beach') return w.progress(c, 'tuse', mine ? 2 : 6, i, mine ? '상자 여는 중' : '상자 훔치는 중'); if (USE[A.id](w, c, s, i) === false) return; if (A.id !== 'plaza') c.tfu = { ...c.tfu, [A.id]: Math.ceil(w.t + TF.cd) }; ping(w, c, 'grab');
 };
 DONE.tuse = (w, c, i) => { const s = zs(w, i); if (s && !boxWait(w, c, i) && !s.f) { s.cr = Math.ceil(w.t + 240); USE.beach(w, c, s, i); } };
@@ -160,7 +160,7 @@ function posts2(w) { // 사람이 가까이 있거나 싸울 때만 세워 둔�
   for (const g of squad(w, 'tfe')) { const c = w.chars.get(g.fol); if (!c || !(g.tfu2 > w.t) || c.gg !== g.tfg || c.ja > 0) w.removeChar(g); }
 }
 ACT.tbuild = (w, c, i, k) => { // 두목이 돈을 써서 지킨다
-  i = num(i, 0, 99); const s = zs(w, i), K = Object.hasOwn(WORK, k) && WORK[k]; if (!s || !K || c.j !== 'mobboss') return; if (s.g !== c.gg) return w.note(c, '우리 구역에만 할 수 있습니다.', 'bad'); if (s.f) return w.note(c, '싸우는 중에는 못 합니다. 미리 해 두세요.', 'bad');
+  if (!Number.isInteger(i)) return; const s = zs(w, i), K = Object.hasOwn(WORK, k) && WORK[k]; if (!s || !K || c.j !== 'mobboss') return; if (s.g !== c.gg) return w.note(c, '우리 구역에만 할 수 있습니다.', 'bad'); if (s.f) return w.note(c, '싸우는 중에는 못 합니다. 미리 해 두세요.', 'bad');
   if (k === 'guard') { if ((s.n || 0) >= TF.gmax) return w.note(c, `한 구역에 ${TF.gmax}명까지 세울 수 있습니다.`, 'bad'); if (AREAS.reduce((n, a) => n + (w.ar[a.id]?.g === c.gg ? w.ar[a.id].n || 0 : 0), 0) >= TF.gall) return w.note(c, `부하는 모두 ${TF.gall}명까지입니다.`, 'bad'); } else if (s[k]) return w.note(c, '이미 해 뒀습니다.', 'bad'); if (!spend(w, c, K.p)) return;
   if (k === 'guard') s.n = (s.n || 0) + 1; else s[k] = 1; ping(w, c, 'grab'); w.note(c, `${AREAS[i].n}: ${k === 'guard' ? `부하 ${s.n}명이 지킵니다.` : K.n + (k === 'bar' ? '를 세웠습니다.' : '을 했습니다.')}`, 'good');
 };

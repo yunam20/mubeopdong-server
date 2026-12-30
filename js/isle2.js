@@ -18,14 +18,14 @@ export const locked = w => w.isl.p === 4 && !w.dr[LK].o; // 소등 12초 뒤 감
 // ---------- 압수품 ---------- 섬에 올 때 빼앗긴 것. 형기를 채우면 끝이고, 달아나면서 창고에 들러야 되찾는다
 X.seize = (w, c, old) => { const q = c._isq ||= { w: {}, b: 0 }; for (const k in c._cf || {}) q.w[k] = c._cf[k]; c._cf = null; q.b += c._cb || 0; c._cb = 0; tell(c); void old; void w; };
 const tell = c => { const q = c._isq; set(c, { cf: q ? Object.keys(q.w).length : 0, cb: q ? Math.round(q.b) : 0 }); };
-X.strip = (w, c) => { // 다시 잡히면 되찾은 것도 도로 빼앗긴다
+X.strip = HOOK.relock = (w, c) => { // 다시 잡히면 되찾은 것도 도로 빼앗긴다
   const G = c._iqg; if (c.inv.baton && c._ibt) { delete c.inv.baton; c._ibt = 0; } if (!G) return; const q = c._isq ||= { w: {}, b: 0 }; for (const k of G.k) if (c.inv[k]) { q.w[k] = [c.inv[k], c.am[k] || 0]; delete c.inv[k]; delete c.am[k]; } if (c.bagv) { q.b += c.bagv; w.tr += c.bagv; c.bagv = 0; } c._iqg = null; tell(c);
 };
 ACT.iqdoor = (w, c) => { const q = c.il, S = w.isl; if (!q || c.pg || q.so || !near(c, QDOOR, 2.2) || H(w).wo > w.t || S.rt) return; if (S.p !== 4) return no(w, c, '낮에는 교도관이 지나다닙니다.'); if (q.it !== 'knife') return no(w, c, '자물쇠를 비틀 것이 없습니다. 식칼이면 됩니다.'); w.progress(c, 'iqd', 6, 0, '창고 자물쇠 비트는 중', { h: 'pry', mn: 3.4, lv: 3 }); };
 DONE.iqd = (w, c) => { if (!c.il || !near(c, QDOOR, 2.8)) return; if ((c.hq ?? .8) < .4) { w.snd('im_metal', ...QDOOR); hark(w, ...QDOOR); return no(w, c, '미끄러졌습니다. 쇳소리가 크게 났습니다.'); } H(w).wo = w.t + 40; w.snd('open', ...QDOOR); ok(w, c, '창고가 열렸습니다. 40초 뒤에 다시 잠깁니다.'); };
 ACT.iqget = (w, c) => { const q = c.il; if (!q || c.pg || q.so || !near(c, QSPOT, 2.4) || !(q.gr || q.es)) return; if (!(q.cf || q.cb)) return w.note(c, '내 이름이 적힌 상자는 비어 있습니다.'); w.progress(c, 'iqg', 3, 0, '내 물건 챙기는 중'); };
 DONE.iqg = (w, c) => {
-  const q = c._isq; if (!c.il || !q || !near(c, QSPOT, 2.8)) return; const L = Object.keys(q.w), b = Math.min(Math.round(q.b), Math.max(0, Math.floor(w.tr))); for (const k of L) { c.inv[k] ||= q.w[k][0]; c.am[k] = Math.max(c.am[k] || 0, q.w[k][1]); } if (b > 0) { c.bagv = (c.bagv || 0) + b; w.tr -= b; } c._iqg = { k: [...(c._iqg?.k || []), ...L] }; c._isq = null; tell(c); w.snd('open', c.x, c.z); ping(w, c, 'good');
+  const q = c._isq; if (!c.il || c.il.so || !(c.il.gr || c.il.es) || !q || !near(c, QSPOT, 2.8)) return; const L = Object.keys(q.w), b = Math.min(Math.round(q.b), Math.max(0, Math.floor(w.tr))); for (const k of L) { c.inv[k] ||= q.w[k][0]; c.am[k] = Math.max(c.am[k] || 0, q.w[k][1]); } if (b > 0) { c.bagv = (c.bagv || 0) + b; w.tr -= b; } c._iqg = { k: [...(c._iqg?.k || []), ...L] }; c._isq = null; tell(c); w.snd('open', c.x, c.z); ping(w, c, 'good');
   ok(w, c, `되찾았습니다: ${[...L.slice(0, 3).map(k => WEAPONS[k].n), ...(L.length > 3 ? [`그 밖에 ${L.length - 3}개`] : []), ...(b > 0 ? [`돈 자루 ${money(b)}`] : [])].join(', ')}. 붙잡히면 다시 빼앗깁니다.`);
 };
 

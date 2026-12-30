@@ -122,7 +122,7 @@ DONE.mstop = (w, c, id) => { const t = by3(w, c, id, 4.5); if (!t || !calling(t)
 
 // ---------- 살리기 ----------
 ACT.msave = (w, c, id) => {
-  const t = by3(w, c, id); if (!t || c.j !== 'medic' || c.pg || !calling(t)) return; if (t.hlp.s === 2) return w.note(c, '다른 의사가 치료하고 있습니다.'); const k = t.hlp.w, P = play(k); t.hlp.s = 2; t.hlp.by = c.id; t.hlp.dn = c.n; t.hlp.hg = undefined; delete t.hlp.hg; t._fz = 40;
+  const t = by3(w, c, id); if (!t || c.j !== 'medic' || c.pg || !calling(t)) return; if (t.hlp.s === 2) return w.note(c, '다른 의사가 치료하고 있습니다.'); const k = t.hlp.w, P = play(k); t.hlp.s = 2; t.hlp.by = c.id; t.hlp.dn = c.n; t.hlp.hg = undefined; delete t.hlp.hg; t._rescueLeft = 40;
   w.progress(c, 'msave', c.bot ? 5 : 6, id, `${HURTS[k].n} 치료 중`, { ...P, lv: 2 }); w.snd('cloth', t.x, t.z);
 };
 ACT.mhag = (w, c, id) => { const t = w.chars.get(id), H = calling(t) && t.hlp; if (!H || c.j !== 'medic' || H.by !== c.id && w.dist(c, t) > MD.near || H.hgd) return; const p = H.p + 50; H.hgd = 1; if (t.bot) { if (Math.random() < .5) { H.p += 30; w.note(c, `${t.n} 님이 ${money(H.p)}까지 내겠다고 합니다.`, 'good'); } else w.note(c, `${t.n} 님은 그럴 돈이 없다고 합니다.`, 'bad'); return; } H.hg = { p, by: c.id }; ping(w, t, 'notice'); w.note(c, `${money(p)}를 달라고 했습니다.`); };
@@ -135,13 +135,13 @@ DONE.msave = (w, c, id) => {
   const R = c._svl ||= {}; if (!foe && human(c) && !(R[id] > w.t)) { R[id] = w.t + 600; gain(w, c, 18); track(w, c, 'heal', 40); skill(w, c); }
 };
 export function revive(w, t, q = .85) {
-  const H = t.hlp; t.ko = 0; t.hlp = null; t.hp = Math.round(30 + 20 * q); t.ar = 0; t.hcd = Math.max(t.hcd || 0, Math.ceil(w.t + 30)); t.hot = Math.max(t.hot || 0, Math.ceil(w.t + 10)); t.gr = w.t + 3; t.em = ''; t._svT = w.t; if (t.ai) t.ai.reset(); w.snd('cloth', t.x, t.z);
+  const H = t.hlp; t._rescueLeft = t._hb = t._kt = null; t.ko = 0; t.hlp = null; t.hp = Math.round(30 + 20 * q); t.ar = 0; t.hcd = Math.max(t.hcd || 0, Math.ceil(w.t + 30)); t.hot = Math.max(t.hot || 0, Math.ceil(w.t + 10)); t.gr = w.t + 3; t.em = ''; t._svT = w.t; if (t.ai) t.ai.reset(); w.snd('cloth', t.x, t.z);
   const got = []; for (const id of H?.d || []) { const e = w.ents.get(id); if (!e || D2(e, t.x, t.z) > 9) continue; if (e.k === 'cash') { t.m += e.d.v; got.push(money(e.d.v)); } else continue; w.kill(e); }
   for (const [k, a, j] of t._ls || []) if (WEAPONS[k]) { if (!t.inv[k]) t.inv[k] = j; if (a) t.am[k] = Math.max(t.am[k] || 0, a); got.push(WEAPONS[k].n); } t._ls = null;
   if (got.length) w.note(t, `떨어뜨린 것을 챙겼습니다: ${got.join(', ')}`, 'good'); if (q < .55) side(w, t);
 }
 export const side = (w, t, k = pick(Object.keys(SIDE))) => { t.sef = { k, u: r2(w.t + SIDE[k].s) }; t._hcT = w.t + 2; if (!t.bot) w.note(t, `치료가 엉성했습니다. ${SIDE[k].n} ${SIDE[k].s}초`, 'bad'); return k; };
-{ const o = HOOK.wake; HOOK.wake = (w, c) => { o?.(w, c); c._ls = null; const H = c.hlp; c.hlp = null; if (!H || H.s < 0 || c.bot) return; auto(w, H, 1); if (c.wn) { c.wn = 0; clear(w, c); c.wkT = w.t + 3; } else if (c._g) fail(w, c, '일을 끝내지 못했습니다.'); }; }
+{ const o = HOOK.wake; HOOK.wake = (w, c) => { o?.(w, c); c._rescueLeft = c._hb = c._kt = c._ls = null; const H = c.hlp; c.hlp = null; if (!H || H.s < 0 || c.bot) return; auto(w, H, 1); if (c.wn) { c.wn = 0; clear(w, c); c.wkT = w.t + 3; } else if (c._g) fail(w, c, '일을 끝내지 못했습니다.'); }; }
 
 // ---------- 주민이 하는 일 ----------
 const idle = b => b.bot === 1 && b.ai && up(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !b.tfg && !(b.wt > 0) && !b.pg;
@@ -242,7 +242,7 @@ const LM = { 9: 3, 10: 4, 12: 3, 13: 4, 14: 16 }; export const lisp = s => [...s
 { const o = HOOK.tick; HOOK.tick = (w, dt) => {
   o(w, dt); for (const c of w.chars.values()) {
     const H = c.hlp; if (H) {
-      if (!(c.ko > 0)) c.hlp = null; else if (H.s === 2) { const d = w.chars.get(H.by); if (d?.pg?.k === 'msave' && d.pg.a === c.id && (c._fz = (c._fz ?? 40) - dt) > 0) c.ko += dt; else { H.s = 1; if (d && !up(d)) { H.by = 0; H.dn = ''; } } }
+      if (!(c.ko > 0)) c.hlp = null; else if (H.s === 2) { const d = w.chars.get(H.by); if (d?.pg?.k === 'msave' && d.pg.a === c.id && (c._rescueLeft = (c._rescueLeft ?? 40) - dt) > 0) c.ko += dt; else { H.s = 1; if (d && !up(d)) { H.by = 0; H.dn = ''; } } }
       else if (H.s === 1) { const m = Math.hypot(c.x - (c._cx ?? c.x), c.z - (c._cz ?? c.z)); if (m > .004 && !c.bot) c.ko = Math.max(.02, c.ko - dt * .6); c._cx = c.x; c._cz = c.z; }
     }
     const s = c.sef; if (s) { if (s.u <= w.t) c.sef = null; else if (s.k === 'hic' && w.t > (c._hcT || 0) && c.ko <= 0) { c._hcT = w.t + rnd(4, 7); w.emit('mhic', { id: c.id }); } }

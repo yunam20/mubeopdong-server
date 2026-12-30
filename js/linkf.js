@@ -147,6 +147,7 @@ on('rob', (w, q) => { if (q.k === 'vault') lostC(w); }); on('robfail', (w, q) =>
 // ---------- 6. 도박장이 번 돈 → 시 금고, 크게 잃으면 → 판돈 ----------
 const LOSE = 4000, CAP = 200, cap = w => getL(w, 'fcap') > w.t;
 { const o = HOOK.house; HOOK.house = (w, c, n) => { o?.(w, c, n); if (!c || c.bot || !Number.isFinite(n)) return; w._fho = (w._fho || 0) + n; w._fhp = (w._fhp || 0) + n; if (w._fho < -LOSE && !cap(w)) { w._fho = 0; setL(w, 'fcap', r2(w.t + 300)); w.all(`도박장이 큰돈을 잃어서 5분 동안 판돈을 ${money(CAP)}까지만 받습니다.`, ''); } }; }
+HOOK.maxBet = w => cap(w) ? CAP : Infinity;
 HOOK.fcap = w => cap(w) ? `큰돈을 잃어서 판돈을 ${money(CAP)}까지만 받습니다` : '';
 const low = (w, c, n) => { if (!cap(w) || !(+n > CAP)) return n; if (!(c._fcT > w.t)) { c._fcT = w.t + 8; w.note(c, `지금은 판돈을 ${money(CAP)}까지만 받습니다.`, 'bad'); } return CAP; };
 { const s = ACT.slot, b = ACT.bj, r = ACT.casbet; ACT.slot = (w, c, n) => s(w, c, low(w, c, n)); ACT.bj = (w, c, op, n) => b(w, c, op, op === 'deal' ? low(w, c, n) : n); ACT.casbet = (w, c, k, n) => { if (cap(w)) { const left = CAP - cas(w).r.b.filter(q => q[0] === c.id).reduce((a, q) => a + q[2], 0); if (left < 5) return void low(w, c, 1e9); n = Math.min(+n || 0, left); } return r(w, c, k, n); }; }

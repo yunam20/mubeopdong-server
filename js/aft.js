@@ -43,15 +43,28 @@ DONE.rub = (w, c, id) => { const e = w.ents.get(id); if (e?.k !== 'rub' || !RUB[
 ACT.shrd = (w, c, id) => { const e = w.ents.get(id); if (e?.k !== 'shrd' || c.bot || D2(c, e.x, e.z) > 2.6 || !w.canTake(c, e)) return; w.kill(e); c.ms = (c.ms || 0) + 1; ping(w, c, 'win'); gain(w, c, 14); w.note(c, `별 조각에서 월석을 얻었습니다. (${c.ms}개)`, 'big'); };
 ACT.gduck = (w, c, id) => { const e = w.ents.get(id); if (e?.k !== 'gduck' || c.bot || D2(c, e.x, e.z) > 2.6 || !w.canTake(c, e)) return; w.kill(e); w.aft = (w.aft || []).filter(q => q.k !== 'duck'); c.m += 600; ping(w, c, 'bigwin'); gain(w, c, 40); w.note(c, `황금 오리를 찾았습니다! +${money(600)}`, 'big'); w.all(`${c.n} 님이 황금 오리를 찾았습니다!`, 'good'); };
 BJOB.clean = (B, w, c) => { if (B.path || c.pg) return; const e = w.ents.get(B.ce); if (!e && B.cq && B.cn < 4) { B.ce = B.cq; B.cq = 0; return; } if (!e || B.cn > 3) { B.job = null; B.wait = 1; return; } if (D2(c, e.x, e.z) < 2.2 && w.canTake(c, e)) { ACT.rub(w, c, e.id); B.cn++; const n = left(w, e.d.a).filter(q => q !== e).sort((p, q) => D2(c, p.x, p.z) - D2(c, q.x, q.z))[0]; B.cx = e.id; B.cq = n?.id || 0; /* 하나 치우고 끝내지 않고 넷까지 이어서 */ B.wait = RUB[e.d.k]?.[2] + .5 || 3; return; } B.go(e.x + rnd(-.7, .7), e.z + rnd(-.7, .7), null) || (B.job = null); };
-BJOB.chk = (B, w, c) => { const a = (w.aft || []).find(q => q.k === 'chk'); if (!a) { B.job = null; return; } const s = B.cs7 ? 1.6 : -1.6; if (D2(c, a.x + s, a.z) > 2.4) { if (!B.path) B.go(a.x + s, a.z, null) || (B.job = null); return; } B.path = null; for (const p of w.chars.values()) { if (p.bot || !up(p) || w.gov(p) || D2(p, c.x, c.z) > 6 || !w.sees(c, p) || p._ck7 > w.t) continue; B.face(p); p._ck7 = w.t + 40; if (p.wt > 0) return; if (p.sw || p.bagv) { w.say(c, '가방 열어 보세요. ...이거 장물이네!', 'yell'); w.crime(p, '장물 소지', 90, 1); } else w.say(c, pick(['지나가세요.', '조심히 가세요.', '신분증... 됐습니다.'])); } };
-{ const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || !w.aft?.length || c.wt > 0) return 0; if (c.j === 'police' && w.aft.some(q => q.k === 'chk') && [...w.chars.values()].filter(b => b.ai?.job === 'chk').length < 2) { B.job = 'chk'; B.cs7 = [...w.chars.values()].some(b => b.ai?.job === 'chk' && b !== c); return 1; } if (['citizen', 'hobo', 'cook', 'guard', 'miner'].includes(c.j) && !zone(c.z) && Math.random() < .3) { const e = [...w.ents.values()].filter(e => e.k === 'rub' && RUB[e.d.k] && D2(c, e.x, e.z) < 60).sort((p, q) => D2(c, p.x, p.z) - D2(c, q.x, q.z))[0]; if (e && [...w.chars.values()].filter(b => b.ai?.job === 'clean').length < 3) { B.job = 'clean'; B.ce = e.id; B.cn = B.cq = 0; return 1; } } if (c.j === 'scient' && Math.random() < .5) { const a = w.aft.find(q => q.k === 'crat'); if (a && B.go(a.x + rnd(-4, 4), a.z + rnd(-4, 4), () => { B.wait = rnd(8, 16); w.say(c, pick(['이 조각은 달에서 온 겁니다', '만지지 마세요. 제가 만질 겁니다', '아직 따뜻하네요'])); })) return 1; } return 0; }; }
+function dispatch(w, a) {
+  const police = bots(w).filter(b => b.ai && b.j === 'police' && up(b) && !b.zb && !b.hin && !b.pf && !(b.wt > 0));
+  const busy = police.filter(b => b.ai.job === 'chk');
+  if (busy.length >= (police.length > 2 ? 2 : 1)) return;
+  const free = police.filter(b => !zone(b.z) && !b.ai.job && !b.ai.foe && !b.pg && !b.hir && !b.st && !b.gig && !b.air);
+  const side = busy.some(b => !b.ai.cs7);
+  for (const b of free.sort((b, c) => D2(b, a.x, a.z) - D2(c, a.x, a.z))) {
+    const B = b.ai;
+    if (!B.go(a.x + (side ? 1.6 : -1.6), a.z, null, 1)) continue;
+    B.cs7 = side; B.job = 'chk'; B.wait = 0;
+    break;
+  }
+}
+BJOB.chk = (B, w, c) => { const a = (w.aft || []).find(q => q.k === 'chk'); if (!a || c.j !== 'police') { B.job = B.path = B.on = null; return; } const s = B.cs7 ? 1.6 : -1.6; if (D2(c, a.x + s, a.z) > 2.4) { if (!B.path) B.go(a.x + s, a.z, null) || (B.job = null); return; } B.path = null; for (const p of w.chars.values()) { if (p.bot || p.goneT || !up(p) || w.gov(p) || D2(p, c.x, c.z) > 6 || !w.sees(c, p) || p._ck7 > w.t) continue; B.face(p); p._ck7 = w.t + 40; if (p.wt > 0) return; if (p.sw || p.bagv) { w.say(c, '가방 열어 보세요. ...이거 장물이네!', 'yell'); w.crime(p, '장물 소지', 90, 1); } else w.say(c, pick(['지나가세요.', '조심히 가세요.', '신분증... 됐습니다.'])); } };
+{ const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || !w.aft?.length || c.wt > 0) return 0; if (['citizen', 'hobo', 'cook', 'guard', 'miner'].includes(c.j) && !zone(c.z) && Math.random() < .3) { const e = [...w.ents.values()].filter(e => e.k === 'rub' && RUB[e.d.k] && D2(c, e.x, e.z) < 60).sort((p, q) => D2(c, p.x, p.z) - D2(c, q.x, q.z))[0]; if (e && [...w.chars.values()].filter(b => b.ai?.job === 'clean').length < 3) { B.job = 'clean'; B.ce = e.id; B.cn = B.cq = 0; return 1; } } if (c.j === 'scient' && Math.random() < .5) { const a = w.aft.find(q => q.k === 'crat'); if (a && B.go(a.x + rnd(-4, 4), a.z + rnd(-4, 4), () => { B.wait = rnd(8, 16); w.say(c, pick(['이 조각은 달에서 온 겁니다', '만지지 마세요. 제가 만질 겁니다', '아직 따뜻하네요'])); })) return 1; } return 0; }; }
 
 // ---------- 감염 ----------
 export const cure = (w, t) => { if (!(t.inf > w.t)) return false; t.inf = 0; t.inX = w.t + 200; return true; };
 { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...r) { const w = this; if (by?.zb === 1 && !v.zb && up(v) && !(v.inf > w.t) && !(v.inX > w.t) && Math.random() < .16) { v.inf = r2(w.t + 240); w.note(v, '좀비에게 감염됐습니다. 체력이 조금씩 줄어듭니다. 의사나 병원에서 고칠 수 있습니다.', 'bad'); } return o.call(w, v, d, by, ...r); }; }
 { const o = ACT.heal; ACT.heal = (w, c, id) => { const t = touchChar(w, c, id); if (t && c.j === 'medic' && t.inf > w.t && !c.pg) return w.progress(c, 'cure', 3, id, '감염 치료 중', { h: 'mix', mn: 2, lv: 2, o: { t: '해독제 비율 맞추기' } }); return o(w, c, id); }; }
 DONE.cure = (w, c, id) => { const t = touchChar(w, c, id, 4.5); if (!t || c.j !== 'medic' || !cure(w, t)) return; const v = t.bot ? 90 : Math.min(90, Math.max(0, t.m)); if (!t.bot) t.m -= v; const m = t.bot ? Math.round(workPay(c, v)) : v; c.m += m; ping(w, c, 'cash'); gain(w, c, 14); w.note(c, `감염 치료 +${money(m)}`, 'good'); w.note(t, `${c.n} 님이 감염을 고쳐 줬습니다.${t.bot ? '' : ` -${money(v)}`}`, 'good'); if (t.bot) { w.say(t, pick(['살았다...', '이제 기침이 안 나요!', '물린 자국이 없어졌어요'])); HOOK.rel?.(w, c, t, 14, '감염을 고쳐 줌'); } };
-{ const o = ACT.clinic; ACT.clinic = (w, c, ...a) => { if (c.inf > w.t) { if (c.m < 60) return w.note(c, `감염 치료는 ${money(60)}입니다.`, 'bad'); c.m -= 60; cure(w, c); ping(w, c, 'good'); return w.note(c, `감염을 치료했습니다. -${money(60)}`, 'good'); } return o(w, c, ...a); }; }
+{ const o = ACT.clinic; ACT.clinic = (w, c, ...a) => { if (c.inf > w.t) { if (!w.atSpot(c, 'clinic')) return; if (c.m < 60) return w.note(c, `감염 치료는 ${money(60)}입니다.`, 'bad'); c.m -= 60; cure(w, c); ping(w, c, 'good'); return w.note(c, `감염을 치료했습니다. -${money(60)}`, 'good'); } return o(w, c, ...a); }; }
 
 // ---------- 매 틱 ----------
 { const o = HOOK.tick; HOOK.tick = (w, dt) => {
@@ -59,6 +72,7 @@ DONE.cure = (w, c, id) => { const t = touchChar(w, c, id, 4.5); if (!t || c.j !=
   if ((w._aT = (w._aT || 0) - dt) > 0) return; w._aT = 1; if (e?.k === 'boss') { const c = w.chars.get(e.id); if (c && w.t > (e.trT || 0)) { e.trT = w.t + 5; e.tr = [...(e.tr || []), [r2(c.x), r2(c.z)]].slice(-8); } }
   for (const a of w.aft || []) {
     if (w.t > a.u) { for (const q of left(w, a.i)) w.kill(q); w.aft = w.aft.filter(q => q !== a); w.dirty = true; continue; }
+    if (a.k === 'chk' && !(a.nx > w.t)) { a.nx = w.t + 4; dispatch(w, a); }
     if (a.k !== 'crat' || w.t <= a.nx) continue;
     const items = left(w, a.i);
     if (items.length >= 4) { a.nx = r2(w.t + 75); continue; }

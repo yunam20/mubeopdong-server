@@ -2,7 +2,7 @@
 import { ENTS, PROPS, PROP, floorAt, money, josa, zone } from './data.js'; import { doors } from './world.js';
 import { ACT, DONE, HOOK, World, spend, rnd, pick, r2, inRect } from './sim.js';
 import { gain, ping } from './play3.js'; import { openAt } from './play4.js'; import { BJOB } from './ai.js'; import { callCops } from './home.js';
-import { begin, mate, tell as cry } from './rich.js'; import { outOf } from './richdata.js'; import { KIND, newCr, nearEnt } from './pit.js';
+import { begin, mate, tell as cry } from './rich.js'; import { outOf } from './richdata.js'; import { KIND, newCr, touchEnt } from './pit.js';
 
 // ---------- 자리 ----------
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), up = c => c && c.ko <= 0 && c.ja <= 0 && !c.brd && !c.pf && !c.hin, list = (w, k) => [...w.ents.values()].filter(e => e.k === k), DR = {}; for (const p of PROPS) DR[p.id] = doors.map((d, i) => i).filter(i => doors[i].p === p.id);
@@ -22,7 +22,7 @@ const crackM = d => { while (d.cr.length < 3) newCr(d, .55, 1.95); };
 
 // ---------- 시작 ----------
 ACT.pvplan = (w, c, id, t) => {
-  const e = nearEnt(w, c, id, 3.2), d = e?.d; if (e?.k !== 'pvm' || !up(c) || c.zb || typeof t !== 'string') return; if (c.j !== 'miner') return w.note(c, '땅굴은 광부가 시작해야 합니다. 시작하면 누구나 도울 수 있습니다.', 'bad'); if (d.s) return w.note(c, '이미 파고 있는 자리입니다.', 'bad'); if (d.cl > w.t) return w.note(c, `흙이 가라앉는 중입니다. ${Math.ceil(d.cl - w.t)}초 뒤에.`, 'bad');
+  const e = touchEnt(w, c, id, 3.2), d = e?.d; if (e?.k !== 'pvm' || !up(c) || c.zb || typeof t !== 'string') return; if (c.j !== 'miner') return w.note(c, '땅굴은 광부가 시작해야 합니다. 시작하면 누구나 도울 수 있습니다.', 'bad'); if (d.s) return w.note(c, '이미 파고 있는 자리입니다.', 'bad'); if (d.cl > w.t) return w.note(c, `흙이 가라앉는 중입니다. ${Math.ceil(d.cl - w.t)}초 뒤에.`, 'bad');
   const no = mayDig(w, c, t); if (no) return w.note(c, `그곳은 안 됩니다. ${no}.`, 'bad'); if (mouths(w).some(q => q.d.s && (q.d.t === t || q.d.o === c.id))) return w.note(c, '한 번에 한 곳만 팝니다. 같은 곳을 둘이 따로 팔 수도 없습니다.', 'bad'); if (!spend(w, c, PLAN)) return;
   start(w, e, c, t); w.note(c, `${nameP(t)}까지 땅굴을 팝니다. 얕은 금은 조용하고 깊은 금은 빠르지만 시끄럽습니다.`, 'big');
 };
@@ -58,7 +58,7 @@ function through(w, e, c) { // 뚫렸다
 
 // ---------- 드나들기 ----------
 ACT.pvgo = (w, c, id) => {
-  const e = nearEnt(w, c, id, 2.9), d = e?.d; if (e?.k !== 'pvm' && e?.k !== 'pvu' || !(d.hl > w.t) || !up(c) || c.zb || c.pg || c.vh || c.rt > w.t || c.bagv && e.k === 'pvm' || w.t - (c.poT || -9) < .9) return; const dn = e.k === 'pvu', o = dn ? mouths(w)[d.i] : floorOf(w, d.i); if (!o) return; if (dn && Math.abs(c.y - e.y) > 1.2) return; if (c.hy || c.hyw || c.bagv) return w.note(c, '무거운 것을 들고는 못 지나갑니다.', 'bad'); if (c.j === 'addict' && !dn) return w.note(c, '올라가면 그 자리에서 죽습니다.', 'bad');
+  const e = touchEnt(w, c, id, 2.9), d = e?.d; if (e?.k !== 'pvm' && e?.k !== 'pvu' || !(d.hl > w.t) || !up(c) || c.zb || c.pg || c.vh || c.rt > w.t || c.bagv && e.k === 'pvm' || w.t - (c.poT ?? -9) < .9) return; const dn = e.k === 'pvu', o = dn ? mouths(w)[d.i] : floorOf(w, d.i); if (!o) return; if (dn && Math.abs(c.y - e.y) > 1.2) return; if (c.hy || c.hyw || c.bagv) return w.note(c, '무거운 것을 들고는 못 지나갑니다.', 'bad'); if (c.j === 'addict' && !dn) return w.note(c, '올라가면 그 자리에서 죽습니다.', 'bad');
   const p = dn ? d.p : d.t; if (!dn && p !== 'bank' && !mate(w, c, p)) { if (w.gov(c)) return w.note(c, '영장 없이 남의 집에는 못 들어갑니다. 위에서 막거나 여기서 기다리세요.', 'bad'); if (own(w, p) && !begin(w, c, p, 'dig')) return; if (own(w, p)) { if (w.rp?.[p]?.s && mouths(w)[d.i].d.al) cry(w, p, 'dig'); c.pvh = p; w.crime(c, '무단 침입', 80); } }
   c.poT = w.t; w.snd('hatch', e.x, e.z); if (dn) { w.teleport(c, r2(o.x + rnd(-.4, .4)), 61.6); c.pvh = ''; } else { const a = rnd(6.28), P = { x: o.x + Math.sin(a) * .25, y: o.y, z: o.z + Math.cos(a) * .25 }; w.push(P, w.around(P.x, P.z), .32, 1.8); w.teleport(c, r2(P.x), r2(P.z), o.y); } w.snd('dig', o.x, o.z); w.emit('fade', { to: c.id, m: dn ? '하수도' : nameP(p) });
 };
@@ -66,17 +66,17 @@ const shut = (w, i, m) => { const e = mouths(w)[i], f = floorOf(w, i), p = e?.d.
 { const o = HOOK.key; HOOK.key = (w, c, p) => !!(c.pvh && c.pvh === p && inP(c, p)) || !!o?.(w, c, p); } // 구멍으로 들어온 사람은 안에서 문을 열고 나갈 수 있다
 
 // ---------- 버팀목과 막는 일 ----------
-ACT.pvtm = (w, c, id) => { const e = nearEnt(w, c, id, 2.9), d = e?.d; if (e?.k !== 'pvm' || d.s !== 1 || c.pg || !up(c) || c.zb) return; if (!(c.pvt > 0)) return w.note(c, '버팀목이 없습니다. 광산 안 더미에서 삽니다.', 'bad'); if (d.tb * PER >= d.nd) return w.note(c, '버팀목은 충분합니다.', 'bad'); w.progress(c, 'pvtm', 1.8, id, '버팀목 세우는 중'); w.snd('im_wood', c.x, c.z); };
-DONE.pvtm = (w, c, id) => { const e = nearEnt(w, c, id, 3.2), d = e?.d; if (e?.k !== 'pvm' || d.s !== 1 || !(c.pvt > 0)) return; c.pvt--; d.tb++; d.by = { ...d.by, [c.id]: (d.by[c.id] || 0) + 4 }; e._t = w.t; w.snd('hammer', e.x, e.z); w.note(c, `버팀목을 세웠습니다. ${Math.round(Math.min(1, d.tb * PER / d.nd) * 100)}%까지 팔 수 있습니다.`, 'good'); };
-const guardOf = (w, c, id) => { const f = nearEnt(w, c, id, 2.6); return f?.k === 'pvu' && !c.pg && up(c) && !c.zb && Math.abs(c.y - f.y) < 1.2 && f.d.p !== 'bank' && (mate(w, c, f.d.p) || w.cop(c)) ? f : null; };
+ACT.pvtm = (w, c, id) => { const e = touchEnt(w, c, id, 2.9), d = e?.d; if (e?.k !== 'pvm' || d.s !== 1 || c.pg || !up(c) || c.zb) return; if (!(c.pvt > 0)) return w.note(c, '버팀목이 없습니다. 광산 안 더미에서 삽니다.', 'bad'); if (d.tb * PER >= d.nd) return w.note(c, '버팀목은 충분합니다.', 'bad'); w.progress(c, 'pvtm', 1.8, id, '버팀목 세우는 중'); w.snd('im_wood', c.x, c.z); };
+DONE.pvtm = (w, c, id) => { const e = touchEnt(w, c, id, 3.2), d = e?.d; if (e?.k !== 'pvm' || d.s !== 1 || !(c.pvt > 0)) return; c.pvt--; d.tb++; d.by = { ...d.by, [c.id]: (d.by[c.id] || 0) + 4 }; e._t = w.t; w.snd('hammer', e.x, e.z); w.note(c, `버팀목을 세웠습니다. ${Math.round(Math.min(1, d.tb * PER / d.nd) * 100)}%까지 팔 수 있습니다.`, 'good'); };
+const guardOf = (w, c, id) => { const f = touchEnt(w, c, id, 2.6); return f?.k === 'pvu' && !c.pg && up(c) && !c.zb && Math.abs(c.y - f.y) < 1.2 && f.d.p !== 'bank' && (mate(w, c, f.d.p) || w.cop(c)) ? f : null; };
 ACT.pvear = (w, c, id) => { if (!guardOf(w, c, id)) return; w.progress(c, 'pvear', 2.2, id, '바닥에 귀 대는 중'); };
 DONE.pvear = (w, c, id) => { const f = w.ents.get(id), e = f && mouths(w)[f.d.i], d = e?.d; if (!d || d.s !== 1) return w.note(c, '조용합니다.'); d.al = 1; const n = new Set([...w.chars.values()].filter(q => up(q) && d.by[q.id] && D2(q, e.x, e.z) < 7).map(q => q.id)).size, s = Math.round(d.p / d.nd * 10) * 10; w.note(c, `${MOUTH[d.i].n} 쪽에서 ${n > 1 ? `${n}명이` : n ? '한 명이' : '지금은 아무도 안'} 팝니다. ${s}%쯤 왔습니다.`, 'big'); };
 ACT.pvcem = (w, c, id, k) => { const f = guardOf(w, c, id); if (!f) return; const d = mouths(w)[f.d.i].d; if (f.d.hl > w.t) return w.progress(c, 'pvcem', 4.5, [id, 2], '구멍 메우는 중'); if (d.s !== 1) return; if (k) { if (d.fd > w.t) return w.note(c, '이미 물이 찼습니다.', 'bad'); return w.progress(c, 'pvcem', 2.6, [id, 1], '물 붓는 중'); } if (d.cm > w.t) return w.note(c, `아직 굳는 중입니다. ${Math.ceil(d.cm - w.t)}초 뒤에.`, 'bad'); if (c.m < CEM) return w.note(c, `돈이 부족합니다. ${money(CEM)} 필요.`, 'bad'); w.progress(c, 'pvcem', 3.4, [id, 0], '시멘트 붓는 중'); w.snd('flush', f.x, f.z); };
 DONE.pvcem = (w, c, [id, k]) => { const f = w.ents.get(id); if (f?.k !== 'pvu') return; const e = mouths(w)[f.d.i], d = e.d; if (k === 2) { if (f.d.hl > w.t) { say(w, f, `${josa(c.n, '이')} 구멍을 메웠습니다.`, 'good'); shut(w, f.d.i, '위에서 구멍을 메웠습니다!'); } return; } if (d.s !== 1) return; if (!k) { if (d.cm > w.t || !spend(w, c, CEM)) return; d.cm = r2(w.t + CEMT); } pour(w, e, k); w.note(c, k ? '물을 부었습니다. 15초 동안 파는 속도가 반으로 줍니다.' : '시멘트를 부었습니다. 땅굴이 뒤로 밀렸습니다.', 'good'); };
 export function pour(w, e, k) { const d = e.d; d.p = r2(Math.max(0, d.p - d.nd * (k ? .07 : .28))); if (k) d.fd = r2(w.t + 15); d.al = 1; w.snd(k ? 'flush' : 'gipuff', e.x, e.z); w.emit('pvx', { e: e.id, k: k ? 4 : 3 }); say(w, e, k ? '위에서 물이 쏟아집니다! 한동안 파기 어렵습니다.' : '시멘트가 흘러내립니다! 들켰습니다.', 'bad'); }
-ACT.pvout = (w, c, id) => { const f = nearEnt(w, c, id, 2.6); if (f?.k !== 'pvu' || f.d.hl > w.t || c.pvh !== f.d.p || c.pg || !up(c)) return; w.progress(c, 'pvout', 6, id, '흙 헤치는 중'); w.snd('dig', c.x, c.z); }; // 구멍이 막힌 뒤에도 들어온 사람은 다시 헤치고 나간다
+ACT.pvout = (w, c, id) => { const f = touchEnt(w, c, id, 2.6); if (f?.k !== 'pvu' || f.d.hl > w.t || c.pvh !== f.d.p || c.pg || !up(c)) return; w.progress(c, 'pvout', 6, id, '흙 헤치는 중'); w.snd('dig', c.x, c.z); }; // 구멍이 막힌 뒤에도 들어온 사람은 다시 헤치고 나간다
 DONE.pvout = (w, c, id) => { const f = w.ents.get(id); if (f?.k !== 'pvu') return; w.teleport(c, MOUTH[f.d.i].x, 61.6); c.pvh = ''; w.note(c, '하수도로 빠져나왔습니다.', 'good'); w.snd('debris', c.x, c.z); };
-ACT.pvstop = (w, c, id) => { const e = nearEnt(w, c, id, 3), d = e?.d; if (e?.k !== 'pvm' || d.s !== 1 || !(w.cop(c) || d.o === c.id) || c.pg || !up(c)) return; w.progress(c, 'pvstop', 5, id, '땅굴 무너뜨리는 중'); };
+ACT.pvstop = (w, c, id) => { const e = touchEnt(w, c, id, 3), d = e?.d; if (e?.k !== 'pvm' || d.s !== 1 || !(w.cop(c) || d.o === c.id) || c.pg || !up(c)) return; w.progress(c, 'pvstop', 5, id, '땅굴 무너뜨리는 중'); };
 DONE.pvstop = (w, c, id) => { const e = w.ents.get(id); if (e?.k !== 'pvm' || e.d.s !== 1) return; const s = w.cop(c) && !e.d.by[c.id], v = Math.round(60 + e.d.p / e.d.nd * 120); shut(w, e.d.i, `${josa(c.n, '이')} 땅굴을 무너뜨렸습니다.`); if (s) { c.m += v; ping(w, c, 'coin'); w.note(c, `땅굴을 막았습니다. 수당 ${money(v)}`, 'good'); } };
 
 // ---------- 매 틱 ----------

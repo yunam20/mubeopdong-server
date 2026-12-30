@@ -4,7 +4,7 @@
 import { ENTS, PROPS, PROP, money, zone, josa } from './data.js';
 import { blockAt, street, milestone } from './reputation.js';
 import { doors } from './world.js';
-import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect, propAt, nearEnt, nearDoor, spend, dims, haul, homeMate as mate } from './sim.js'; import { newb } from './newb.js';
+import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect, propAt, nearEnt, touchEnt, nearDoor, spend, dims, haul, homeMate as mate } from './sim.js'; import { newb } from './newb.js';
 import { ping, gain, track } from './play3.js';
 import { BJOB } from './ai.js';
 import { up } from './play6.js'; import { SCRAP, isMach } from './play7.js';
@@ -165,9 +165,9 @@ function turret(w, p, e, S, on, r, dt) { // 쳐들어온 사람만 쏜다. 1초 
   if (e.d.on !== (on ? 1 : 0)) e.d.on = on ? 1 : 0; if (!t) { e._lk = 0; e.d.tg = 0; return; } const a = Math.atan2(t.x - e.x, t.z - e.z); e.d.a = r2(a); if (e.d.tg !== t.id) { e.d.tg = t.id; e._lk = 0; e._n = 8; w.snd('beepno', e.x, e.z); } e._lk += dt; if (e._lk < 1 || e._rs > w.t) return; e.d.am = Math.max(0, e.d.am - 1); const hit = Math.random() < cl(1.02 - bd * .05, .4, .88) * (t.fl & 2 ? .7 : 1), h = [r2(t.x + (hit ? 0 : rnd(-.5, .5))), r2(t.y + (hit ? 1.1 : rnd(.3, 1.9))), r2(t.z + (hit ? 0 : rnd(-.5, .5)))]; w.emit('trt', { x: r2(e.x + Math.sin(a) * .5), y: r2(y), z: r2(e.z + Math.cos(a) * .5), h });
   if (hit) w.hurt(t, 8.5, null, '자동 포탑', { yw: a, g: 1 }); if (--e._n <= 0) { e._n = 8; e._rs = w.t + 1.4; } if (!e.d.am) sayO(w, p, 'am', 30, '자동 포탑 탄이 떨어졌습니다!');
 }
-ACT.trset = (w, c, id) => { const e = nearEnt(w, c, id, 2.6); if (e?.k !== 'trap' || c.pg) return; const p = propAt(e.x, e.z)?.id, m = e.o === c.id || p && mate(w, c, p); if (e.d.sp ? !m : m) return; w.progress(c, 'trset', m ? 1.4 : 2.2, id, m ? '쇠덫 벌리는 중' : '쇠덫 푸는 중'); };
+ACT.trset = (w, c, id) => { const e = touchEnt(w, c, id, 2.6); if (e?.k !== 'trap' || c.pg) return; const p = propAt(e.x, e.z)?.id, m = e.o === c.id || p && mate(w, c, p); if (e.d.sp ? !m : m) return; w.progress(c, 'trset', m ? 1.4 : 2.2, id, m ? '쇠덫 벌리는 중' : '쇠덫 푸는 중'); };
 DONE.trset = (w, c, id) => { const e = w.ents.get(id); if (!e) return; e.d.sp = e.d.sp ? 0 : 1; w.snd(e.d.sp ? 'metalslam' : 'lock', e.x, e.z); };
-ACT.tamm = (w, c, id) => { const e = nearEnt(w, c, id, 3); if (e?.k !== 'turr' || !mate(w, c, propAt(e.x, e.z)?.id) && e.o !== c.id) return; const n = TURA - (e.d.am || 0); if (n < 1) return w.note(c, '탄이 가득합니다.'); if (!spend(w, c, n)) return; e.d.am = TURA; w.snd('reload', e.x, e.z); w.note(c, `탄 ${n}발을 채웠습니다.`, 'good'); };
+ACT.tamm = (w, c, id) => { const e = touchEnt(w, c, id, 3); if (e?.k !== 'turr' || !mate(w, c, propAt(e.x, e.z)?.id) && e.o !== c.id) return; const n = TURA - (e.d.am || 0); if (n < 1) return w.note(c, '탄이 가득합니다.'); if (!spend(w, c, n)) return; e.d.am = TURA; w.snd('reload', e.x, e.z); w.note(c, `탄 ${n}발을 채웠습니다.`, 'good'); };
 { const o = ACT.buy; ACT.buy = (w, c, k, x, y, z, ...r) => { // 지키는 장비는 내 집에만. 습격 중에는 새로 짓지 못한다
   const E = ENTS[k], p = E && Number.isFinite(+x) && propAt(+x, +z)?.id || E?.sec && k === 'cctv' && PROPS.find(q => inRect(q.r, +x, +z, 1.2) && w.pr[q.id].o === c.id)?.id; if (E && (E.sec || E.rack) && !c.bot && (!p || w.pr[p].o !== c.id)) return w.note(c, '내 집 안에만 놓을 수 있습니다.', 'bad'); if (E && p && w.rp?.[p]?.s && w.pr[p].o === c.id && !c.bot && (E.build || E.sec || E.rack)) return w.note(c, '습격 중에는 새로 놓을 수 없습니다.', 'bad');
   const e = o(w, c, k, x, y, z, ...r); if (e?.k === 'turr') { e.d.am = TURA; e.d.a = e.yw; } if (e && e.k === 'rack') e.d.c = 0; return e;

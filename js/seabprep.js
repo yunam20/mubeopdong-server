@@ -1,6 +1,6 @@
 // 아귀를 잡으러 나가기 전: 밑밥으로 큰 놈을 불러 낚아 뱃머리에 매달고, 터지는 화약통을 구해 싣고, 화약을 되찾으러 온 밀수꾼을 막으며 닻을 올린다
 // w.sea.kg = 실은 화약통 수, w.sea.bt = 매달아 둔 미끼 { i 무엇, cm, n, o 매단 사람 }. 둘 다 배에 남아 있고 남이 떼어 갈 수 있다
-import { World, ACT, DONE, HOOK, rnd, pick, r2, nearSpot, SPOTS } from './sim.js';
+import { World, ACT, DONE, HOOK, rnd, pick, r2, SPOTS } from './sim.js';
 import { ping, gain } from './play3.js'; import { money, josa, zone } from './data.js'; import { openAt } from './play4.js';
 import { SHIP, PLANK, KEG, ROPES } from './shipdata.js'; import { SEA, aboard } from './ship.js'; import { HEAVY } from './yard.js';
 import { fishOf, takeFish, carryF, nightF, giant } from './fish.js'; import { FISH } from './longdata.js'; import { guard, HOSTILE, squad } from './guard.js';
@@ -29,7 +29,7 @@ const steal = (w, c, id, m) => { const o = w.chars.get(id); if (o && o !== c && 
 
 // ---------- 화약통 ----------  무겁고, 총에 맞으면 터지고, 경찰이 보면 잡으러 온다
 export const buyWhy = (w, c) => w.gov(c) ? '공무원에게는 안 팝니다' : !bare(c) ? '두 손이 비어 있어야 합니다' : c.m < KGP ? `${money(KGP)}이 있어야 합니다` : '';
-ACT.sbkgbuy = (w, c) => { if (!up(c) || c.pg || !nearSpot(c, 'bm', 4)) return; const y = buyWhy(w, c); if (y) return w.note(c, `${y}.`, 'bad'); c.m -= KGP; ping(w, c, 'coin'); hold(w, c, c.id, c.n); };
+ACT.sbkgbuy = (w, c) => { if (!up(c) || c.pg || !w.atSpot(c, 'bm', 4)) return; const y = buyWhy(w, c); if (y) return w.note(c, `${y}.`, 'bad'); c.m -= KGP; ping(w, c, 'coin'); hold(w, c, c.id, c.n); };
 function hold(w, c, o, fn) { c.hy = { k: 'skeg', v: HEAVY.skeg.v, st: 1, f: o, fn, h: 0 }; c.w = 'hand'; c.st = null; c.em = ''; w.snd('grabm', c.x, c.z); w.note(c, '화약통입니다. 총에 맞으면 터지고, 경찰이 보면 잡으러 옵니다. 부두의 해적선에 실으세요.', 'big'); }
 ACT.sbkgin = (w, c) => { if (!up(c) || c.pg || c.hy?.k !== 'skeg' || !rackN(c) || w.sb) return; if ((SEA(w).kg || 0) >= KGMAX) return w.note(c, '더 실을 자리가 없습니다.', 'bad'); w.progress(c, 'sbkgin', 1.4, 0, '화약통 묶는 중'); };
 DONE.sbkgin = (w, c) => { const S = SEA(w), q = c.hy; if (q?.k !== 'skeg' || !rackN(c) || (S.kg || 0) >= KGMAX) return; const f = q.h && w.chars.get(q.h); if (f?.hyw === c.id) f.hyw = 0; c.hy = null; S.kg = (S.kg || 0) + 1; S.kgo = c.id; w.snd('placem', c.x, c.z); for (const p of f ? [c, f] : [c]) gain(w, p, 15); near(w, `화약통을 실었습니다. 지금 ${S.kg}개${S.kg < KGN ? `, ${KGN}개가 필요합니다` : ''}${S.kg >= KGN && !S.bt ? '. 이제 미끼만 있으면 됩니다' : ''}`, 'good'); };

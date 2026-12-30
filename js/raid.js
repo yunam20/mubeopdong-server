@@ -2,7 +2,7 @@
 import { PROP, ENTS, josa, money, zone } from './data.js';
 import { doorSpot } from './doorway.js';
 import { doors } from './world.js'; import './firstrule.js'; import { begin } from './rich.js'; import './raidhome.js';
-import { ACT, HOOK, rnd, pick, inRect } from './sim.js';
+import { ACT, HOOK, rnd, pick, inRect, doorInUse } from './sim.js';
 import { openAt } from './play4.js';
 import { Brain } from './ai.js';
 import { METER } from './richdata.js';
@@ -32,7 +32,10 @@ Brain.prototype.raidGo = function () {
 };
 // 좁은 방에서 선반이나 동료에 걸려 제자리걸음하지 않게: 손이 닿으면 다 온 것이고, 2초 넘게 못 움직이면 길을 다시 찾는다
 HOOK.raidStep = B => {
-  const { w, c } = B; { const p = B.raidP?.pid, R = w._rd?.[p]; if (R?.ph === 'go' && !w.rp?.[p]?.s && w.chars.get(w.pr[p]?.o)?.bot === 0 && inRect(PROP[p].r, c.x, c.z)) begin(w, c, p, 'take'); } if (!B.path || c.pg) { B.sk = 0; return; } if (B.pi >= B.path.length) return B.end(); if (B.brk) { const e = w.ents.get(B.brk); if (e && D2(e, c.x, c.z) < 2.2 && !(e.d.op > w.t)) { c.yw = Math.atan2(-(e.x - c.x), -(e.z - c.z)); if (w.t - (c.fT || 0) > .4) { c.fT = w.t; w.hitEnt(e, 14, c); w.emit('f', { id: c.id, w: c.w, h: [[e.x, e.y + 1, e.z, 1]] }); } return; } B.brk = 0; } const e = B.rtg && w.ents.get(B.rtg); if (B.rtg && !e) { B.rtg = 0; B.path = null; return; } if (e && D2(e, c.x, c.z) < 1.95 && w.clear(c.x, c.y + 1, c.z, e.x, e.y + .9, e.z, 'shot', .5, e.id)) return B.end();
+  const { w, c } = B; { const p = B.raidP?.pid, R = w._rd?.[p]; if (R?.ph === 'go' && !w.rp?.[p]?.s && w.chars.get(w.pr[p]?.o)?.bot === 0 && inRect(PROP[p].r, c.x, c.z)) begin(w, c, p, 'take'); } if (!B.path || c.pg) { B.sk = 0; return; } if (B.pi >= B.path.length) return B.end();
+  const door = B.path[B.pi].door;
+  if (door >= 0 && !w.dr[door].o && doorInUse(w, door, c.id) && w.dist(c, doors[door]) < 2.45) { B.sk = B.nk = B.brk = 0; return; }
+  if (B.brk) { const e = w.ents.get(B.brk); if (e && D2(e, c.x, c.z) < 2.2 && !(e.d.op > w.t) && w.canTake(c, e)) { c.yw = Math.atan2(-(e.x - c.x), -(e.z - c.z)); if (w.t - (c.fT || 0) > .4) { c.fT = w.t; w.hitEnt(e, 14, c); w.emit('f', { id: c.id, w: c.w, h: [[e.x, e.y + 1, e.z, 1]] }); } return; } B.brk = 0; } const e = B.rtg && w.ents.get(B.rtg); if (B.rtg && !e) { B.rtg = 0; B.path = null; return; } if (e && D2(e, c.x, c.z) < 1.95 && w.clear(c.x, c.y + 1, c.z, e.x, e.y + .9, e.z, 'shot', .5, e.id)) return B.end();
   const q = B.path[B.pi]?.ent && w.ents.get(B.path[B.pi].ent); if (q && D2(q, c.x, c.z) < 2.3 && !(q.d.op > w.t)) { B.sk = 0; return; } if (B.qx !== undefined && Math.hypot(c.x - B.qx, c.z - B.qz) > .3) { B.sk = 0; B.qx = c.x; B.qz = c.z; return; } B.qx ??= c.x; B.qz ??= c.z; if ((B.sk = (B.sk || 0) + 1) < 9) return;
   { const n = B.path[B.pi], X = n.x - c.x, Z = n.z - c.z, L = Math.hypot(X, Z) || 1; let b = null, bd = 1.9; for (const e of w.ents.values()) { if (!ENTS[e.k].build || e.d.f || e.o === c.id || e.d.op > w.t) continue; const d = D2(e, c.x, c.z); if (d < bd && ((e.x - c.x) * X + (e.z - c.z) * Z) / L / (d || 1) > .3) { bd = d; b = e; } } if (b && B.opt?.breach) { B.brk = b.id; B.sk = 0; return; } } // 문짝에 바짝 붙어 걸렸으면 부순다
   { const n = B.path[B.pi]; B.nk = w.t - (B.nkT || 0) < 8 ? (B.nk || 0) + 1 : 1; B.nkT = w.t; if (B.nk >= 2 && !n.ent && Math.hypot(n.x - c.x, n.z - c.z) < 2 && w.clear(c.x, c.y + 1, c.z, n.x, c.y + 1, n.z, 'wall', .3)) { B.nk = 0; B.sk = 0; c.x = n.x; c.z = n.z; return; } } // 선반과 칸막이 사이에 끼었으면 비집고 나온다

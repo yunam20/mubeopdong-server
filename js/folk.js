@@ -2,7 +2,7 @@
 // 봇 수는 늘리지 않는다. 다른 규칙(HOOK.plan)이 먼저 고르고, 남은 때에만 여기서 고른다. 새 자리는 사람이 적은 동네부터 채운다
 import { zone, BUILDINGS, AREAS, GANGS, BOTS } from './data.js';
 import { HOOK, rnd, pick } from './sim.js';
-import { COVER } from './weather.js';
+import { COVER, shelter } from './weather.js';
 import { crowdAt, sitDown, want } from './nook.js';
 const Q = Math.PI / 2, P = Math.PI, hour = w => HOOK.hour ? HOOK.hour(w) : w.ck ?? 12;
 // 하는 일: 언제(시각, 자정을 넘으면 24 를 더한다), 얼마나 자주, 머무는 시간(초), 하는 말
@@ -68,7 +68,7 @@ function arrive(B, w, c, s) {
 export function stroll(B, w, c) { for (let k = 0; k < 2; k++) { const s = site(w, c); if (!s) return 0; if (!B.go(s.gx, s.gz, () => arrive(B, w, c, s), 0)) continue; B.fk = B.fkL = s; B.fkU = w.t + 110; return 1; } return 0; }
 const dry = c => COVER.some(p => Math.abs(p[0] - c.x) < 1.6 && Math.abs(p[1] - c.z) < 1.6);
 { const o = HOOK.plan; HOOK.plan = (B, w, c) => {
-  B.fk = null; if (w.wx === 'rain' && c.bot === 1 && LIKES[c.j] && !/^(hobo|hoboking|guard)$/.test(c.j) && !(c.wt > 0) && !c.hir && !zone(c.z) && dry(c) && Math.random() < .8) { B.wait = rnd(10, 24); return 1; } // 처마 밑에 있으면 다른 처마로 뛰지 않고 비가 그칠 때까지 더 기다린다
+  B.fk = null; if (w.wx === 'rain' && c.bot === 1 && LIKES[c.j] && !/^(hobo|hoboking|guard)$/.test(c.j) && !(c.wt > 0) && !c.hir && !zone(c.z) && dry(c) && shelter(B, w, c) && Math.random() < .8) { B.wait = rnd(10, 24); return 1; }
   if (o?.(B, w, c)) return 1; const p = c.bot === 1 && !(c.wt > 0) && !c.zb && !c.tmp && !c.hir && !zone(c.z) && c.hu > 40 && LIKES[c.j]; if (!p) return 0;
   if (Math.random() >= p) return 0; if (c.j !== 'miner' && Math.random() < .3) { const s = B.stall(); if (s) { B.shop(s); return 1; } } // 사람이 연 가게에 물건을 사러 가는 일은 그대로 둔다
   return stroll(B, w, c);

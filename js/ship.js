@@ -1,7 +1,7 @@
 // 해적선: 앞바다를 지나는 배를 대포로 맞히고, 떠내려오는 짐을 건져 판다. 선장, 보물 상자, 밀어 떨어뜨리기, 사람 대포
 // 바다의 배는 물건이 아니라 시간으로 정해지는 자리다. 모두가 같은 w.sea 를 보고 같은 자리에 그린다
 import { ENTS, money, zone, josa } from './data.js';
-import { ACT, DONE, HOOK, World, nearEnt, nearSpot, rnd, pick, r2, num, calmIn, haul } from './sim.js';
+import { ACT, DONE, HOOK, World, touchEnt, rnd, pick, r2, num, calmIn, haul } from './sim.js';
 import { gunAt, holeAt, SHIP, DK, GUNS, HOLES, BUCKET, WHEEL, HCAN, onDeck, nearSea } from './shipdata.js';
 import { ping, gain, fling } from './play3.js';
 import { HEAVY } from './yard.js';
@@ -81,8 +81,19 @@ const gone = (w, S) => { S.s = null; S.u = r2(w.t + 12); S.t = r2(w.t + (HO(w).n
 
 // ---------- 대포 ----------  c.sgn 앉은 대포 번호(1, 2). S.g[i] = [0 빔 1 화약 2 알까지, 쏘는 사람]
 export const gunFree = (w, i) => { const id = SEA(w).g[i][1], c = id && w.chars.get(id); return !c || c.sgn !== i + 1; };
+export function relief(w, i) {
+  const b = w.chars.get(w.sea?.g[i]?.[1]);
+  return b?.bot === 1 && b.sgn === i + 1 && b.ai?.job === 'ssail' && !b.sbv ? b : null;
+}
 const offGun = (w, c) => { const i = (c.sgn || 0) - 1; c.sgn = 0; if (i >= 0 && w.sea?.g[i]?.[1] === c.id) w.sea.g[i][1] = 0; };
-ACT.sgun = (w, c, target) => { const i = gunAt(c, GUNS, target); if (i < 0 || c.pg || !up(c) || c.sgn) return; const y = gunWhy(w, c); if (y) return w.note(c, `${y}.`, 'bad'); if (!hands(c)) return w.note(c, '들고 있는 것부터 내려놓으세요.', 'bad'); if (!gunFree(w, i)) return w.note(c, '다른 사람이 잡고 있습니다. 화약과 알을 넣어 주면 훨씬 빨라집니다.', 'bad'); const S = SEA(w); S.g[i][1] = c.id; c.w = 'hand'; w.teleport(c, GUNS[i].x, GUNS[i].bz, DK); c.yw = Math.PI; c.sgn = i + 1; c.em = ''; w.snd('grabm', c.x, c.z); if (S.g[i][0] < 2) ACT.sload(w, c); };
+ACT.sgun = (w, c, target) => { const i = gunAt(c, GUNS, target); if (i < 0 || c.pg || !up(c) || c.sgn) return; const y = gunWhy(w, c); if (y) return w.note(c, `${y}.`, 'bad'); if (!hands(c)) return w.note(c, '들고 있는 것부터 내려놓으세요.', 'bad'); if (!gunFree(w, i)) {
+    const b = person(c) && relief(w, i);
+    if (!b) return w.note(c, '다른 사람이 잡고 있습니다. 화약과 알을 넣어 주면 훨씬 빨라집니다.', 'bad');
+    ACT.sgoff(w, b);
+    b.ai.job = null; b.ai.sRest = w.t + 45; b.ai.wait = 1;
+    b.ai.go(-53.5, 48.5, null, 0);
+  }
+  const S = SEA(w); S.g[i][1] = c.id; c.w = 'hand'; w.teleport(c, GUNS[i].x, GUNS[i].bz, DK); c.yw = Math.PI; c.sgn = i + 1; c.em = ''; w.snd('grabm', c.x, c.z); if (S.g[i][0] < 2) ACT.sload(w, c); };
 ACT.sgoff = (w, c) => { if (c.sgn) { offGun(w, c); if (c.pg?.k === 'sload') c.pg = null; } };
 ACT.sload = (w, c, target) => { const i = c.sgn ? c.sgn - 1 : gunAt(c, GUNS, target), S = SEA(w); if (i < 0 || c.pg || !up(c) || S.g[i][0] >= 2) return; const y = gunWhy(w, c); if (y) return w.note(c, `${y}.`, 'bad'); if (!hands(c)) return w.note(c, '들고 있는 것부터 내려놓으세요.', 'bad'); if (!c.sgn && [...w.chars.values()].some(o => o !== c && !o.sgn && o.pg?.k === 'sload' && o.pg.a === i)) return w.note(c, '다른 사람이 넣고 있습니다.', 'bad'); c.w = 'hand'; const a = S.g[i][0]; w.progress(c, 'sload', c.sgn ? 1.5 : 1, i, a ? '포탄 밀어 넣는 중' : '화약 넣는 중'); w.snd(a ? 'rl_gl' : 's_dirt', c.x, c.z); };
 DONE.sload = (w, c, i) => { const S = SEA(w), g = S.g[i]; if (!g || g[0] >= 2 || gunWhy(w, c) || gunAt(c, GUNS, i, 3) !== i) return; g[0]++; point(w, c, 1.5); w.snd(g[0] > 1 ? 'lock' : 'place', c.x, c.z); if (g[0] < 2) return ACT.sload(w, c, i); for (const o of w.chars.values()) if (o.pg?.k === 'sload' && o.pg.a === i) o.pg = null; };
@@ -116,8 +127,8 @@ const got = (w, c, id, by) => {
 };
 DONE.shook = (w, c, id) => got(w, c, id, 0); DONE.sgrab = (w, c, id) => got(w, c, id, 1);
 export const priceS = (c, k) => { const q = c.shl?.[k]; return q ? Math.round(q[1] * (pir(c) ? 1 : SPRICE)) : 0; };
-ACT.shsell = (w, c) => { const k = SK.find(k => c.shl?.[k] && nearSpot(c, SEAK[k].at, 4.6)); if (!k || !up(c)) return; const m = priceS(c, k), n = c.shl[k][0], l = { ...c.shl }; delete l[k]; c.shl = l; c.m += m; ping(w, c, 'cash'); gain(w, c, 2 * n); w.note(c, `${SEAK[k].good} ${n}개 판 돈 ${money(m)}`, 'good'); };
-ACT.sbgup = (w, c, id) => { const e = nearEnt(w, c, id, 2.8); if (e?.k !== 'sbg' || !up(c) || w.gov(c)) return; const l = { ...(c.shl || {}) }; let n = cntS(l), t = 0; for (const k in e.d.l) { const [a, v] = e.d.l[k]; if (n + a > BMAX) continue; const q = l[k] || [0, 0]; l[k] = [q[0] + a, q[1] + v]; n += a; t += a; } if (!t) return w.note(c, '더 못 듭니다. 먼저 파세요.', 'bad'); c.shl = l; w.kill(e); w.note(c, `젖은 짐 ${t}개를 주웠습니다.`, 'good'); w.snd('grabm', c.x, c.z); };
+ACT.shsell = (w, c) => { const k = SK.find(k => c.shl?.[k] && w.atSpot(c, SEAK[k].at, 4.6)); if (!k || !up(c)) return; const m = priceS(c, k), n = c.shl[k][0], l = { ...c.shl }; delete l[k]; c.shl = l; c.m += m; ping(w, c, 'cash'); gain(w, c, 2 * n); w.note(c, `${SEAK[k].good} ${n}개 판 돈 ${money(m)}`, 'good'); };
+ACT.sbgup = (w, c, id) => { const e = touchEnt(w, c, id, 2.8); if (e?.k !== 'sbg' || !up(c) || w.gov(c)) return; const l = { ...(c.shl || {}) }; let n = cntS(l), t = 0; for (const k in e.d.l) { const [a, v] = e.d.l[k]; if (n + a > BMAX) continue; const q = l[k] || [0, 0]; l[k] = [q[0] + a, q[1] + v]; n += a; t += a; } if (!t) return w.note(c, '더 못 듭니다. 먼저 파세요.', 'bad'); c.shl = l; w.kill(e); w.note(c, `젖은 짐 ${t}개를 주웠습니다.`, 'good'); w.snd('grabm', c.x, c.z); };
 ACT.shseize = (w, c, id) => { const t = w.chars.get(id); if (!w.cop(c) || !t?.shl?.smug || c.pg || !up(c) || Math.hypot(t.x - c.x, t.z - c.z) > 2.8) return; w.progress(c, 'shseize', 2, id, '밀수품 뒤지는 중'); w.note(t, '경찰이 짐을 뒤집니다. 벗어나면 못 뺏습니다.', 'bad'); };
 DONE.shseize = (w, c, id) => { const t = w.chars.get(id); if (!w.cop(c) || !t?.shl?.smug || Math.hypot(t.x - c.x, t.z - c.z) > 3.4) return; const [n, v] = t.shl.smug, l = { ...t.shl }; delete l.smug; t.shl = l; const m = haul(w, c, v); ping(w, c, 'coin'); w.note(c, `밀수 담배 ${n}개를 압수했습니다. 수당 ${money(m)}`, 'good'); w.note(t, `밀수 담배 ${n}개를 압수당했습니다.`, 'bad'); };
 
@@ -134,8 +145,8 @@ ACT.spush = (w, c, id) => {
   t.nfT = Math.max(t.nfT || 0, w.t + 4); w.snd('punch', t.x, t.z); w.emit('f', { id: c.id, w: 'hand', h: [[r2(t.x), r2(t.y + 1.2), r2(t.z), 2]] }); if (t.hy) ACT.yhdrop(w, t); w.note(t, `${c.n} 님이 배 밖으로 밀었습니다!`, 'bad'); if (w.gov(t)) w.crime(c, '공무 집행 방해', 45); if (SEA(w).c === t.id) crown(w, c, `${josa(c.n, '이')} ${josa(t.n, '을')} 물에 빠뜨리고 선장이 되었습니다!`);
 };
 // 보물 상자: 싸울 때마다 조금씩 쌓인다. 선장은 바로 열고 남은 뜯는다
-ACT.ship = (w, c) => { if (!nearSpot(c, 'ship', 3.4) || c.pg || !up(c)) return; HOOK.found?.(w, c, 10); const S = SEA(w); if (w.gov(c)) return w.note(c, '공무원은 손댈 수 없습니다.', 'bad'); if (S.m < 30) return w.note(c, '상자가 거의 비었습니다. 바다에서 싸우면 다시 찹니다.'); const o = capOf(w), me = o === c; w.progress(c, 'schst', me ? 1.2 : 8, 0, me ? '보물 상자 여는 중' : '보물 상자 뜯는 중'); if (me) return; w.snd('im_wood', c.x, c.z); for (const p of w.chars.values()) if (p !== c && person(p) && pir(p)) w.note(p, `${josa(c.n, '이')} 해적선 보물 상자를 뜯고 있습니다! 물에 빠뜨리세요.`, 'bad'); };
-DONE.schst = (w, c) => { const S = SEA(w), m = S.m; if (m < 30 || w.gov(c) || !nearSpot(c, 'ship', 3.6)) return; S.m = 0; c.m += m; ping(w, c, 'win'); gain(w, c, 8); w.note(c, `해적선 보물 상자에서 ${money(m)}`, 'good'); if (capOf(w) && capOf(w) !== c) w.crime(c, '절도', 60); };
+ACT.ship = (w, c) => { if (!w.atSpot(c, 'ship', 3.4) || c.pg || !up(c)) return; HOOK.found?.(w, c, 10); const S = SEA(w); if (w.gov(c)) return w.note(c, '공무원은 손댈 수 없습니다.', 'bad'); if (S.m < 30) return w.note(c, '상자가 거의 비었습니다. 바다에서 싸우면 다시 찹니다.'); const o = capOf(w), me = o === c; w.progress(c, 'schst', me ? 1.2 : 8, 0, me ? '보물 상자 여는 중' : '보물 상자 뜯는 중'); if (me) return; w.snd('im_wood', c.x, c.z); for (const p of w.chars.values()) if (p !== c && person(p) && pir(p)) w.note(p, `${josa(c.n, '이')} 해적선 보물 상자를 뜯고 있습니다! 물에 빠뜨리세요.`, 'bad'); };
+DONE.schst = (w, c) => { const S = SEA(w), m = S.m; if (m < 30 || w.gov(c) || !w.atSpot(c, 'ship', 3.6)) return; S.m = 0; c.m += m; ping(w, c, 'win'); gain(w, c, 8); w.note(c, `해적선 보물 상자에서 ${money(m)}`, 'good'); if (capOf(w) && capOf(w) !== c) w.crime(c, '절도', 60); };
 
 // ---------- 사람 대포 ----------  c.hcn 1 들어가 있음, 2 날아가는 중
 export const HV = [11, 22.4], HEL = [.38, 1.2], HYW = [.06, .2], HGR = 17.5, hEl = pt => HEL[0] + (Math.max(-.5, Math.min(.35, pt)) + .5) / .85 * (HEL[1] - HEL[0]); const BK = new Set(['jet', 'wing', 'eclipse']);
@@ -143,10 +154,10 @@ export const hcWhy = (w, c) => !up(c) ? 'x' : c.wt > 0 ? '수배 중에는 못 �
 export const hcAim = (yw, pt) => { const a = yw - HCAN.yw, q = a - Math.round(a / 6.2831853) * 6.2831853; return [HCAN.yw - Math.max(HYW[0], Math.min(HYW[1], -q)), Math.max(HEL[0], Math.min(HEL[1], pt))]; }; // 바다 쪽으로만 살짝 돌아간다
 export const hcTip = (yw, el, l = 1.5) => [HCAN.x - Math.sin(yw) * Math.cos(el) * l, HCAN.y + HCAN.ph + Math.sin(el) * l, HCAN.z - Math.cos(yw) * Math.cos(el) * l];
 export const hcLand = (yw, el, p) => { const v = HV[0] + (HV[1] - HV[0]) * p, t = hcTip(yw, el), vy = Math.sin(el) * v, h = Math.cos(el) * v, T = (vy + Math.sqrt(vy * vy + 2 * HGR * (t[1] + .6))) / HGR; return [t[0] - Math.sin(yw) * h * T, t[2] - Math.cos(yw) * h * T, T, v]; };
-ACT.hcin = (w, c) => { if (!nearSpot(c, 'hcan', 3.6) || c.pg || c.hcn) return; const y = hcWhy(w, c); if (y) return void (y !== 'x' && w.note(c, `${y}.`, 'bad')); c.w = 'hand'; const [x, yy, z] = hcTip(HCAN.yw, .7, 1.3); w.teleport(c, r2(x), r2(z), r2(yy - 1.2)); c.yw = HCAN.yw; c.hcn = 1; c.em = ''; w.snd('hatch', c.x, c.z); };
+ACT.hcin = (w, c) => { if (!w.atSpot(c, 'hcan', 3.6) || c.pg || c.hcn) return; const y = hcWhy(w, c); if (y) return void (y !== 'x' && w.note(c, `${y}.`, 'bad')); c.w = 'hand'; const [x, yy, z] = hcTip(HCAN.yw, .7, 1.3); w.teleport(c, r2(x), r2(z), r2(yy - 1.2)); c.yw = HCAN.yw; c.hcn = 1; c.em = ''; w.snd('hatch', c.x, c.z); };
 ACT.hcout = (w, c) => { if (c.hcn !== 1) return; c.hcn = 0; w.teleport(c, HCAN.x - 1.6, HCAN.z - 1.3, 0); };
 ACT.hcgo = (w, c, yw, el, p) => { if (c.hcn !== 1 || !up(c)) return; if (c.wt > 0) return ACT.hcout(w, c); [yw, el] = hcAim(num(yw, -20, 20, HCAN.yw), num(el, 0, 1.5, .8)); p = num(p, 0, 1, .5); const t = hcTip(yw, el), v = HV[0] + (HV[1] - HV[0]) * p, h = Math.cos(el) * v; c.hcn = 2; w.teleport(c, r2(t[0]), r2(t[2]), r2(t[1] - .5)); c.hcn = 2; c._hc = { x: t[0], z: t[2], t: w.t }; c.nfT = w.t + 9; w.emit('hcfr', { yw: r2(yw), el: r2(el), id: c.id }); w.later(.08, () => { const k = c.j === 'gnome' || c.sz && c.sz < .8 ? 1.6 : c.sz > 1.5 ? .5 : 1; fling(w, c, -Math.sin(yw) * h / k, Math.sin(el) * v / k, -Math.cos(yw) * h / k); }); };
-ACT.hclit = (w, c) => { const t = [...w.chars.values()].find(o => o.hcn === 1); if (!t || t === c || !up(c) || !nearSpot(c, 'hcan', 4)) return; w.note(t, `${c.n} 님이 불을 붙였습니다!`, 'bad'); w.snd('flameup', HCAN.x, HCAN.z); w.later(.9, () => { if (t.hcn === 1) ACT.hcgo(w, t, t.yw, hEl(t.pt), rnd(.45, 1)); }); };
+ACT.hclit = (w, c) => { const t = [...w.chars.values()].find(o => o.hcn === 1); if (!t || t === c || !up(c) || !w.atSpot(c, 'hcan', 4)) return; w.note(t, `${c.n} 님이 불을 붙였습니다!`, 'bad'); w.snd('flameup', HCAN.x, HCAN.z); w.later(.9, () => { if (t.hcn === 1) ACT.hcgo(w, t, t.yw, hEl(t.pt), rnd(.45, 1)); }); };
 function flown(w, c) { // 떨어졌다
   const q = c._hc, S = SEA(w); c.hcn = 0; c._hc = null; if (!q) return; const d = r2(D2(c, q.x, q.z)); if (d < 2) return; w.emit('sspl', { x: r2(c.x), z: r2(Math.min(53.4, c.z)), p: 1 }); if (w.gov(c)) return w.note(c, `${d.toFixed(1)}m 날았습니다.`);
   const T = S.o, hit = Math.hypot(c.x - T[0], c.z - T[1]) < 2; if (hit) { const x = rnd(-27, -10); S.o = [r2(x), r2(HCAN.z + (x - HCAN.x) * rnd(.09, .18))]; if (!(c._hcp > w.t)) { c._hcp = w.t + 75; c.m += 35; ping(w, c, 'win'); gain(w, c, 8); w.note(c, `${d.toFixed(1)}m 날아 튜브에 쏙 들어갔습니다! +$35`, 'big'); } else { ping(w, c, 'win'); w.note(c, `${d.toFixed(1)}m 날아 튜브에 쏙 들어갔습니다!`, 'big'); } }
@@ -160,6 +171,15 @@ function tickS(w, dt) {
   for (const f of S.f) if (f.hk) { const c = w.chars.get(f.hk[0]); if (!c || c.pg?.k !== 'shook' || c.pg.a !== f.i) { const [x, , z] = flotAt(f, w.t); f.hk = null; f.x = r2(x); f.z = r2(Math.max(53.6, z)); f.a = [r2(x), r2(Math.max(54.2, z))]; f.t0 = r2(w.t - FA + 1); } }
   if (s) { const p = shipAt(s, w.t); if (!s.e && p.end) endShip(w, 3); else if (s.e && w.t - s.et > (s.e === 2 ? 13 : 15)) gone(w, S); }
   if ((_.ck -= dt) > 1e-6) return; _.ck = Math.max(0, _.ck + .5); const A = crew(w), H = A.filter(person); let near = 0; for (const c of w.chars.values()) if (person(c) && !zone(c.z) && (aboard(c) || nearSea(c.x, c.z))) near++; if (near && !_.nr && !S.s) S.t = Math.min(S.t, r2(w.t + rnd(7, 13))); _.nr = near;
+  if (!S.s && S.t - w.t <= 18 && !w.mb && !w.ecl && !(S.q > w.t) && !(w._crewT > w.t)) {
+    w._crewT = w.t + 6;
+    const crewmen = [...w.chars.values()].filter(b => b.bot === 1 && pir(b) && b.ai);
+    if (!crewmen.some(b => b.ai.job === 'ssail') && !H.some(c => c.sgn) && (gunFree(w, 1) || gunFree(w, 0))) {
+      const free = crewmen.filter(b => !zone(b.z) && up(b) && hands(b) && !b.ai.job && !b.ai.foe && !b.pg && !b.st && !b.hir && !b.air && !b.gig && !(b.wt > 0 || b.ai.sRest > w.t) && D2(b, SHIP.x, SHIP.z) < 38);
+      const b = free.sort((a, b) => D2(a, SHIP.x, SHIP.z) - D2(b, SHIP.x, SHIP.z))[0];
+      if (b) station(w, b.ai);
+    }
+  }
   if (!S.s && w.t > S.t) { if (w.mb || w.ecl) S.t = r2(w.t + 30); else sendShip(w, _.kf || pick(['cargo', 'cargo', 'smug', 'pir'])); _.kf = ''; }
   S.f = S.f.filter(f => w.t - f.t0 < FL); S.m = Math.round(Math.min(Math.max(S.m, 200), S.m + .11) * 100) / 100;
   // 물이 찬다
@@ -178,7 +198,12 @@ function tickS(w, dt) {
 for (const k of ['ride', 'job', 'pitjoin', 'sit', 'yhup', 'em', 'wear', 'race']) { const o = ACT[k]; if (o) ACT[k] = (w, c, ...r) => { if (c.sgn || c.hcn) return k === 'em' ? undefined : w.note(c, c.sgn ? '대포에서 먼저 손을 떼세요. E' : '지금은 안 됩니다.', 'bad'); return o(w, c, ...r); }; }
 
 // ---------- 봇 해적 ----------
-{ const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || !pir(c) || B.sRest > w.t || c.wt > 0 || zone(c.z) || Math.random() > .4 || [...w.chars.values()].filter(b => b.ai?.job === 'ssail').length > 1) return 0; B.job = 'ssail'; B.su = w.t + rnd(70, 130); B.sf = 0; return 1; }; }
+function station(w, B) {
+  B.job = 'ssail'; B.su = w.t + rnd(70, 130); B.sf = 0;
+  B.path = B.on = null; B.c.em = '';
+  return 1;
+}
+{ const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || !pir(c) || B.sRest > w.t || c.wt > 0 || zone(c.z) || Math.random() > .4 || [...w.chars.values()].filter(b => b.ai?.job === 'ssail').length > 1) return 0; return station(w, B); }; }
 export function lead(w, i, err = 0) { // 지금 쏘면 맞는 방향. 봇과 시험이 쓴다
   const s = w.sea?.s; if (!s) return null; const g = GUNS[i]; let T = 1.4, yw = Math.PI, el = .15; for (let n = 0; n < 7; n++) { const p = shipAt(s, w.t + T), dx = p.x - g.x, dz = p.z - g.z, L = Math.hypot(dx, dz); yw = Math.atan2(-dx, -dz); let a = EL[0], b = EL[1]; for (let k = 0; k < 14; k++) { const m = (a + b) / 2, q = shot(i, yw, m), t = (L - ML * Math.cos(m)) / (V0 * Math.cos(m)), y = q.y + q.vy * t - BG / 2 * t * t; if (y < .5) a = m; else b = m; } el = (a + b) / 2; T = (L - ML) / (V0 * Math.cos(el)); }
   yw += rnd(-err, err); el += rnd(-err, err) * .35; const q = ywOf(yw); return Math.abs(q - (yw < 0 ? yw + 6.2831853 : yw)) > .05 ? null : [q, Math.max(EL[0], Math.min(EL[1], el))];

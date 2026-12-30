@@ -2,7 +2,7 @@
 // c.lnk.csk 아픈 데 { k: food 배탈(봇만) | hang 술병(봇만) | bruise 맞은 자국, u }. 사람의 배탈은 의식에서 쓰던 c.rfx(k: sick)를 같이 쓴다
 // w.lnk.cch 챔피언 대접 { k 가게, id, n, u }   w.lnk.cgg 갱단 뒤풀이 { k 가게, g, u, d 불렀음 }
 // 유치장 밥은 가게 주문표(kch[k].od)에 든다: dl 가져갈 곳, cj 유치장 밥, sw 줄톱 받을 사람, zp 간수 밥에 수면제, cs 경찰이 뒤져 봄
-import { ACT, DONE, HOOK, rnd, pick, r2, spend, nearSpot, hospFee } from './sim.js';
+import { ACT, DONE, HOOK, rnd, pick, r2, spend, hospFee } from './sim.js';
 import { SPOTS, GANGS, money, josa, zone } from './data.js';
 import { ping, gain } from './play3.js';
 import { BJOB } from './ai.js';
@@ -86,7 +86,7 @@ DONE.lcmed = (w, d, id) => {
   ask(w, d, d, 'lcrep', 14, { far: 1, st: B.st, pn: t.n, t: `${nameK(w, B.st)} 음식 때문에 난 배탈입니다`, s: '알리면 그 가게에 위생 검사가 나옵니다', a: '시청에 알리기', b: '넘어가기' });
 };
 DEAL.lcrep = { yes(w, d, b, q) { const K = w.kch?.[q.st]; if (!K || !onceL(w, 'crep' + q.st, 300)) return w.note(d, '이미 알린 가게입니다.'); K.cp = Math.min(9, K.cp + 2); K.it = Math.min(K.it, r2(w.t)); K.rp = r2(Math.max(0, K.rp - 3)); w.note(d, '시청에 알렸습니다.', 'good'); for (const c of new Set([...crew(w, q.st), w.chars.get(K.o)])) if (c && c !== d) w.note(c, `${d.n} 의사가 배탈 난 손님을 시청에 알렸습니다. 곧 위생 검사가 나옵니다.`, 'bad'); for (const c of people(w)) if (w.cop(c) && offer(w, c, { k: 'cinsp', x: SITE[q.st].x, z: SITE[q.st].z, n: '위생 검사', t: `${nameK(w, q.st)}에서 먹고 배탈이 났답니다`, s: '위생 검사를 하면 수당을 받습니다' })) break; }, no() { } };
-{ const o = ACT.clinic; ACT.clinic = (w, c, ...a) => { if (illOf(w, c) !== 'food' || c.hp < 100 || c.inf > w.t || refuse(w, c)) return o(w, c, ...a); if (!nearSpot(c, 'clinic')) return; const p = hospFee(w); if (c.m < p) return w.note(c, `치료비 ${money(p)}가 필요합니다.`, 'bad'); const b = docB(w); c.m -= p; if (b) b.m += p; heal(w, c, 'food'); ping(w, c, 'good'); w.note(c, `배탈이 나았습니다.${p ? ` -${money(p)}` : ' 돈은 시에서 냈습니다.'}`, 'good'); }; }
+{ const o = ACT.clinic; ACT.clinic = (w, c, ...a) => { if (illOf(w, c) !== 'food' || c.hp < 100 || c.inf > w.t || refuse(w, c)) return o(w, c, ...a); if (!w.atSpot(c, 'clinic')) return; const p = hospFee(w); if (c.m < p) return w.note(c, `치료비 ${money(p)}가 필요합니다.`, 'bad'); const b = docB(w); c.m -= p; if (b) b.m += p; heal(w, c, 'food'); ping(w, c, 'good'); w.note(c, `배탈이 나았습니다.${p ? ` -${money(p)}` : ' 돈은 시에서 냈습니다.'}`, 'good'); }; }
 BJOB.lcpat = (B, w, c) => { // 아픈 봇: 사람 의사를 찾아가거나 병원에 간다
   const k = illOf(w, c), t = w.chars.get(B.lc); if (!k || w.t > B.lu) return quit(B); const walk = (x, z) => { if (!B.path || Math.random() < .25) if (!B.go(x, z) && (B.lf = (B.lf || 0) + 1) > 6) { c._lcpw = w.t + 60; quit(B); } };
   if (B.lc) { if (!upL(t) || t.j !== 'medic' || zone(t.z) > 1) return quit(B); if (B.la) { B.path = null; B.face(t); if (t.q?.k === 'lcdoc' || t.pg?.k === 'lcmed') return; if (w.t > (B.lt || 0)) { c._lcpw = w.t + 40; quit(B); } return; } if (w.dist(t, c) > 2.4 || !w.sees(c, t)) return walk(t.x + rnd(-.7, .7), t.z + rnd(-.7, .7)); if (ask(w, c, t, 'lcdoc', 14, askDoc(c, k, Math.min(ILL[k].p, Math.floor(c.m))))) { B.la = 1; B.lt = w.t + 2; } return; }

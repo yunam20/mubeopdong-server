@@ -1,6 +1,6 @@
 // 깨어난 달과 싸우기: 눈 셋 → 일식 → 심장. 규칙은 전부 방장에서 돈다
 import { JMAX, JRANK, PAD, CAVE, LANDER, moonY, cvz, mnz, zone, money, SPOTS, WEAPONS } from './data.js';
-import { ACT, DONE, HOOK, rnd, pick, r2, topOf, inRect, nearEnt } from './sim.js';
+import { ACT, DONE, HOOK, rnd, pick, r2, topOf, inRect, touchEnt } from './sim.js';
 import { box, statics, rayBox } from './world.js';
 import { ping, ach, gain, own, owns, fling, openCrate } from './play3.js'; import './heist.js';
 import { EYES, BIG, HUB, MONO, HRT, CHUNKS, PILLARS, PIL, NODE, MB, MST, mbLives, mbScale, RING, SPK, MET, ROOT, spikeRadius, ROOT_WIDTH, HEART_OPEN, FLOOR, FLASH, BEAT, BANDW, bandAt, spinAt, sunDir, eyeC, TILT, face, MKS, MKALL, keyOk, keyLeft } from './moon.js';
@@ -134,7 +134,7 @@ function finish(w, ok) {
 }
 // ---------- 보상 상자 ---------- 사람마다 하나. 열 때까지 없어지지 않고, 자리를 떠나면 따라온다. 다른 방에 가도 남는다
 const boxAt = (w, c, x, z, yw, r, y = GY(x, z)) => w.spawn('mbox', r2(x), r2(y), r2(z), r2(yw), c.id, { t: r2(w.t), r }), boxOf = (w, c) => [...w.ents.values()].find(e => e.k === 'mbox' && e.o === c.id && !e.d.od);
-ACT.mbox = (w, c, id) => { const e = nearEnt(w, c, id, 3.2); if (e?.k !== 'mbox' || e.d.od || c.pg || !up(c) || w.t - e.d.t < 2) return; if (e.o !== c.id) return w.note(c, `${w.chars.get(e.o)?.n || '다른 사람'} 님의 상자입니다.`, 'bad'); w.progress(c, 'mbox', 1.8, id, '상자 여는 중'); w.snd('mbopen', e.x, e.z); };
+ACT.mbox = (w, c, id) => { const e = touchEnt(w, c, id, 3.2); if (e?.k !== 'mbox' || e.d.od || c.pg || !up(c) || w.t - e.d.t < 2) return; if (e.o !== c.id) return w.note(c, `${w.chars.get(e.o)?.n || '다른 사람'} 님의 상자입니다.`, 'bad'); w.progress(c, 'mbox', 1.8, id, '상자 여는 중'); w.snd('mbopen', e.x, e.z); };
 DONE.mbox = (w, c, id) => {
   const e = w.ents.get(id); if (e?.k !== 'mbox' || e.o !== c.id || e.d.od || !(c.mbr > 0)) return; const f = own(c, 'b', 'eclipse') ? 1 : 0, r = e.d.r || {};
   c.mbr = 0; gain(w, c, f ? 6000 : 1500); e.d = { ...e.d, od: r2(w.t), ec: f }; w.dirty = true; if (f) { w.emit('mbres', { to: c.id, f, ...r }); w.all(`${c.n} 님이 달의 상자에서 '일식'을 꺼냈습니다!`, 'good'); } else { w.note(c, '일식은 이미 받았습니다. 고급 무기 색 상자를 받습니다.', 'big'); w.later(1.6, () => w.chars.has(c.id) && openCrate(w, c, 'skin', 1)); }

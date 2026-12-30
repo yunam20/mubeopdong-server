@@ -1,5 +1,5 @@
 // 지하 의식과 꿈속 집주인: 재료 모으기, 둘러앉아 하는 의식, 꿈속 싸움, 남은 몸에 생기는 일, 받는 것. 자리와 숫자는 ritedata.js
-import { World, ACT, DONE, HOOK, rnd, pick, r2, num, ang, calmIn, ritPub, blankC, nearSpot, nearDoor, scOf, inRect } from './sim.js';
+import { World, ACT, DONE, HOOK, rnd, pick, r2, num, ang, calmIn, ritPub, blankC, nearDoor, scOf, inRect } from './sim.js';
 import { ping, ach, fling, gain, own, owns } from './play3.js'; import { PROP, SPOTS, money, josa, zone } from './data.js'; import { doors } from './world.js';
 import * as D from './ritedata.js'; import { mailGot } from './ritekeep.js';
 const r4 = v => Math.round(v * 1e4) / 1e4; // 틱마다 조금씩 쌓는 값. r2 로 하면 틱이 잦을수록 어긋난다
@@ -13,7 +13,7 @@ export const brews = c => { let n = 0; for (const k in c.brp || {}) n += c.brp[k
 export const need = (w, c) => { const k = K({ ...c, rtk: c.rtk }), q = D.NEED(c); return { n: Math.max(0, q.n - k.n), m: Math.max(0, q.m - k.m) }; };
 
 // ---------- 재료 ----------
-ACT.rtlook = (w, c, v = 1) => { if (nearSpot(c, 'rtalt', 4)) c.rtk = { ...K(c), on: v ? 1 : 0 }; }; // 재료 찾기를 켜고 끈다
+ACT.rtlook = (w, c, v = 1) => { if (w.atSpot(c, 'rtalt', 4)) c.rtk = { ...K(c), on: v ? 1 : 0 }; }; // 재료 찾기를 켜고 끈다
 export const mailWhy = (w, c, i) => { const p = doors[i]?.p; if (!p || !c.rtk?.on || c.j === 'addict' || w.gov(c)) return 1; if (w.pr[p].o === c.id) return 1; if (K(c).n >= 1) return 1; return A(w).ml[p] > w.t ? '우편함이 비어 있습니다' : ''; };
 ACT.rtmail = (w, c, i) => { if (!nearDoor(w, c, i) || c.pg) return; const y = mailWhy(w, c, i), p = doors[i]?.p; if (y) return y !== 1 && w.note(c, `${y}. 다른 집을 찾아보세요.`, 'bad'); w.progress(c, 'rtmail', 4.4, i, '우편함 뒤지는 중'); w.snd('paper', doors[i].x, doors[i].z); const o = w.chars.get(w.pr[p].o); if (human(o)) w.note(o, `누가 ${PROP[p].n} 우편함을 뒤지고 있습니다.`, 'bad'); };
 DONE.rtmail = (w, c, i) => { if (mailWhy(w, c, i) || !nearDoor(w, c, i)) return; const p = doors[i].p, o = w.chars.get(w.pr[p].o); A(w).ml[p] = r2(w.t + D.MAILT); if (!mailGot(w, c, p, doors[i])) return; c.rtk = { ...K(c), n: 1 }; w.snd('paper', c.x, c.z); w.note(c, `${PROP[p].n} 앞으로 온 밀린 집세 고지서를 챙겼습니다.`, 'good'); if (o && w.chars.has(o.id)) { w.crime(c, '우편물 절도', 45); } };
@@ -22,7 +22,7 @@ ACT.rtmush = (w, c, i) => { const s = D.SHROOM[i |= 0]; if (!s || Math.hypot(s.x
 DONE.rtmush = (w, c, i) => { const s = D.SHROOM[i]; if (!s || !shroomUp(w, i) || Math.hypot(s.x - c.x, s.z - c.z) > 3.4) return; const n = Math.min(D.MCAP - K(c).m, c.j === 'addict' ? 2 : 1); if (n < 1) return; A(w).mr[i] = r2(w.t + D.MGROW); c.rtk = { ...K(c), m: K(c).m + n }; w.snd('squeak', s.x, s.z); w.note(c, `이상한 버섯 ${n}개. 가진 것 ${c.rtk.m}개`, 'good'); };
 export const giveWhy = (w, c, t) => human(t) && !t.rts && c.rtk?.m > 0 && t.rtk?.on && K(t).m < D.NEED(t).m && w.dist(c, t) < 3 ? '' : 1;
 ACT.rtgive = (w, c, id) => { const t = w.chars.get(id); if (!t || giveWhy(w, c, t)) return; c.rtk = { ...K(c), m: c.rtk.m - 1 }; t.rtk = { ...K(t), m: K(t).m + 1 }; w.note(c, `${t.n} 님에게 이상한 버섯을 줬습니다.`); w.note(t, `${c.n} 님이 이상한 버섯을 줬습니다.`, 'good'); };
-ACT.rtbot = (w, c) => { const a = A(w); if (!nearSpot(c, 'rtalt', 4) || a.bt || w.rit && w.rit.s !== 'gather') return; const k = ['c0', 'a0', 'p0', 'c1', 'a1', 'p1'].find(k => c.brp?.[k] > 0); if (!k) return w.note(c, '밀주가 없습니다. 끓이는 사람에게 사거나 직접 끓이세요.', 'bad'); const l = { ...c.brp }; if (!--l[k]) delete l[k]; c.brp = l; a.bt = 1; w.snd('place', ALT.x, ALT.z); w.note(c, '밀주를 문짝 위에 올려놓았습니다.', 'good'); };
+ACT.rtbot = (w, c) => { const a = A(w); if (!w.atSpot(c, 'rtalt', 4) || a.bt || w.rit && w.rit.s !== 'gather') return; const k = ['c0', 'a0', 'p0', 'c1', 'a1', 'p1'].find(k => c.brp?.[k] > 0); if (!k) return w.note(c, '밀주가 없습니다. 끓이는 사람에게 사거나 직접 끓이세요.', 'bad'); const l = { ...c.brp }; if (!--l[k]) delete l[k]; c.brp = l; a.bt = 1; w.snd('place', ALT.x, ALT.z); w.note(c, '밀주를 문짝 위에 올려놓았습니다.', 'good'); };
 
 // ---------- 둘러앉기 ----------
 export function sitWhy(w, c) {
@@ -30,7 +30,7 @@ export function sitWhy(w, c) {
   if (calmIn(w, c)) return `싸운 직후에는 안 됩니다. ${calmIn(w, c)}초 남음`; if (c.bagv || c.loot || c.hb || c.hc || c.sw || c.hy || c.brx || c.mxc || c.hdb || c.par) return '짐을 내려놓고 오세요'; if (c.hin || c.pf || c.brd || w.pit?.q?.includes?.(c.id) || w.vote?.c === c.id || w.ecl || c.gnp || c.gnc || c.nj) return '지금은 앉을 수 없습니다'; if (c.hu < 12) return '배가 너무 고픕니다. 먹고 오세요';
   const q = need(w, c); return q.n || q.m ? `${[q.n && '밀린 집세 고지서 1장', q.m && `이상한 버섯 ${q.m}개`].filter(Boolean).join(', ')} 더 필요합니다` : '';
 }
-ACT.rtsit = (w, c) => { if (!nearSpot(c, 'rtalt', 4)) return; if (w.rit?.who.includes(c.id)) return; const y = sitWhy(w, c); if (y) return y !== 1 && w.note(c, `${y}.`, 'bad'); const R = w.rit ||= { s: 'gather', t: r2(w.t), who: [], rd: [], p: {}, cd: [], sd: Math.floor(rnd(1, 9e4)) }; R.who.push(c.id); R.p[c.id] = { st: freeSeat(R), hp: 100, dn: 0, iv: 0 }; put(w, c); w.snd('s_wood', c.x, c.z); };
+ACT.rtsit = (w, c) => { if (!w.atSpot(c, 'rtalt', 4)) return; if (w.rit?.who.includes(c.id)) return; const y = sitWhy(w, c); if (y) return y !== 1 && w.note(c, `${y}.`, 'bad'); const R = w.rit ||= { s: 'gather', t: r2(w.t), who: [], rd: [], p: {}, cd: [], sd: Math.floor(rnd(1, 9e4)) }; R.who.push(c.id); R.p[c.id] = { st: freeSeat(R), hp: 100, dn: 0, iv: 0 }; put(w, c); w.snd('s_wood', c.x, c.z); };
 const freeSeat = R => { const u = Object.values(R.p).map(p => p.st); return [0, 1, 2, 3].find(i => !u.includes(i)) ?? 0; };
 const put = (w, c) => { const s = SEAT[ME(w, c).st]; w.teleport(c, s[0], s[1]); c.yw = s[2]; c.em = 'sit'; c.w = 'hand'; c.vh = ''; w.emit('hsit', { to: c.id, yw: s[2] }); };
 export const goWhy = w => !A(w).bt ? '밀주 한 병을 문짝 위에 올려놓아야 합니다' : '';
@@ -218,10 +218,10 @@ DONE.rtpoc = (w, c, id) => { const q = bodyNear(w, c, id, 3.2); if (!q) return; 
 ACT.rtarr = (w, c, id) => { const q = bodyNear(w, c, id), o = q && w.chars.get(q.rbo); if (!q || !w.cop(c) || c.pg || !(o.wt > 0)) return; w.progress(c, 'rtarr', 2.4, id, '체포 중'); inside(w, 'cuff', { id: o.id }); };
 DONE.rtarr = (w, c, id) => { const q = bodyNear(w, c, id, 3.4), o = q && w.chars.get(q.rbo); if (!o || !(o.wt > 0)) return; wakeR(w, o, 'cuff'); w.jail(o, c); };
 export const blowWhy = (w, c) => { const R = w.rit; if (!drmOn(w) || c.rts || R.s === 'lose' || R.s === 'end') return 1; if (R.bw >= 2) return '바람을 불어도 더는 안 꺼집니다'; return R.bT > w.t ? `${Math.ceil(R.bT - w.t)}초 뒤에 또 끌 수 있습니다` : D.lit(R) < 2 ? '마지막 초는 불어도 안 꺼집니다' : ''; };
-ACT.rtblow = (w, c) => { if (!nearSpot(c, 'rtalt', 3.4) || c.zb) return; const y = blowWhy(w, c); if (y) return y !== 1 && w.note(c, `${y}.`, 'bad'); const R = w.rit; R.bw++; R.bT = r2(w.t + 40); snuff(w); w.snd('t_throw', ALT.x, ALT.z); inside(w, 'blow'); };
+ACT.rtblow = (w, c) => { if (!w.atSpot(c, 'rtalt', 3.4) || c.zb) return; const y = blowWhy(w, c); if (y) return y !== 1 && w.note(c, `${y}.`, 'bad'); const R = w.rit; R.bw++; R.bT = r2(w.t + 40); snuff(w); w.snd('t_throw', ALT.x, ALT.z); inside(w, 'blow'); };
 export const relitWhy = (w, c) => { const R = w.rit; if (!drmOn(w) || c.rts || R.s === 'lose' || D.lit(R) >= D.CDL || !(R.bw > R.rl)) return 1; return ''; };
-ACT.rtlight = (w, c) => { if (!nearSpot(c, 'rtalt', 3.4) || c.pg || relitWhy(w, c)) return; w.progress(c, 'rtlight', 3.4, 0, '초에 불 붙이는 중'); };
-DONE.rtlight = (w, c) => { const R = w.rit; if (!R || relitWhy(w, c) || !nearSpot(c, 'rtalt', 3.6)) return; R.rl++; const i = R.cd.findIndex(q => !q); if (i < 0) return; R.cd[i] = 1; fx(w, 'lit', { x: r2(D.CD[i][0]), z: r2(D.CD[i][1]), i }); inside(w, 'relit'); w.note(c, '꺼진 초에 다시 불을 붙였습니다.', 'good'); };
+ACT.rtlight = (w, c) => { if (!w.atSpot(c, 'rtalt', 3.4) || c.pg || relitWhy(w, c)) return; w.progress(c, 'rtlight', 3.4, 0, '초에 불 붙이는 중'); };
+DONE.rtlight = (w, c) => { const R = w.rit; if (!R || relitWhy(w, c) || !w.atSpot(c, 'rtalt', 3.6)) return; R.rl++; const i = R.cd.findIndex(q => !q); if (i < 0) return; R.cd[i] = 1; fx(w, 'lit', { x: r2(D.CD[i][0]), z: r2(D.CD[i][1]), i }); inside(w, 'relit'); w.note(c, '꺼진 초에 다시 불을 붙였습니다.', 'good'); };
 { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, how, q) { if (v.zb === RZ) { if (v.tag === 'body') { const m = this.chars.get(v.rbo); if (m?.rts) { wakeR(this, m, 'hit'); return this.hurt(m, d, by, how, q); } } else if (v.tag === 'vis') flee(this, v); return; } if (v.rts) return; return o.call(this, v, d, by, how, q); }; }
 { const o = HOOK.brain; HOOK.brain = (w, c) => c.zb === RZ ? { tk: 9, move() { }, think() { }, hitBy() { }, reset() { }, scared() { }, come() { } } : o(w, c); }
 // 지나가던 사람: 사람이 적은 방에서도 몸에 무슨 일이 생긴다. 지키는 사람이 있으면 돌아간다
@@ -271,8 +271,8 @@ export function takeR(w, g) { // 손님: 받은 것을 매 프레임 덮어쓴�
 export function fastR(w, last) { const q = w._fq, s = w._fsn; if (!s) return w.ev; w._fq = null; const l = Math.floor(last), a = (q || []).filter(e => e.s > l).map((e, i) => ({ ...e, s: last + (i + 1) * 1e-6 })); return [...a, ...w.ev.filter(e => !s.has(e.s))]; }
 
 // ---------- 받는 것 ----------
-ACT.rtopen = (w, c) => { if (!c.rtp || !nearSpot(c, 'rtalt', 4) || c.pg) return; w.progress(c, 'rtopen', 1.6, 0, '작은 문 여는 중'); w.snd('door', ALT.x, ALT.z); };
-DONE.rtopen = (w, c) => { const k = c.rtp; if (!k || !nearSpot(c, 'rtalt', 4.4)) return; c.rtp = ''; c.m += D.CASH; gain(w, c, 900); if (k === 'door') { own(c, 'h', 'rtdoor'); c.hat = 'rtdoor'; } else if (D.FX[k]) c.rfx = { k, u: Math.ceil(w.t + D.FX[k].s) }; w.emit('rt', { to: c.id, k: 'prize', v: k, m: D.CASH }); w.snd('bigwin', ALT.x, ALT.z); };
+ACT.rtopen = (w, c) => { if (!c.rtp || !w.atSpot(c, 'rtalt', 4) || c.pg) return; w.progress(c, 'rtopen', 1.6, 0, '작은 문 여는 중'); w.snd('door', ALT.x, ALT.z); };
+DONE.rtopen = (w, c) => { const k = c.rtp; if (!k || !w.atSpot(c, 'rtalt', 4.4)) return; c.rtp = ''; c.m += D.CASH; gain(w, c, 900); if (k === 'door') { own(c, 'h', 'rtdoor'); c.hat = 'rtdoor'; } else if (D.FX[k]) c.rfx = { k, u: Math.ceil(w.t + D.FX[k].s) }; w.emit('rt', { to: c.id, k: 'prize', v: k, m: D.CASH }); w.snd('bigwin', ALT.x, ALT.z); };
 ACT.rtknk = (w, c, id) => { const t = w.chars.get(id); if (!t || t === c || t.zb || t.hat !== 'rtdoor' || w.dist(c, t) > 3 || c._rkT > w.t) return; c._rkT = w.t + 1.2; w.snd('knock', t.x, t.z, 1.6); fx(w, 'knk', { id: t.id }); if (t.bot) w.later(.7, () => w.say(t, '누구세요?')); };
 export const cheatRite = (w, c, k) => { // 치트: 바로 시작, 단계 건너뛰기
   if (!k) { if (w.rit) { for (const q of IN(w)) wakeR(w, q, 'cut'); if (w.rit) end(w); } const a = A(w); a.u = 0; a.bt = 1; c.rtq = 0; c.rtp = ''; c.hot = 0; if (c.hu < 40) c.hu = 60; for (const q of ['bagv', 'loot']) c[q] = 0; w.ecl = null; c.rtk = { n: 1, m: 3, on: 1 }; w.teleport(c, ALT.x, 102.6); ACT.rtsit(w, c); ACT.rtgo(w, c); c.rtq = 0; return w.rit ? '의식을 시작했습니다.' : '지금은 시작할 수 없습니다.'; }

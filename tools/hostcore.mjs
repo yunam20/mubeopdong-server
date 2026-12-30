@@ -1,6 +1,6 @@
 // 전용 서버의 알맹이: 동네를 돌리고, 사람을 알아보고, 기록을 맡는다. 파일과 통신은 모른다 (hostfile.mjs, hostwire.mjs).
 import './rules.mjs'; import { deflateRawSync } from 'node:zlib';
-const { World, clean, TICK } = await import('../js/sim.js'), { populate, setBots, tickBots } = await import('../js/ai.js'), { PROPS, BOT_SETS, money } = await import('../js/data.js'), { takePos, spotOf, doorsOf, bossOf, trace, heard } = await import('../js/net.js'), R = await import('../js/hostrec.js'), { stamp } = await import('../js/smooth.js'), { opCheat, opOff, opTick, opSpd } = await import('../js/opcheat.js');
+const { World, clean, TICK, CUSTODY } = await import('../js/sim.js'), { populate, setBots, tickBots } = await import('../js/ai.js'), { PROPS, BOT_SETS, money } = await import('../js/data.js'), { takePos, spotOf, doorsOf, bossOf, trace, heard } = await import('../js/net.js'), R = await import('../js/hostrec.js'), { stamp } = await import('../js/smooth.js'), { opCheat, opOff, opTick, opSpd } = await import('../js/opcheat.js');
 const PV = Symbol('pvp'); { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...r) { if (this[PV] === 0 && by && by !== v && !by.bot && !v.bot) return; return o.call(this, v, d, by, ...r); }; }
 const DAY = 86400e3, nameOf = n => clean(String(n ?? ''), 12) || '이름없음', isObj = o => o && typeof o === 'object' && !Array.isArray(o);
 export const SET = { bots: 16, pass: '', max: 16, fresh: true, cash: 500, keep: 7, pvp: true, empty: false, name: '' };
@@ -18,7 +18,7 @@ export class Host {
   }
   restore(d) {
     const w = this.w = new World(); w.load(d.w); this.rig(); this.num = d.num || 0; const own = new Set; for (const id in d.ppl) { if (!/^[0-9a-f]{24}$/.test(id)) continue; const q = d.ppl[id], M = { id, num: q.num, n: nameOf(q.n), first: q.first || 0, seen: q.seen || 0, sec: q.sec || 0, ban: q.ban ? 1 : 0, own: q.own ? 1 : 0, cid: w.chars.has(q.cid) ? q.cid : 0, r: q.r || null, s: null }; this.ppl.set(id, M); this.num = Math.max(this.num, M.num); if (M.cid) own.add(M.cid); if (M.r) { own.add(M.r.id); w.ni = Math.max(w.ni, M.r.id + 1); } }
-    for (const c of [...w.chars.values()]) if (!c.bot) { if (own.has(c.id)) { c.chf = null; delete c.inv.cheat; c.pe = '~'; c._gt = 0; c._gx = 90; c.pfd = 1; } else w.removeChar(c); } else { c.m ||= 500; c.hu ||= 80; w.gear(c); }
+    for (const c of [...w.chars.values()]) if (!c.bot) { if (own.has(c.id)) { c.chf = null; delete c.inv.cheat; c.pe = '~'; c.goneT = 1; c._gt = 0; c._gx = 90; c.pfd = 1; } else w.removeChar(c); } else { c.m ||= 500; c.hu ||= 80; w.gear(c); }
     for (const p of PROPS) { const o = w.pr[p.id].o; if (o && !own.has(o) && !w.chars.has(o)) w.free(p.id); }
   }
   heal() { try { const n = new World(), s = JSON.parse(JSON.stringify(this.w.save())), live = [...this.w.chars.values()].filter(c => !c.bot); n.load(s); this.w = n; this.rig(); for (const L of this.links) L.sb = null; for (const c of live) { const q = n.chars.get(c.id); if (q) { q.pfd = 1; q._gt = c._gt; } } this.log('동네가 자꾸 멈춰서 저장한 모습으로 다시 세웠습니다.'); } catch (e) { this.log('동네를 다시 세우지 못했습니다: ' + e.message); } }
@@ -33,7 +33,7 @@ export class Host {
     if (!M) { const t = this.now(); this.nb = Math.min(40, (this.nb ?? 40) + (t - (this.nt || t)) / 8000); this.nt = t; if (this.nb < 1 || this.ppl.size >= 4000 && !this.thin()) return this.refuse(s, 'full'); this.nb--; } // 새 열쇠를 마구 만들어 기록을 쌓지 못하게 한다
     if (!M) this.ppl.set(id, M = { id, num: ++this.num, n: s.nm, first: this.now(), seen: 0, sec: 0, ban: 0, own: 0, cid: 0, r: null, s: null }); s.M = M; M.s = s; M.n = s.nm; M.seen = this.now(); const w = this.w; let ch = M.cid && w.chars.get(M.cid), how = '';
     if (ch) { ch.pe = s.peer; how = '다시 이어졌습니다'; } else if (M.r) { const r = M.r; ch = R.attach(w, r, s.peer); M.r = null; how = '돌아왔습니다'; if (r.lost) w.note(ch, `오래 비워 둔 집 ${r.lost[0]}곳은 나갔습니다. 물건값 절반 ${money(r.lost[1])}을 돌려받았습니다.`, 'big'); } else { ch = w.addChar({ n: s.nm, cl: Math.abs(c | 0) % 8, pe: s.peer, m: g.cash }); w.act(ch.id, 'prof', {}); how = '처음 왔습니다'; }
-    ch.n = s.nm; ch._gt = 0; ch._gx = 0; M.cid = ch.id; w.emit('c', { n: '', m: `${s.nm} 님이 동네에 왔습니다.`, ch: 'sys' }); this.log(`${M.num}번 ${s.nm} 님이 ${how}. 지금 ${this.online().length}명`); this.ks = ''; this.fresh(s.L); // 새로 온 사람은 기준부터 받는다
+    ch.n = s.nm; ch.goneT = 0; ch._gt = 0; ch._gx = 0; M.cid = ch.id; w.emit('c', { n: '', m: `${s.nm} 님이 동네에 왔습니다.`, ch: 'sys' }); this.log(`${M.num}번 ${s.nm} 님이 ${how}. 지금 ${this.online().length}명`); this.ks = ''; this.fresh(s.L); // 새로 온 사람은 기준부터 받는다
   }
   fresh(L) { L.sb = null; L.sd = 0; L.dr = L.lf = undefined; } // 이 통로의 사람들에게 기준부터 다시 보낸다
   thin() { let o = null; for (const M of this.ppl.values()) if (!M.cid && !M.own && !M.ban && !(M.r?.p?.xp > 0) && !M.r?.en.length && !Object.keys(M.r?.pr || {}).length && (!o || M.seen < o.seen)) o = M; if (o) this.ppl.delete(o.id); return !!o; } // 아무것도 안 하고 간 사람 가운데 가장 오래된 기록 하나를 지운다
@@ -46,7 +46,7 @@ export class Host {
       const q = P.p; if (s.M && q !== s.p) { s.p = q; if (Array.isArray(q) && (q.length === 9 || q.length === 10) && Number.isInteger(q.at(-2)) && q.at(-2) > s.cnt) { const n = q.at(-2), b = q.slice(0, -2), st = b[7]; if (b.every((v, i) => Number.isFinite(v) && Math.abs(v) < (i > 6 ? 3e5 : 1e4)) && q.at(-1) === R.mac(s.K, 'p', this.boot, peer, n, JSON.stringify(b))) { s.cnt = n; s.last = now; b[3] %= 6.2832; b[4] = Math.max(-1.6, Math.min(1.6, b[4])); b[5] &= 1023; const c = w.chars.get(s.M.cid); if (c) try { if (st !== undefined) heard(peer, b); takePos(w, c, b.slice(0, 7)); } catch (e) { this.oops(e); } } } }
     }
     for (const [k, s] of this.ss) { if (!live.has(k)) { if (s.M?.s === s) { s.M.s = null; s.M.gone = 1; } this.ss.delete(k); this.ks = ''; } else if (s.M?.s === s && now - s.last > 15e3) { s.M.s = null; s.M = null; s.a = s.p = null; s.cnt = 0; this.ks = ''; } else if (!s.M && now - s.at > 25e3) s.L.kick?.(k); }
-    for (const M of this.ppl.values()) if (M.cid) { const c = w.chars.get(M.cid); if (!c) { M.cid = 0; continue; } if (M.s) { M.sec += dt; c._gt = 0; continue; } c._gt = (c._gt || 0) + dt; const raid = PROPS.some(p => w.pr[p.id].o === c.id && w.rp?.[p.id]?.s); if (c._gt > (raid ? 300 : Math.max(c._gx || 0, c.hot > w.t ? 60 : 30))) this.leave(M); } // 끊겨도 30초는 몸이 남는다. 싸우던 중이면 1분, 집이 털리는 중이면 끝날 때까지
+    for (const M of this.ppl.values()) if (M.cid) { const c = w.chars.get(M.cid); if (!c) { M.cid = 0; continue; } if (M.s) { M.sec += dt; c._gt = c.goneT = 0; continue; } c.goneT = 1; c._gt = (c._gt || 0) + dt; const raid = PROPS.some(p => w.pr[p.id].o === c.id && w.rp?.[p.id]?.s); if (c._gt > (raid ? 300 : Math.max(c._gx || 0, c.hot > w.t ? 60 : 30))) this.leave(M); } // 끊겨도 30초는 몸이 남는다. 싸우던 중이면 1분, 집이 털리는 중이면 끝날 때까지
   }
   take(s, a, P, now) {
     if (!s.K) { s.K = typeof a.u === 'string' ? R.pact(this.sk, a.u) : null; s.u = a.u; if (!s.K) return; } if (a.u !== s.u) return; let l; try { l = JSON.stringify(a.l); } catch { return; } if (l.length > 9000 || a.s !== R.mac(s.K, 'a', this.boot, s.peer, P.n, P.c, a.w || '', l)) return; s.last = now;
@@ -82,7 +82,16 @@ export class Host {
       L.t = (L.t ?? 0) - dt; if (on && L.t <= 0) { L.t = Math.max(0, L.t + L.gap); const tw = performance.now() - this.acc * 1000; /* 마지막 틱이 있었어야 할 때 */ let t = R.packF([...w.chars.values()].map(c => spotOf(c, tw)), L.lf ||= new Map, (L.fn = (L.fn || 0) + 1) % Math.round(1.5 / L.gap) === 1, stamp(tw), 0, L.gap < .04 ? R.calm(w, L.fn) : null); if (L.lf.size > 400) L.lf.clear(); // 움직인 사람만. 1.5초마다 모두
       if (w.mb || w.rit || L.mbs > 0) { L.mbs = w.mb ? 60 : w.rit ? 132 : L.mbs - 1; } t += bossOf(w, L.mbs > 0); const d = doorsOf(w); L.send({ ...o, f: t, ...(d !== L.dr ? { dr: L.dr = d } : {}) }); } else if (Object.keys(o).length) L.send(o); }
   }
-  shot() { const s = this.w.save(); for (const c of s.ch) if (c.bot) { delete c.am; delete c.inv; delete c.hu; delete c.m; } return s; }
+  shot() {
+    const s = this.w.save();
+    s.timers = [];
+    for (const c of s.ch) {
+      for (const k of CUSTODY) delete c[k];
+      delete c._hb; delete c._ls; delete c._kt; delete c._rescueLeft; delete c._rgo;
+      if (c.bot) { delete c.am; delete c.inv; delete c.hu; delete c.m; }
+    }
+    return s;
+  }
   sync(o, L, s) { // 처음 온 사람이 있거나 누가 놓쳤으면 전부, 아니면 바로 앞과 달라진 것만. 데이터베이스가 허락하는 길이(g 60000, a 8000)를 넘지 않는다
     const z = v => deflateRawSync(JSON.stringify(v)).toString('base64'), now = this.now();
     L.so = (L.so || 0) + L.sg; L.sg = 0; if (L.sb) { const d = z(R.follow(L.sb, s, L.so < .6)), k = [...this.ss.values()].filter(s => s.L === L && s.M && now - (s.ak || 0) < 3000).map(s => [s.peer.slice(0, 6), s.seq]); if (L.so >= .6) L.so = 0; if (d.length < 7000) { o.a = [L.sv, ++L.sn, d, ...(k.length ? [k] : [])]; this.wn = (this.wn || 0) + 1; return; } } const g = z(s); L.sb = R.track(s); L.bt = now; L.sv = ++this.bv; L.sn = 0; o.g = [L.sv, 0, 1, g]; this.gn = (this.gn || 0) + 1; if (g.length > 59000) this.log('동네가 너무 커서 인터넷으로 다 보내지 못합니다. 놓은 물건을 줄여야 합니다.');

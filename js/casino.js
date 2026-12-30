@@ -1,7 +1,7 @@
 // 도박장 규칙: 여럿이 앉는 카드판, 모두가 같은 공을 보는 룰렛, 딜러의 눈을 피하는 속임수, 크게 땄을 때
 // 카드와 결과는 방장만 안다(w._cas). 남의 패는 저장본에도 알림에도 넣지 않고, 본인만 풀 수 있게 잠가서 보낸다.
 import { BUILDINGS, SPOTS, money } from './data.js';
-import { ACT, HOOK, inRect, nearSpot, num, pick, r2, rnd, spend } from './sim.js';
+import { ACT, HOOK, TIMERS, inRect, num, pick, r2, rnd, spend } from './sim.js';
 import { ach, fling, gain, ping, track } from './play3.js';
 import { BJOB } from './ai.js';
 
@@ -179,14 +179,16 @@ BJOB.casee = (B, w, c) => { const t = w.chars.get(B.cw); if (!t || w.t > B.cu) {
 // ---------- 슬롯 ----------  돈은 그림이 다 멈춘 뒤에 나온다. 내리 지면 기계를 걷어찰 수 있다
 const REEL = [0, 0, 0, 1, 1, 1, 2, 2, 3, 4], TRI = [5, 7, 14, 50, 120];
 ACT.slot = (w, c, bet) => {
-  if (!nearSpot(c, 'slot') || w.t - (c.slT || -9) < 1.5) return; bet = Math.round(num(bet, 5, 500)); if (!spend(w, c, bet)) return; c.slT = w.t; const r = [pick(REEL), pick(REEL), pick(REEL)], m = r[0] === r[1] && r[1] === r[2] ? TRI[r[0]] : r[0] === r[1] || r[1] === r[2] ? 1 : 0, win = bet * m; c._sl = m ? 0 : (c._sl || 0) + 1; c._sb = bet; w.emit('slot', { to: c.id, r, win, bet, l: c._sl }); w.later(3.4, () => HOOK.house?.(w, c, bet - win)); gain(w, c, 4); track(w, c, 'gamble');
-  if (win) w.later(r[0] === r[1] ? 3.2 : 2.35, () => { if (!w.chars.has(c.id)) return; c.m += win; if (m < 14) return; w.emit('ach', { to: c.id, k: 'jack' }); w.all(`${c.n} 님이 슬롯머신에서 ${money(win)} 터졌습니다!`); HOOK.casbig(w, c, Math.max(500, win), c.x, c.z); });
+  if (!w.atSpot(c, 'slot') || w.t - (c.slT ?? -9) < 1.5) return; bet = Math.round(num(bet, 5, 500)); if (!spend(w, c, bet)) return; c.slT = w.t; const r = [pick(REEL), pick(REEL), pick(REEL)], m = r[0] === r[1] && r[1] === r[2] ? TRI[r[0]] : r[0] === r[1] || r[1] === r[2] ? 1 : 0, win = bet * m; c._sl = m ? 0 : (c._sl || 0) + 1; c._sb = bet; w.emit('slot', { to: c.id, r, win, bet, l: c._sl }); w.defer(3.4, 'house', c.id, bet - win); gain(w, c, 4); track(w, c, 'gamble');
+  if (win) w.defer(r[0] === r[1] ? 3.2 : 2.35, 'slot', c.id, win, m);
 };
+TIMERS.house = (w, id, v) => HOOK.house?.(w, w.chars.get(id), v);
+TIMERS.slot = (w, id, win, m) => { const c = w.chars.get(id); if (!c) return; c.m += win; if (m < 14) return; w.emit('ach', { to: c.id, k: 'jack' }); w.all(`${c.n} 님이 슬롯머신에서 ${money(win)} 터졌습니다!`); HOOK.casbig(w, c, Math.max(500, win), c.x, c.z); };
 export const KICKN = 4; // 네 번 내리 지면 한 번. 열에 셋은 건 돈의 절반이 튀어나온다
-ACT.caskick = (w, c) => { if (!nearSpot(c, 'slot') || (c._sl || 0) < KICKN || w.t - (c.slT || -9) < 1.5) return; c._sl = 0; w.snd('breakm', c.x, c.z); const q = Math.random(), m = q < .3 ? Math.round(c._sb / 2) : 0; if (m) c.m += m; w.emit('caskick', { to: c.id, m, k: q < .3 ? 0 : q < .6 ? 1 : 2 }); };
+ACT.caskick = (w, c) => { if (!w.atSpot(c, 'slot') || (c._sl || 0) < KICKN || w.t - (c.slT ?? -9) < 1.5) return; c._sl = 0; w.snd('breakm', c.x, c.z); const q = Math.random(), m = q < .3 ? Math.round(c._sb / 2) : 0; if (m) c.m += m; w.emit('caskick', { to: c.id, m, k: q < .3 ? 0 : q < .6 ? 1 : 2 }); };
 
 // ---------- 구석의 남자 ----------
-ACT.casmbuy = (w, c) => { if (!nearSpot(c, 'magnet', 3.4)) return; if (c.cmg > 0) return w.note(c, `아직 ${c.cmg}번 쓸 수 있습니다.`, 'bad'); if (w.gov(c)) return w.note(c, '"저는 그냥 서 있는 사람인데요."', 'bad'); if (!spend(w, c, MAGP)) return; c.cmg = MAGN; ping(w, c, 'coin'); w.note(c, `자석을 샀습니다. 룰렛 공이 돌 때 ${MAGN}번 쓸 수 있습니다.`, 'good'); };
+ACT.casmbuy = (w, c) => { if (!w.atSpot(c, 'magnet', 3.4)) return; if (c.cmg > 0) return w.note(c, `아직 ${c.cmg}번 쓸 수 있습니다.`, 'bad'); if (w.gov(c)) return w.note(c, '"저는 그냥 서 있는 사람인데요."', 'bad'); if (!spend(w, c, MAGP)) return; c.cmg = MAGN; ping(w, c, 'coin'); w.note(c, `자석을 샀습니다. 룰렛 공이 돌 때 ${MAGN}번 쓸 수 있습니다.`, 'good'); };
 
 // ---------- 봇이 앉으러 온다 ----------
 BJOB.cas = (B, w, c) => { const { p } = cas(w), _ = w._cas, V = _.rsv; if (seatOf(w, c.id) >= 0) { c.em = ''; if (!c.st) { quit(w, seatOf(w, c.id), 0); B.job = null; } return; } if (!V || V.b !== c.id || w.t > V.u || p.s[V.i]) { B.job = null; if (V?.b === c.id) _.rsv = null; return; } if (B.path) return; const S = SEATC[V.i]; if (Math.hypot(c.x - S.x, c.z - S.z) > 2.2) { B.job = null; _.rsv = null; return; } _.rsv = null; const m = Math.min(400, Math.floor(_.purse)); if (m < 120) { B.job = null; return; } _.purse -= m; p.s[V.i] = seat(c.id, c.n, -2, m); p.s[V.i].hn = 6 + Math.floor(rnd(8)); c.st = [S.x, S.y, S.z, S.yw]; c.yw = S.yw; c.w = 'hand'; };

@@ -2,7 +2,7 @@
 // 놓인 장치 e.d = { t 성질, r 거리, a 켜지는 때, u 꺼지는 때, i 문 번호, sn 소리, on 켜졌다, n 밟거나 지나간 수 }  정전기에 멈춘 기계는 e.d.zp = 다시 도는 때
 // 은행, 시청, 지하(대금고, 투기장), 달에서는 하나도 안 켜진다
 import { ENTS, PROPS, PROP, BUILDINGS, AREAS, josa, zone, floorAt } from './data.js';
-import { ACT, DONE, HOOK, World, rnd, pick, r2, num, nearEnt, inRect, propAt } from './sim.js';
+import { ACT, DONE, HOOK, World, rnd, pick, r2, num, touchEnt, inRect, propAt } from './sim.js';
 import { doors } from './world.js'; import { gain } from './play3.js'; import { offRoad } from './hobo.js'; import { mate, begin, tell } from './rich.js'; import { squad } from './guard.js'; import { flagAt, openAt } from './play4.js'; import { areaOf } from './aft.js';
 import { DEV, DK, TR, SND, PLACED } from './labdata.js'; import { D, up, free, bag, rollT, spec } from './lab.js';
 
@@ -32,9 +32,9 @@ const gone = (w, e, m) => { const b = boss(w, e); if (e.k === 'lbq') (w._lbdr ||
 
 // ---------- 치우기 ----------  누구든 할 수 있다
 export const OFFT = { q: 1.6, d: 1.1, e: .9, s: .7, g: 2.4 }, OFFN = { q: '떼어 내기', d: '밟아 부수기', e: '선 뽑기', s: '끄기', g: '긁어내기' };
-ACT.lboff = (w, c, id) => { const e = nearEnt(w, c, id, 3); if (!e || !isDev(e) || !free(c) || c.pg) return; const k = e.k[2]; w.snd(k === 'g' ? 'dig' : 'key', e.x, e.z); w.progress(c, 'lboff', OFFT[k], id, `${DEV[k].n} ${OFFN[k]}`); };
+ACT.lboff = (w, c, id) => { const e = touchEnt(w, c, id, 3); if (!e || !isDev(e) || !free(c) || c.pg) return; const k = e.k[2]; w.snd(k === 'g' ? 'dig' : 'key', e.x, e.z); w.progress(c, 'lboff', OFFT[k], id, `${DEV[k].n} ${OFFN[k]}`); };
 DONE.lboff = (w, c, id) => { const e = w.ents.get(id); if (!e || !isDev(e) || D(c, e.x, e.z) > 3.8) return; const k = e.k[2], b = boss(w, e); w.snd(k === 'g' ? 'debris' : 'breakm', e.x, e.z); gone(w, e, b !== c ? `누가 ${josa(DEV[k].n, '을')} 치웠습니다.` : ''); if (b !== c) gain(w, c, 8); w.note(c, `${josa(DEV[k].n, '을')} 치웠습니다.`, 'good'); };
-ACT.lbwake = (w, c, id) => { const e = nearEnt(w, c, id, 3.2); if (!e || !(e.d.zp > w.t) || !free(c) || c.pg) return; const p = homeOf(e); if (e.o !== c.id && !(p && mate(w, c, p)) && !w.gov(c)) return; w.snd('key', e.x, e.z); w.progress(c, 'lbwake', 1.6, id, '기계 다시 켜는 중'); };
+ACT.lbwake = (w, c, id) => { const e = touchEnt(w, c, id, 3.2); if (!e || !(e.d.zp > w.t) || !free(c) || c.pg) return; const p = homeOf(e); if (e.o !== c.id && !(p && mate(w, c, p)) && !w.gov(c)) return; w.snd('key', e.x, e.z); w.progress(c, 'lbwake', 1.6, id, '기계 다시 켜는 중'); };
 DONE.lbwake = (w, c, id) => { const e = w.ents.get(id); if (!e || D(c, e.x, e.z) > 4) return; e.d.zp = 0; w.snd('beepok', e.x, e.z); w.note(c, `${josa(ENTS[e.k].n, '이')} 다시 돕니다.`, 'good'); };
 { const o = World.prototype.hitEnt; World.prototype.hitEnt = function (e, d, by) { const k = isDev(e) && e.k[2], b = k && boss(this, e), x = [e.x, e.z], r = o.call(this, e, d, by); if (k && !this.ents.has(e.id)) { this.snd('breakm', ...x); if (b && by !== b) this.note(b, `누가 ${josa(DEV[k].n, '을')} 부쉈습니다.`, 'bad'); } return r; }; }
 

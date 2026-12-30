@@ -1,7 +1,7 @@
 // 폐차장: 차마다 뒤질 데를 고르고, 값을 내거나 지기 몰래 뒤진다. 부품은 팔거나 작업대에서 쓸 것으로 바꾼다.
 // 다 뒤진 차는 기중기가 집어 눌러 버리고 견인차가 새 차를 끌고 온다. 드물게 큰 물건이 나오면 모두가 안다
 import { ENTS, SPOTS, PROP, UPG, money, zone, josa, canUse, floorAt } from './data.js';
-import { ACT, DONE, HOOK, World, touchEnt, touchChar, nearSpot, spend, rnd, pick, r2, costOf } from './sim.js';
+import { ACT, DONE, HOOK, World, touchEnt, touchChar, spend, rnd, pick, r2, costOf } from './sim.js';
 import { box } from './world.js';
 import { ping, gain, track } from './play3.js';
 import { DEAL, ask } from './deal.js';
@@ -176,13 +176,13 @@ ACT.yhdrop = (w, c) => { if (c.hyw) return offY(w, c); if (c.hy) layDown(w, c, 1
 const offY = (w, c) => { const o = w.chars.get(c.hyw); c.hyw = 0; if (o?.hy?.h === c.id) o.hy = { ...o.hy, h: 0 }; };
 ACT.yhelp = (w, c, id) => { if (c.hyw) return offY(w, c); const o = touchChar(w, c, id, 3.4); if (!o?.hy || o.zb || o.hy.h || c.pg || !up(c)) return; if (!hands(c)) return w.note(c, '두 손이 비어 있어야 합니다.', 'bad'); c.w = 'hand'; c.st = null; c.em = ''; c.hyw = o.id; o.hy = { ...o.hy, h: c.id }; w.note(o, `${c.n} 님이 같이 듭니다. 이제 빨리 갈 수 있습니다.`, 'good'); w.note(c, '같이 듭니다. 곁에서 떨어지지 마세요. 판 돈은 반씩 나눕니다.', 'good'); w.snd('grabm', c.x, c.z); };
 ACT.yhsell = (w, c) => {
-  const q = c.hy, H = q && HEAVY[q.k]; if (!H || !nearSpot(c, H.at, 4.6)) return; const f = q.h && w.chars.get(q.h), two = f && f.hyw === c.id && touchChar(w, c, f.id, 5), v = Math.round(q.v * (two ? PAIR : 1)); c.hy = null; if (f?.hyw === c.id) f.hyw = 0;
+  const q = c.hy, H = q && HEAVY[q.k]; if (!H || !w.atSpot(c, H.at, 4.6)) return; const f = q.h && w.chars.get(q.h), two = f && f.hyw === c.id && touchChar(w, c, f.id, 5), v = Math.round(q.v * (two ? PAIR : 1)); c.hy = null; if (f?.hyw === c.id) f.hyw = 0;
   for (const p of two ? [c, f] : [c]) { const m = Math.round(v / (two ? 2 : 1)); p.m += m; ping(w, p, 'cash'); gain(w, p, H.big ? 25 : 4); w.note(p, `${H.n} 판 돈 ${money(m)}${two ? ' (둘이 나눔)' : ''}`, 'good'); } if (H.big) { w.all(`${josa(c.n, '이')} ${josa(H.n, '을')} ${money(v)}에 팔았습니다.`, 'good'); robOff(w); }
 };
 ACT.yret = (w, c, id) => { const e = touchEnt(w, c, id, 3.4); if (!w.cop(c) || e?.k !== 'yhv' || !e.d.st) return; const d = e.d, f = d.st === 2 && w.chars.get(d.o); w.kill(e); const v = Math.round(d.v * .25); c.m += v; ping(w, c, 'coin'); if (f && f !== c) { const m = Math.round(d.v * .6); f.m += m; w.note(f, `경찰이 ${josa(HEAVY[d.k].n, '을')} 되찾았습니다. ${money(m)}를 돌려받았습니다.`, 'good'); } w.note(c, `${josa(HEAVY[d.k].n, '을')} 되찾았습니다. 수당 ${money(v)}`, 'good'); };
 
 // ---------- 팔기와 만들기 ----------
-ACT.ysell = (w, c, k) => { if (!nearSpot(c, 'junk', 5)) return; const l = { ...c.yp }; let v = 0, n = 0; for (const q of k === '*' ? PK : [k]) if (PARTS[q] && l[q] > 0) { const m = k === '*' ? l[q] : 1; v += m * priceP(w, c, q); n += m; l[q] -= m; if (!l[q]) delete l[q]; } if (!n) return; c.yp = l; c.m += v; ping(w, c, 'cash'); w.note(c, `부품 ${n}개 +${money(v)}`, 'good'); };
+ACT.ysell = (w, c, k) => { if (!w.atSpot(c, 'junk', 5)) return; const l = { ...c.yp }; let v = 0, n = 0; for (const q of k === '*' ? PK : [k]) if (PARTS[q] && l[q] > 0) { const m = k === '*' ? l[q] : 1; v += m * priceP(w, c, q); n += m; l[q] -= m; if (!l[q]) delete l[q]; } if (!n) return; c.yp = l; c.m += v; ping(w, c, 'cash'); w.note(c, `부품 ${n}개 +${money(v)}`, 'good'); };
 // off: 있는 값에서 깎아 주는 돈. e: 만들어 두면 다음에 설치할 때 공짜
 export const MAKE = {
   crack: { n: '키패드 크래커', m: 'g:crack', need: { w: 2, b: 1 }, sv: 120, d: '바로 3번 쓸 수 있습니다.' },

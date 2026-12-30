@@ -4,7 +4,7 @@ import { doors } from './world.js';
 import { readLedger } from './reputation.js';
 import { colTier } from './longdata.js';
 import { activeSource } from './play2.js'; // 순서가 중요하다: 뒤의 것이 앞의 것을 감싼다
-import { ACT, DONE, HOOK, World, rnd, pick, r2, num, clean, dims, eyeOf, topOf, nearSpot, tied, spend, giveWare, healIn, mend, heat, MEDCD, costOf, inRect, outside, R as RAD, TALL, GRAV } from './sim.js';
+import { ACT, DONE, HOOK, World, rnd, pick, r2, num, clean, dims, eyeOf, topOf, tied, spend, giveWare, healIn, mend, heat, MEDCD, costOf, inRect, outside, R as RAD, TALL, GRAV } from './sim.js';
 export const spot = (c, k, r = 4) => SPOTS.filter(s => s.k === k && Math.abs((s.y || 0) - c.y) < 2 && Math.hypot(s.x - c.x, s.z - c.z) < r).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0];
 export const ping = (w, c, n) => w.emit('snd', { n, to: c.id }), sys = (w, m, ch = 'sys') => w.emit('c', { n: '', m, ch }), ach = (w, c, k) => { if (c && !c.bot) w.emit('ach', { to: c.id, k }); };
 export const draw = (l, f) => { let s = 0; for (const x of l) s += f(x); let r = rnd(s); for (const x of l) if ((r -= f(x)) <= 0) return x; return l[0]; };
@@ -161,7 +161,7 @@ function itemsTick(w, dt) {
 
 // ---------- 은행, 주식, 코인 ----------
 export const bump = (w, i, k) => HOOK.stkb?.(w, i, k); // 회사 값은 stock.js 가 맡는다
-ACT.bank = (w, c, op, n) => { if (!spot(c, 'atm', 3) && !HOOK.bankok?.(w, c)) { if (!spot(c, 'bank', 4.5)) return; if (w.bkr) return w.note(c, '강도 사건으로 창구 업무가 중단됐습니다. 현금 인출기를 이용하세요.', 'bad'); } n = Math.floor(num(n, 0, 1e9)); if (op === 'in') { n = Math.min(n, c.m); if (n < 1) return; c.m -= n; c.bk = (c.bk || 0) + n; } else { n = Math.min(n, c.bk || 0); if (n < 1) return; c.bk -= n; c.m += n; } ping(w, c, 'cash'); w.note(c, `${op === 'in' ? '예금' : '출금'} ${money(n)}. 잔고 ${money(c.bk)}`, 'good'); if (c.bk + c.m >= 1e6) ach(w, c, 'rich2'); };
+ACT.bank = (w, c, op, n) => { if (!w.atSpot(c, 'atm', 3) && !HOOK.bankok?.(w, c)) { if (!w.atSpot(c, 'bank', 4.5)) return; if (w.bkr) return w.note(c, '강도 사건으로 창구 업무가 중단됐습니다. 현금 인출기를 이용하세요.', 'bad'); } n = Math.floor(num(n, 0, 1e9)); if (op === 'in') { n = Math.min(n, c.m); if (n < 1) return; c.m -= n; c.bk = (c.bk || 0) + n; } else { n = Math.min(n, c.bk || 0); if (n < 1) return; c.bk -= n; c.m += n; } ping(w, c, 'cash'); w.note(c, `${op === 'in' ? '예금' : '출금'} ${money(n)}. 잔고 ${money(c.bk)}`, 'good'); if (c.bk + c.m >= 1e6) ach(w, c, 'rich2'); };
 ACT.sellcoin = (w, c) => { const n = c.coin || 0; if (n < .001) return; const v = Math.floor(n * w.sp[5]); c.coin = 0; c.m += v; ping(w, c, 'cash'); w.note(c, `무법코인 ${n.toFixed(2)}개를 ${money(v)}에 팔았습니다.`, 'good'); };
 function market(w, dt) {
   if ((w.stT = (w.stT ?? 6) - dt) > 0) return; w.stT = 8; const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
@@ -181,7 +181,7 @@ ACT.wear = (w, c, k, id, on) => { if (!['h', 'b', 'p'].includes(k) || !owns(c, k
 ACT.skin = (w, c, k, id) => { if (!has(WEAPONS, k)) return; if (!id) { const s = { ...c.sk }; delete s[k]; c.sk = s; return; } if (!owns(c, 's', id)) return; c.sk = { ...c.sk, [k]: id }; ping(w, c, 'cool'); };
 ACT.skinall = (w, c, id) => { if (!owns(c, 's', id)) return; const s = {}; for (const k in c.inv) if (WEAPONS[k] && k !== 'hand') s[k] = id; c.sk = { ...c.sk, ...s }; ping(w, c, 'cool'); };
 ACT.ammo = (w, c, k) => { const g = has(WEAPONS, k) && WEAPONS[k]; if (!g?.ap || !c.inv[k] || !spend(w, c, costOf(c, g.ap[1]))) return; c.am[k] = (c.am[k] || 0) + g.ap[0]; ping(w, c, 'reload'); w.note(c, `${g.n} 탄 ${g.ap[0]}발`, 'good'); };
-ACT.scrap = (w, c, k) => { if (!spot(c, 'junk', 5) || !has(WEAPONS, k) || !c.inv[k] || !GEAR[k] || WEAPONS[k].use) return; if (c.inv[k] === 2 || (JOBS[c.j].gear || []).includes(k)) return w.note(c, '지급품과 도매로 뗀 물건은 안 사 줍니다.', 'bad'); const v = Math.round(GEAR[k].price * .35); delete c.inv[k]; delete c.am[k]; if (c.w === k) c.w = 'hand'; c.m += v; ping(w, c, 'cash'); w.note(c, `${WEAPONS[k].n} 판매 +${money(v)}`, 'good'); };
+ACT.scrap = (w, c, k) => { if (!w.atSpot(c, 'junk', 5) || !has(WEAPONS, k) || !c.inv[k] || !GEAR[k] || WEAPONS[k].use) return; if (c.inv[k] === 2 || (JOBS[c.j].gear || []).includes(k)) return w.note(c, '지급품과 도매로 뗀 물건은 안 사 줍니다.', 'bad'); const v = Math.round(GEAR[k].price * .35); delete c.inv[k]; delete c.am[k]; if (c.w === k) c.w = 'hand'; c.m += v; ping(w, c, 'cash'); w.note(c, `${WEAPONS[k].n} 판매 +${money(v)}`, 'good'); };
 // 상자
 const RI = Object.fromEntries(Object.entries({ skin: SKINS, hat: HATS, pet: PETS }).map(([k, T]) => [k, [0, 1, 2, 3, 4].map(r => Object.keys(T).filter(id => T[id].r === r && !T[id].x))]));
 export function openCrate(w, c, k, free) {
@@ -197,8 +197,8 @@ ACT.home = (w, c, id) => { const p = PROP[id]; if (!p?.buy || w.pr[id].o || !inR
 ACT.sellhome = (w, c, id) => { const p = PROP[id]; if (!p?.buy || w.pr[id]?.o !== c.id) return; w.free(id); c.ow = { ...c.ow, home: (c.ow.home || []).filter(q => q !== id) }; const v = Math.round(p.rent * .7); c.m += v; ping(w, c, 'cash'); w.note(c, `${p.n}을 ${money(v)}에 팔았습니다.`, 'good'); };
 
 // ---------- 가게와 놀이 ----------
-ACT.food = (w, c, i) => { const s = spot(c, 'stand', 3.6); if (!s || s.i !== i) return; const F = FOODS[i], [n, p, hu, k, v] = F; if (k === 'hp' && c.hp < 100 || k === 'ar' && c.ar < 40) { const s = healIn(w, c); if (s) return w.note(c, `${n}은 ${s}초 뒤에 먹을 수 있습니다.`, 'bad'); } if (!spend(w, c, p)) return; c.hu = Math.min(100, c.hu + hu); w.snd('eat', c.x, c.z); if (k === 'sp') c.sp = r2(w.t + v); else if (k === 'hp') mend(w, c, v); else if (k === 'ar') { if (c.ar < 40) { c.ar = Math.min(40, c.ar + v); c.hcd = Math.ceil(w.t + MEDCD); } } else c.bf = { ...c.bf, [k]: r2(w.t + v) }; w.note(c, `${n}. ${F[5]}`, 'good'); track(w, c, 'food', 1, i); };
-ACT.dj = (w, c, i) => { if (!spot(c, 'dj', 3.6)) return; i = Math.round(num(i, -1, TRACKS.length - 1)); w.dj = i < 0 ? null : { i, t0: r2(w.t) }; if (i >= 0) sys(w, `[클럽] DJ ${c.n}: ${TRACKS[i].n}`, 'ad'); };
+ACT.food = (w, c, i) => { const s = w.atSpot(c, 'stand', 3.6, i); if (!s || s.i !== i) return; const F = FOODS[i], [n, p, hu, k, v] = F; if (k === 'hp' && c.hp < 100 || k === 'ar' && c.ar < 40) { const s = healIn(w, c); if (s) return w.note(c, `${n}은 ${s}초 뒤에 먹을 수 있습니다.`, 'bad'); } if (!spend(w, c, p)) return; c.hu = Math.min(100, c.hu + hu); w.snd('eat', c.x, c.z); if (k === 'sp') c.sp = r2(w.t + v); else if (k === 'hp') mend(w, c, v); else if (k === 'ar') { if (c.ar < 40) { c.ar = Math.min(40, c.ar + v); c.hcd = Math.ceil(w.t + MEDCD); } } else c.bf = { ...c.bf, [k]: r2(w.t + v) }; w.note(c, `${n}. ${F[5]}`, 'good'); track(w, c, 'food', 1, i); };
+ACT.dj = (w, c, i) => { if (!w.atSpot(c, 'dj', 3.6)) return; i = Math.round(num(i, -1, TRACKS.length - 1)); w.dj = i < 0 ? null : { i, t0: r2(w.t) }; if (i >= 0) sys(w, `[클럽] DJ ${c.n}: ${TRACKS[i].n}`, 'ad'); };
 ACT.wreck = (w, c, i) => { const s = SPOTS.find(s => s.k === 'wreck' && s.i === i); if (!s || c.y > 2 || Math.hypot(s.x - c.x, s.z - c.z) > 4.1 || c.pg) return; if ((w.wrk[i] || 0) > w.t) return w.note(c, '방금 뒤진 차입니다.', 'bad'); w.progress(c, 'wreck', 3.6, i, '폐차 뒤지는 중'); w.snd('hammer', s.x, s.z); };
 DONE.wreck = (w, c, i) => {
   if ((w.wrk[i] || 0) > w.t) return; for (let k = 0; k < WRECKS.length; k++) w.wrk[k] ??= 0; w.wrk[i] = r2(w.t + 150); w.snd('breakm', c.x, c.z); gain(w, c, 5); track(w, c, 'junk'); c.wrN = (c.wrN || 0) + 1; if (c.wrN === 6) HOOK.found?.(w, c, 13);
@@ -206,7 +206,7 @@ DONE.wreck = (w, c, i) => {
 };
 { const old = HOOK.whack; HOOK.whack = (w, c, b) => { if (b.furn !== 'pbag') return old?.(w, c, b); if (c.w !== 'hand') return w.note(c, '맨손으로 치세요.'); w.snd('punch', b.x, b.z); if (w.t - (c.gyT || -9) < .3) return; c.gyT = w.t; track(w, c, 'gym'); gain(w, c, 1.4); if ((c.mus || 0) < 100 && (c.gyN = (c.gyN || 0) + 1) % 4 === 0) { c.mus = (c.mus || 0) + 1; if (c.mus % 10 === 0) w.note(c, `힘 ${c.mus}. 맨손과 근접 무기 피해 +${Math.round(c.mus * .3)}%`, 'good'); } }; }
 HOOK.shotAt = () => { }; // 사격장은 range.js
-ACT.race = (w, c) => { if (!spot(c, 'race', 4)) return; if (c.rc) { c.rc = null; return w.note(c, '시합을 그만뒀습니다.'); } c.rc = { i: 1, t: r2(w.t + 3) }; ping(w, c, 'bell'); w.note(c, '곧 출발합니다. 표시된 곳을 차례로 지나 한 바퀴 도세요. 탈것을 타도 됩니다.', 'big'); };
+ACT.race = (w, c) => { if (!w.atSpot(c, 'race', 4)) return; if (c.rc) { c.rc = null; return w.note(c, '시합을 그만뒀습니다.'); } c.rc = { i: 1, t: r2(w.t + 3) }; ping(w, c, 'bell'); w.note(c, '곧 출발합니다. 표시된 곳을 차례로 지나 한 바퀴 도세요. 탈것을 타도 됩니다.', 'big'); };
 function raceTick(w, c) {
   const r = c.rc; if (w.t - r.t > 150 || zone(c.z)) { c.rc = null; return w.note(c, '시합이 끝났습니다. 너무 오래 걸렸습니다.', 'bad'); } if (w.t < r.t) { if (Math.hypot(c.x - RACE[0][0], c.z - RACE[0][1]) > 9) { c.rc = null; w.note(c, '부정 출발! 다시 신청하세요.', 'bad'); } return; } if (!r.g) { r.g = 1; ping(w, c, 'bell2'); }
   const [x, z] = RACE[r.i]; if (Math.hypot(c.x - x, c.z - z) > 6.5) return; ping(w, c, 'coin'); c.rc = { ...r, i: r.i + 1 }; if (c.rc.i < RACE.length) return; const T = r2(w.t - r.t); c.rc = null; const best = w.rcb[0]?.[1] ?? 1e9, old = w.rcb.find(q => q[0] === c.n); if (!old) w.rcb.push([c.n, T]); else old[1] = Math.min(old[1], T); w.rcb.sort((a, b) => a[1] - b[1]); w.rcb.splice(5);
@@ -215,9 +215,9 @@ function raceTick(w, c) {
 export const seats = (w, t) => { for (const c of w.chars.values()) if (c.fw) c.st = HOOK.fwSeat(w, c, t); };
 ACT.cannon = (w, c, id) => { const e = w.ents.get(id); if (!e || !ENTS[e.k].cn || Math.hypot(e.x - c.x, e.z - c.z) > 3.5 || c.pf) return; w.emit('boom', { x: r2(e.x), y: r2(e.y + .8), z: r2(e.z), r: 1 }); w.teleport(c, e.x, e.z, e.y + 1.3); c.nfT = w.t + 9; w.later(.12, () => fling(w, c, -Math.sin(e.yw) * 21, 17, -Math.cos(e.yw) * 21, 1)); ach(w, c, 'can'); };
 ACT.pads = (w, c, id) => { const e = w.ents.get(id); if (e && ENTS[e.k].pad && Math.hypot(e.x - c.x, e.z - c.z) < 1.6) { c.nfT = w.t + 5; w.snd('kick', e.x, e.z); } };
-ACT.ladder = (w, c) => { const s = spot(c, 'ladder', 3); if (!s || c.pf) return; const up = c.y < 5; w.snd('hatch', c.x, c.z); w.teleport(c, s.to[0], s.to[1], s.to[2]); if (up) HOOK.tower?.(w, c); };
+ACT.ladder = (w, c) => { const s = w.atSpot(c, 'ladder', 3); if (!s || c.pf) return; const up = c.y < 5; w.snd('hatch', c.x, c.z); w.teleport(c, s.to[0], s.to[1], s.to[2]); if (up) HOOK.tower?.(w, c); };
 // 은행 금고
-ACT.bvault = (w, c) => { if (!spot(c, 'bvault', 3) || c.pg || w.gov(c)) return; if (c.bagv) return w.note(c, '이미 한 자루 메고 있습니다.', 'bad'); if (w.bvT > w.t) return w.note(c, `금고가 비었습니다. ${Math.ceil((w.bvT - w.t) / 60)}분 뒤에 채워집니다.`, 'bad'); const D = w.dark > w.t; w.progress(c, 'bvault', D ? 10 : 20, 0, D ? '정전이라 금고가 헐겁다' : '은행 금고 뚫는 중'); if (!D) { w.all('은행 금고가 털리고 있습니다!', 'bad'); w.snd('alarm', c.x, c.z); w.crime(c, '은행 강도', 240, 1); } };
+ACT.bvault = (w, c) => { if (!w.atSpot(c, 'bvault', 3) || c.pg || w.gov(c)) return; if (c.bagv) return w.note(c, '이미 한 자루 메고 있습니다.', 'bad'); if (w.bvT > w.t) return w.note(c, `금고가 비었습니다. ${Math.ceil((w.bvT - w.t) / 60)}분 뒤에 채워집니다.`, 'bad'); const D = w.dark > w.t; w.progress(c, 'bvault', D ? 10 : 20, 0, D ? '정전이라 금고가 헐겁다' : '은행 금고 뚫는 중'); if (!D) { w.all('은행 금고가 털리고 있습니다!', 'bad'); w.snd('alarm', c.x, c.z); w.crime(c, '은행 강도', 240, 1); } };
 DONE.bvault = (w, c) => { if (w.bvT > w.t) return; w.bvT = r2(w.t + 540); const g = 7000 + Math.floor(rnd(8000)); c.bagv = (c.bagv || 0) + g; c.w = 'hand'; c.vh = ''; w.note(c, `돈 자루 ${money(g)}! 지하 암시장까지 들고 가야 진짜 돈이 됩니다.`, 'big'); w.all(`${c.n} 님이 은행을 털었습니다!`, 'bad'); w.crime(c, '은행 강도', 240, 1); ach(w, c, 'bank'); gain(w, c, 150); HOOK.chip?.(w, c); bump(w, 0, -.12); };
 
 // ---------- 매 틱 ----------

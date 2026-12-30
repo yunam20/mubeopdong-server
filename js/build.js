@@ -3,7 +3,7 @@
 //   이어진 쪽: lnk 이어져 있음, fl 언제까지 바뀌어 있나, no 평소에 열려 있음, on 지금 도는 중, off 꺼짐, sy·t0 회전문이 돌기 시작한 방향과 때. by 대신 놓아 준 사람
 // 사람 c.bpl = 같이 지어도 되는 사람들. 되돌리기 목록 c._bzbu 와 짓는 차례 c._bzbq 는 방장만 안다
 import { ENTS, PROPS, PROP, SPOTS, SPAWN, BUILDINGS, MAX_ENTS, money, josa, zone, floorAt, landAt, SECRETS } from './data.js';
-import { ACT, DONE, HOOK, World, r2, ang, num, inRect, nearEnt, spend, costOf, eyeOf, clean, calmIn, rnd } from './sim.js';
+import { ACT, DONE, HOOK, World, r2, ang, num, inRect, touchEnt, spend, costOf, eyeOf, clean, calmIn, rnd } from './sim.js';
 import { doors, staticsAt, near, box, findPath } from './world.js';
 import { mate, begin, HOWN } from './rich.js'; import { METER, outOf } from './richdata.js'; import { ROUTES } from './truck.js'; 
 
@@ -129,7 +129,7 @@ export function trapped(w, c) {
 }
 const openFor = (w, e, s) => { e.d.op = Math.max(e.d.op || 0, r2(w.t + s)); e._bzhx = w.t + s; w.dirty = true; w.snd(e.k === 'kdoor' ? 'beepok' : 'door', e.x, e.z); };
 ACT.bdout = (w, c, id) => { if (c.pg) return; const e = w.ents.get(trapped(w, c)); if (!e || D2(e, c) > sz(e)[0] / 2 + 2.6) return w.note(c, '갇힌 것이 아닙니다.', 'bad'); w.progress(c, 'bdout', OUTT, e.id, '밀고 나가는 중'); w.snd('knock', e.x, e.z); };
-DONE.bdout = (w, c, id) => { const e = w.ents.get(id); if (!e || trapped(w, c) !== id) return; openFor(w, e, 4); w.note(c, '열렸습니다. 어서 나가세요.', 'good'); };
+DONE.bdout = (w, c, id) => { const e = w.ents.get(id); if (!e || trapped(w, c) !== id) return; openFor(w, e, 4); if (c.bot && c.ai?.leg && e.k === 'kdoor') exitDoor(c.ai, w, c, zone(c.z) ? [-19.4, 73] : [0, 3]); w.note(c, '열렸습니다. 어서 나가세요.', 'good'); };
 
 // ---------- 장치 ----------
 const live = (w, e) => (e.d.fl || 0) > w.t, active = (w, e) => !!e.d.fo || live(w, e) !== !!e.d.no, dead = (w, e) => { if (e.d.zp > w.t) return e.d.zp; const p = homeAt(e.x, e.z); return !!p && w.rp?.[p.id]?.pw > w.t && ![...w.ents.values()].some(q => q.k === 'genr' && homeAt(q.x, q.z) === p) ? w.rp[p.id].pw : 0; };
@@ -151,7 +151,7 @@ function fire(w, s, by, keep) { // 단추가 눌렸다
   if (!du && !keep) D.st = D.st ? 0 : 1; if (keep && !du) return; D.wt && !keep ? w.later(D.wt, () => w.ents.has(s.id) && go()) : go();
 }
 export const palE = (w, c, e) => { const p = homeAt(e.x, e.z)?.id, o = w.chars.get(e.o); return e.o === c.id || p && (mate(w, c, p) || w.rp?.[p]?.gj?.g === c.id) || pal(w, o, c) || gang(o, c); };
-const seeE = (w, c, e, r = 2.6) => nearEnt(w, c, e.id, r) && w.clear(c.x, c.y + eyeOf(c), c.z, e.x, e.y + sz(e)[1] / 2, e.z, 'hit', .06, e.id);
+const seeE = (w, c, e, r = 2.6) => touchEnt(w, c, e.id, r) && w.clear(c.x, c.y + eyeOf(c), c.z, e.x, e.y + sz(e)[1] / 2, e.z, 'hit', .06, e.id);
 ACT.bdpush = (w, c, id) => {
   const e = w.ents.get(id); if (e?.k !== 'bswt' || w.t - (e._bzpt ?? -9) < .45 || !seeE(w, c, e)) return; e._bzpt = w.t; if (e.d.cx || dead(w, e)) { w.snd('beepno', e.x, e.z); return w.note(c, e.d.cx ? '줄이 끊어져 있습니다.' : '전기가 끊겨서 안 눌립니다.', 'bad'); }
   w.snd('key', e.x, e.z); if (!linksOf(w, e).length) return w.note(c, e.o === c.id ? '아직 이어진 것이 없습니다. G로 이으세요.' : '아무 일도 없습니다.'); fire(w, e, c);
@@ -178,12 +178,13 @@ ACT.bdset = (w, c, id, k, v) => {
 // 줄 끊기: 남이 단추나 이어진 문 앞에서 한다. 문은 열리고 줄은 고칠 때까지 못 쓴다
 ACT.bdcut = (w, c, id) => { const e = w.ents.get(id); if (!e || c.pg || !(e.d.lnk || e.d.ln) || e.d.cx || palE(w, c, e) || !seeE(w, c, e, 2.8)) return; const p = homeAt(e.x, e.z)?.id; w.progress(c, 'bdcut', c.j === 'thief' ? 5 : CUTT, id, '줄 끊는 중'); if (p && !begin(w, c, p, 'wire')) { c.pg = null; return; } w.snd('hack', e.x, e.z); w.alarm(e.o, '누가 장치 줄을 끊고 있습니다!'); w.crime(c, '장치 줄 끊기', 70); };
 DONE.bdcut = (w, c, id) => { const e = w.ents.get(id); if (!e || e.d.cx) return; e.d.cx = 1; w.snd('beepno', e.x, e.z); w.emit('zap', { x: e.x, y: r2(e.y + Math.min(1, sz(e)[1] / 2)), z: e.z }); let n = 0; for (const t of e.d.lnk ? [e] : linksOf(w, e)) if (SLIDE.has(t.k)) { openFor(w, t, 20); n++; } w.note(c, n ? '줄을 끊었습니다. 20초 동안 열려 있습니다.' : '줄을 끊었습니다.', 'good'); };
-ACT.bdfix = (w, c, id) => { const e = w.ents.get(id); if (!e?.d.cx || c.pg || !palE(w, c, e) || !nearEnt(w, c, id, 2.8)) return; w.progress(c, 'bdfix', 2, id, '줄 잇는 중'); w.snd('key', e.x, e.z); };
+ACT.bdfix = (w, c, id) => { const e = w.ents.get(id); if (!e?.d.cx || c.pg || !palE(w, c, e) || !touchEnt(w, c, id, 2.8)) return; w.progress(c, 'bdfix', 2, id, '줄 잇는 중'); w.snd('key', e.x, e.z); };
 DONE.bdfix = (w, c, id) => { const e = w.ents.get(id); if (!e?.d.cx) return; delete e.d.cx; if (e.d.lnk) apply(w, e, 1); w.snd('beepok', e.x, e.z); w.note(c, '줄을 다시 이었습니다.', 'good'); };
 // 경찰: 영장이 있는 집이나 수배자가 길에 지은 것은 부수고 들어간다
+HOOK.entryDoor = (e, pid) => !!e && isDoor(e) && e.k !== 'bouncer' && homeAt(e.x, e.z)?.id === pid;
 export const breakable = (w, c, e) => { if (!w.cop(c) || !isDoor(e) || e.k === 'bouncer') return 0; const p = homeAt(e.x, e.z)?.id; return p ? w.pr[p].w > w.t : w.chars.get(e.o)?.wt > 0; };
-ACT.bdbrk = (w, c, id) => { const e = w.ents.get(id); if (!e || c.pg || e.d.op > w.t || !breakable(w, c, e) || !nearEnt(w, c, id, 2.8)) return; w.progress(c, 'bdbrk', 2.5, id, '문 부수는 중'); w.say(c, '경찰이다! 문 열어!', 'yell'); };
-DONE.bdbrk = (w, c, id) => { const e = w.ents.get(id); if (!e || !breakable(w, c, e)) return; openFor(w, e, 15); w.snd('breakm', e.x, e.z); };
+ACT.bdbrk = (w, c, id) => { const e = w.ents.get(id); if (!e || c.pg || e.d.op > w.t || !breakable(w, c, e) || !touchEnt(w, c, id, 2.8)) return; w.progress(c, 'bdbrk', 2.5, id, '문 부수는 중'); w.say(c, '경찰이다! 문 열어!', 'yell'); };
+DONE.bdbrk = (w, c, id) => { const e = w.ents.get(id); if (!e || e.d.op > w.t || !breakable(w, c, e) || !touchEnt(w, c, id, 2.8) || c.ai?.opt?.search && (!c.ai.opt.search() || !HOOK.entryDoor(e, c.ai.opt.pid))) return; openFor(w, e, 15); w.snd('breakm', e.x, e.z); };
 // 벽에 붙여 둔 것. 벽이 없어지면 같이 떨어진다
 const onIt = (w, e, at = e) => { if (!SLIDE.has(e.k)) return []; const b = boxOf({ ...at, k: e.k, d: e.d }); return [...w.ents.values()].filter(q => ENTS[q.k].wallh && q.o === e.o && q.y > b.y0 && q.y < b.y1 && near(b, q.x, q.z, .17) && Math.abs(Math.cos(q.yw - at.yw)) > .95); };
 // 부서지면: 이어진 벽은 열린 채로 멈춘다. 고칠 때 줄까지 되살리도록 적어 둔다
@@ -430,13 +431,17 @@ const exitDoor = (B, w, c, g) => {
       return e?.k === 'kdoor' && inRect(p.r, e.x, e.z, 1) ? 8 : Infinity;
     }
   });
-  let step;
+  let step, next;
   for (const q of route || []) {
-    if (q.ent) break;
+    if (q.ent) { next = q.ent; break; }
     step = q;
     if (!inRect(p.r, q.x, q.z, 1)) break;
   }
-  if (step && D2(step, c) > .6) B.leg(step.x, step.z, null, 1);
+  const leave = () => {
+    if (next && !c.pg && homeAt(c.x, c.z) === p && trapped(w, c) === next) ACT.bdout(w, c, next);
+  };
+  if (step && D2(step, c) > .6) B.leg(step.x, step.z, next ? leave : null, 1);
+  else leave();
 };
 HOOK.lost = (B, w, c) => {
   if (c.bot && !c.st && up(c) && zone(c.z) < 2) { const o = { x: c.x, y: c.y, z: c.z }; w.push(o, w.around(c.x, c.z), .3, 1.8); if (Math.hypot(o.x - c.x, o.z - c.z) > .06) for (let k = 0; k < 40; k++) { const a = k * 2.4, d = .5 + k * .05, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d, q = { x, y: c.y, z }; w.push(q, w.around(x, z), .34, 1.8); if (Math.hypot(q.x - x, q.z - z) < .03 && w.clear(c.x, 1.4, c.z, x, 1.4, z, 'wall', .1)) { w.teleport(c, x, z, c.y); B.lost = 0; return; } } } // 침대나 새로 놓인 가구 속에 끼었으면 바로 옆으로 나온다
@@ -446,6 +451,7 @@ HOOK.lost = (B, w, c) => {
     if (w.t - (B.lsT ?? -99) > 9) {
       B.lsT = w.t;
       openFor(w, e, 9);
+      if (c.pg?.k === 'bdout' && c.pg.a === e.id) c.pg = null;
       if (e.k === 'kdoor') exitDoor(B, w, c, g);
     }
     return;

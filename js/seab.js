@@ -1,5 +1,5 @@
 // 밤바다 괴물 「아귀」의 규칙: 미끼를 걸고 떠나기, 세 단계 싸움, 키와 대포와 물 퍼내기, 같이 타는 영감, 받는 것. 자리와 숫자는 seabdata.js
-import { World, ACT, DONE, HOOK, rnd, pick, r2, num, calmIn, ritPub, nearSpot } from './sim.js';
+import { World, ACT, DONE, HOOK, rnd, pick, r2, num, calmIn, ritPub } from './sim.js';
 import { ping, ach, gain, own, owns, fling } from './play3.js'; import { WEAPONS, money, josa, zone } from './data.js'; import { statics } from './world.js';
 import { gunAt, holeAt, SHIP, PLANK, WHEEL } from './shipdata.js'; import { shot, BG, ywOf, EL, aboard, SEA } from './ship.js'; import { nightF } from './fish.js'; import { prepWhy, startG, stopG, gatherT, takePrep, cheatPrep } from './seabprep.js';
 import * as D from './seabdata.js'; import { BJOB } from './ai.js'; import './hatlamp.js';
@@ -254,12 +254,12 @@ function reward(w, S) {
 }
 
 // ---------- 받는 것 ----------
-ACT.sbopen = (w, c) => { if (!c.sbp || !nearSpot(c, 'ship', 3.4) || c.pg || w.busy(c)) return; w.progress(c, 'sbopen', 1.6, 0, '보물 상자 여는 중'); w.snd('im_wood', c.x, c.z); };
-DONE.sbopen = (w, c) => { const k = c.sbp % 10; if (!c.sbp || !nearSpot(c, 'ship', 3.6)) return; const m = CASH[Math.min(4, Math.max(1, Math.floor(c.sbp / 10)))]; c.sbp = 0; c.m += m; c.sbm = (c.sbm || 0) + 3; if (k === 1) { own(c, 'h', 'angler'); c.hat = 'angler'; } w.emit('sb', { to: c.id, k: 'prize', v: k === 1 ? 'hat' : '', m }); w.snd('bigwin', c.x, c.z); };
+ACT.sbopen = (w, c) => { if (!c.sbp || !w.atSpot(c, 'ship', 3.4) || c.pg || w.busy(c)) return; w.progress(c, 'sbopen', 1.6, 0, '보물 상자 여는 중'); w.snd('im_wood', c.x, c.z); };
+DONE.sbopen = (w, c) => { const k = c.sbp % 10; if (!c.sbp || !w.atSpot(c, 'ship', 3.6)) return; const m = CASH[Math.min(4, Math.max(1, Math.floor(c.sbp / 10)))]; c.sbp = 0; c.m += m; c.sbm = (c.sbm || 0) + 3; if (k === 1) { own(c, 'h', 'angler'); c.hat = 'angler'; } w.emit('sb', { to: c.id, k: 'prize', v: k === 1 ? 'hat' : '', m }); w.snd('bigwin', c.x, c.z); };
 export const cutWhy = (w, c) => !w.sbc ? 1 : w.sbc.n < 1 ? '살이 다 떨어지고 뼈만 남았습니다' : (c.sbm || 0) >= 6 ? '더 못 듭니다. 생선 장수에게 파세요' : '';
 ACT.sbcut = (w, c) => { if (!w.sbc || c.pg || w.busy(c) || c.sbv || H2(c, D.CARC.x, D.CARC.gz) > D.CARC.r) return; const y = cutWhy(w, c); if (y) return y !== 1 && w.note(c, `${y}.`, 'bad'); w.progress(c, 'sbcut', 3.4, 0, '살 베어 내는 중'); w.snd('sb_stick', c.x, c.z, .5); };
 DONE.sbcut = (w, c) => { if (!w.sbc || cutWhy(w, c) || H2(c, D.CARC.x, D.CARC.gz) > D.CARC.r + 1) return; w.sbc.n--; c.sbm = (c.sbm || 0) + 1; w.note(c, `아귀 살 한 덩이를 베었습니다. 생선 장수에게 ${money(MEATV)}`, 'good'); };
-ACT.sbsell = (w, c) => { if (!c.sbm || !nearSpot(c, 'fishm', 4.6) || w.busy(c)) return; const m = c.sbm * MEATV; c.sbm = 0; c.m += m; ping(w, c, 'cash'); w.note(c, `아귀 살 판 돈 ${money(m)}`, 'good'); };
+ACT.sbsell = (w, c) => { if (!c.sbm || !w.atSpot(c, 'fishm', 4.6) || w.busy(c)) return; const m = c.sbm * MEATV; c.sbm = 0; c.m += m; ping(w, c, 'cash'); w.note(c, `아귀 살 판 돈 ${money(m)}`, 'good'); };
 
 // ---------- 바다에 있는 동안 ----------
 const OK = new Set(['chat', 'vote', 'goal', 'prof', 'note', 'cancel', 'weap', 'fire', 'work', 'thr']), SAME = { sgun: 'sbgun', sload: 'sbload', sfire: 'sbfire', sgoff: 'sbgoff', splug: 'sbplug', sbailw: 'sbbail' }, SHIPA = new Set(['sgun', 'sload', 'sfire', 'splug', 'sbailw', 'scap', 'sflag', 'ship', 'spush', 'shook', 'sgrab', 'sbopen']);

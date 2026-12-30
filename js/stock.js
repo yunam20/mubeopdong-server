@@ -2,7 +2,7 @@
 // 값에는 돌아갈 제자리가 없다. 회사의 진짜 값어치(v)가 계속 바뀌고, 떨어진 회사가 다시 오른다는 보장이 없다
 import { STOCKS, ENTS, money, zone, josa } from './data.js';
 import { World, ACT, DONE, HOOK, num, rnd, pick, r2 } from './sim.js';
-import { ping, spot, sys, gain } from './play3.js';
+import { ping, sys, gain } from './play3.js';
 import { firm as nm, firmN, TRADE, BIG, ALLUP, ALLDN, report, draw } from './firms.js'; import { openAt } from './play4.js'; import { ROUTES } from './truck.js'; import { Brain } from './ai.js';
 
 export const NC = 5; // 회사 다섯. 여섯째 칸은 무법코인이고 값만 같이 보여 준다
@@ -27,7 +27,8 @@ export const CO = [
 const YES = ['그거 어떻게 알았어요? 맞아요', '쉿, 진짜예요. 저한테 들었다고 하지 마세요', '맞아요. 다들 그 얘기뿐이에요'], NO = ['누가 그래요? 아니에요', '그런 일 없어요. 제가 오늘 다 봤어요', '틀린 얘기예요. 저도 듣고 웃었어요'], DUNNO = ['저도 잘 모르겠어요. 위에서 말을 안 해 줘요', '글쎄요, 저는 그냥 월급 받는 사람이라', '저한테 묻지 마세요. 저도 신문 보고 압니다'], FAKE = ['처음 듣는데요. 누가 지어낸 것 같아요', '그런 말 퍼뜨리는 사람이 있더라고요'];
 const base = i => STOCKS[i][1], kOf = i => SK.liq / base(i), pc = k => `${k >= 0 ? '+' : ''}${(k * 100).toFixed(1)}%`, sg = m => `${m >= 0 ? '+' : '-'}${money(Math.abs(Math.round(m)))}`;
 const people = w => [...w.chars.values()].filter(c => !c.bot), gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2, ok = i => Number.isInteger(i) && i >= 0 && i < NC;
-export const nearS = c => !!(spot(c, 'stock', 4.6) || spot(c, 'bank', 4.6) || spot(c, 'atm', 3.2)), deskS = c => !!(spot(c, 'stock', 4.6) || spot(c, 'bank', 4.6));
+export const deskS = (w, c) => !!(w.atSpot(c, 'stock', 4.6) || w.atSpot(c, 'bank', 4.6));
+export const nearS = (w, c) => deskS(w, c) || !!w.atSpot(c, 'atm', 3.2);
 export const cost = q => q ? Math.abs(q[0]) * q[1] : 0, used = c => { let s = 0; for (let i = 0; i < NC; i++) s += cost(c.stk?.[i]); return s; }, left = c => Math.max(0, SK.cap - used(c));
 // 지금 정리하면 손에 쥐는 돈. 화면과 규칙이 같은 셈을 쓴다
 export const cashOf = (i, p, q, n = Math.abs(q[0])) => { const K = kOf(i); return Math.floor(q[0] > 0 ? p * K * (1 - Math.exp(-n / K)) * (1 - SK.fee) : Math.max(0, 2 * n * q[1] - p * K * (Math.exp(n / K) - 1) * (1 + SK.fee))); };
@@ -46,7 +47,15 @@ export function skm(w) {
 function more(w, M) { const k = [0, 1, 2, 3, 4].sort(() => Math.random() - .5), H = i => [...(w.sh[i] || []), w.sp[i]]; M.n = k.map(q => Math.round(w.t + 50 + q * 72)); M.o = w.sp.slice(0, NC).map((p, i) => r2(Math.max(p * .5, Math.min(p * 1.9, base(i) * Math.exp(gauss() * .2))))); M.h = M.o.map((o, i) => Math.max(o, ...H(i))); M.l = M.o.map((o, i) => Math.min(o, ...H(i))); M.x = Array(NC).fill(0); M.z = Array(NC).fill(null); return M; }
 const keyOf = (w, i) => { const M = skm(w); return `${M.id}.${M.g[i]}.${M.s[i]}`; };
 const put = (c, i, q) => { const s = { ...c.stk }; if (q && Math.abs(q[0]) >= 1) s[i] = q; else delete s[i]; c.stk = s; };
-const why = (w, i, m, k) => { const y = skm(w).y; if (y[i] && w.t - y[i][2] < 70 && Math.abs(k) < Math.abs(y[i][1]) * .6) return; y[i] = [m, Math.round(k * 1000) / 1000, Math.round(w.t)]; };
+const why = (w, i, m, k) => {
+  const y = skm(w).y, prev = y[i];
+  if (prev) {
+    const age = w.t - prev[2];
+    if (age < 12 && prev[3] === 'report' && Math.abs(k) < .05) return;
+    if (age < 70 && Math.abs(k) < Math.abs(prev[1]) * .6) return;
+  }
+  y[i] = [m, Math.round(k * 1000) / 1000, Math.round(w.t)];
+};
 const move = (w, i, L) => { const M = w.skm; w.sp[i] = r2(Math.max(base(i) * .02, w.sp[i] * Math.exp(L))); if (M?.h) { if (w.sp[i] > M.h[i]) M.h[i] = w.sp[i]; if (w.sp[i] < M.l[i]) M.l[i] = w.sp[i]; } for (const c of w.chars.values()) if (!c.bot && c.stk?.[i]) c.stk[i][2] = w.sp[i]; };
 function tell(w, i) { // 가진 주식이 크게 움직이면 까닭과 내 몫을 알려 준다
   const p = w.sp[i], y = skm(w).y[i]; for (const c of w.chars.values()) { const q = !c.bot && c.stk?.[i]; if (!q) continue; const o = c._skN ||= {}, l = o[i] ||= [q[1], -99]; if (Math.abs(p / l[0] - 1) < .07 || w.t - l[1] < 10) continue; const k = p / l[0] - 1; o[i] = [p, w.t]; const g = cashOf(i, p, q) - cost(q); w.note(c, `${y && w.t - y[2] < 40 ? y[0] + '. ' : ''}${nm(w, i)} ${pc(k)}, 내 몫 ${sg(g)}`, g >= 0 ? 'good' : 'bad'); ping(w, c, g >= 0 ? 'coin' : 'notice'); }
@@ -76,7 +85,7 @@ function bust(w, c, i, [n, a], g) { const N = firmN(i, g);
 }
 
 // ---------- 사고팔기 ----------
-const can = (w, c, i) => ok(i) && nearS(c) && !(c.ko > 0) && !(c.ja > 0) && !c.zb && (settle(w, c), true);
+const can = (w, c, i) => ok(i) && nearS(w, c) && !(c.ko > 0) && !(c.ja > 0) && !c.zb && (settle(w, c), true);
 export const payFor = (w, i, d, n) => { const K = kOf(i); return Math.ceil(d * w.sp[i] * K * (Math.exp(d * n / K) - 1) * (1 + d * SK.fee)); }; // n주를 지금 사면 내는 돈
 export const sharesFor = (w, c, i, d, usd) => { const K = kOf(i), x = Math.max(0, Math.min(usd, Math.floor(c.m), left(c))) / (w.sp[i] * K * (1 + d * SK.fee)); return Math.floor(d > 0 ? K * Math.log(1 + x) : -K * Math.log(1 - Math.min(.6, x))); }; // 이 돈으로 몇 주
 function open(w, c, i, d, usd, N = 1e9) {
@@ -119,7 +128,7 @@ DONE.stchk = (w, c, n) => {
   const h = S.hi, k = h === 'p' ? 0 : h === 2 ? 2 : h ? 1 : -1; r.ck[c.id] = k; e.yw = Math.atan2(-(c.x - e.x), -(c.z - e.z)); w.say(e, pick(k === 2 ? DUNNO : k === 1 ? YES : k ? NO : FAKE)); if (k === 2) return w.note(c, '이 사람도 잘 모르는 일입니다.', 'bad'); const g = r.d * (k || -1) > 0; w.note(c, k ? `${k > 0 ? '맞는' : '틀린'} 소문이라고 합니다. ${josa(nm(w, r.i), '이')} ${g ? '오른다는' : '내린다는'} 쪽입니다. 이 사람 말도 네 번에 한 번은 틀립니다.` : '누가 지어낸 소문 같습니다. 따라 사지 마세요.', k ? 'good' : 'bad'); if (!c.bot) gain(w, c, 4);
 };
 ACT.strum = (w, c, i, d) => { // 소문 지어내기
-  if (!ok(i) || !(d === 1 || d === -1) || !deskS(c) || c.ko > 0 || c.ja > 0) return; const M = skm(w), S = host(w); if (M.r) return w.note(c, '벌써 도는 소문이 있습니다. 그 소문이 끝나면 하세요.', 'bad'); if (M.d?.i === i) return w.note(c, '이 회사는 지금 소문이 안 먹힙니다.', 'bad'); const u = Math.max(c._plT || 0, S.plT || 0) - w.t; if (u > 0) return w.note(c, `${Math.ceil(u)}초 뒤에 다시 할 수 있습니다.`, 'bad'); if (c.m < SK.plant) return w.note(c, '돈이 부족합니다.', 'bad');
+  if (!ok(i) || !(d === 1 || d === -1) || !deskS(w, c) || c.ko > 0 || c.ja > 0) return; const M = skm(w), S = host(w); if (M.r) return w.note(c, '벌써 도는 소문이 있습니다. 그 소문이 끝나면 하세요.', 'bad'); if (M.d?.i === i) return w.note(c, '이 회사는 지금 소문이 안 먹힙니다.', 'bad'); const u = Math.max(c._plT || 0, S.plT || 0) - w.t; if (u > 0) return w.note(c, `${Math.ceil(u)}초 뒤에 다시 할 수 있습니다.`, 'bad'); if (c.m < SK.plant) return w.note(c, '돈이 부족합니다.', 'bad');
   c.m -= SK.plant; c._plT = w.t + SK.plantT; S.plT = w.t + 150; w.note(c, '소문을 퍼뜨렸습니다. 들통나면 경찰이 찾을 수 있습니다.', 'good'); rumour(w, i, d, 'p', c.id);
 };
 
@@ -129,7 +138,7 @@ function suspect(w, c, m, t) {
   if (!l.length && [...w.chars.values()].some(b => b.bot === 1 && w.cop(b) && !(b.ko > 0)) && Math.random() < .4) w.later(rnd(12, 30), () => { if (S.sus.some(q => q.id === c.id) && w.chars.has(c.id)) caught(w, null, S.sus.find(q => q.id === c.id)); });
 }
 function caught(w, by, q) { const S = host(w), c = w.chars.get(q.id); S.sus = S.sus.filter(s => s !== q); if (!S.sus.length) skm(w).a = 0; if (!c) return; w.crime(c, q.w === '거짓 소문' ? '거짓 소문' : '수상한 주식 거래', 90, 1); w.note(c, `${by ? by.n + ' 님이' : '경찰이'} 거래 기록을 봤습니다. 수배됐습니다.`, 'bad'); if (by) { w.note(by, q.w === '거짓 소문' ? `${c.n} 님이 거짓 소문을 퍼뜨렸습니다. 수배를 걸었습니다.` : `${c.n} 님이 일을 꾸미고 ${josa(q.w, '으로')} 벌었습니다. 수배를 걸었습니다.`, 'good'); if (!by.bot) gain(w, by, 12); } }
-ACT.stpol = (w, c) => { if (!w.cop(c) || !deskS(c) || c.pg || c.ko > 0) return; w.progress(c, 'stpol', 4, 0, '거래 기록 보는 중'); w.snd('paper', c.x, c.z); };
+ACT.stpol = (w, c) => { if (!w.cop(c) || !deskS(w, c) || c.pg || c.ko > 0) return; w.progress(c, 'stpol', 4, 0, '거래 기록 보는 중'); w.snd('paper', c.x, c.z); };
 DONE.stpol = (w, c) => { const S = host(w); S.sus = S.sus.filter(q => w.t - q.t < 240 && w.chars.has(q.id)); const l = S.sus.filter(q => q.id !== c.id); if (!l.length) return w.note(c, '수상한 거래가 없습니다.'); for (const q of l) caught(w, c, q); };
 
 // ---------- 시장 ----------
@@ -165,7 +174,7 @@ function bear(w) {
 }
 function jump(w, i, L, m, q) { const S = host(w); S.v[i] += L * (1 + gauss() * .2); S.hv[i] = Math.min(6, S.hv[i] + Math.abs(L) * 12); move(w, i, L); why(w, i, m, Math.exp(L) - 1); w.skm.y[i] = [m, Math.round((Math.exp(L) - 1) * 1000) / 1000, Math.round(w.t)]; tell(w, i); if (!q && Math.abs(L) >= .15) sys(w, `${L > 0 ? '급등' : '급락'}: ${nm(w, i)} ${pc(Math.exp(L) - 1)}. ${m}.`); }
 function earn(w, i) { // 실적 발표: 번 돈과 앞날이 값을 가른다
-  const M = skm(w), [r, o, L] = draw(gauss, i), t = report(r, o); M.n[i] = Math.round(w.t + rnd(...SK.rep)); M.z[i] = [r, o]; M.x[i] = r < 0 ? M.x[i] + 1 : r > 0 ? 0 : M.x[i]; jump(w, i, L, '실적: ' + t, 1); if (Math.abs(L) >= .12) sys(w, `실적 발표: ${nm(w, i)}, ${t}. ${pc(Math.exp(L) - 1)}`);
+  const M = skm(w), [r, o, L] = draw(gauss, i), t = report(r, o); M.n[i] = Math.round(w.t + rnd(...SK.rep)); M.z[i] = [r, o]; M.x[i] = r < 0 ? M.x[i] + 1 : r > 0 ? 0 : M.x[i]; jump(w, i, L, '실적: ' + t, 1); M.y[i][3] = 'report'; if (Math.abs(L) >= .12) sys(w, `실적 발표: ${nm(w, i)}, ${t}. ${pc(Math.exp(L) - 1)}`);
 }
 function crowd(w, b) { // 몰림: 앞의 세 번은 밖에서 따라 사는 사람들이 올리고, 그 뒤로는 언제 꺼질지 모른다. 먼저 빠지는 사람이 있으면 더 빨리 꺼진다
   const S = host(w), i = b.i, M = skm(w); if (M.d?.i === i) { M.b = null; return; } b.n++; if (b.n <= 3) { const L = Math.min(SK.pumpM, SK.pump * b.m.length) / 3; move(w, i, L); why(w, i, '사람들이 몰려 사고 있습니다', Math.exp(L * 3) - 1); return tell(w, i); }

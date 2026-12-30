@@ -2,8 +2,7 @@
 import { pkv, SPOTS, SECRETS, SCENERY, MARKET, GEAR, canUse, cantUse, FISH, ENTS, WEAPONS, UPG, TRAIN, trainAt, ROOMS, money } from './data.js';
 import { doors } from './world.js';
 import './play.js';
-import { ACT, DONE, HOOK, rnd, pick, r2, num, clean, nearEnt, spend, inRect, giveWare, eyeOf, stars, wear, VESTCD } from './sim.js';
-const spot = (c, k, r = 3) => SPOTS.filter(s => s.k === k && Math.abs((s.y || 0) - c.y) < 1.6 && Math.hypot(s.x - c.x, s.z - c.z) < r).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0];
+import { ACT, DONE, HOOK, rnd, pick, r2, num, clean, touchEnt, spend, inRect, giveWare, eyeOf, stars, wear, VESTCD } from './sim.js';
 const ping = (w, c, n) => w.emit('snd', { n, to: c.id }), sys = (w, m, ch = 'sys') => w.emit('c', { n: '', m, ch }), ach = (w, c, k) => { if (!c.bot) w.emit('ach', { to: c.id, k }); };
 const draw = (l, f) => { let s = 0; for (const x of l) s += f(x); let r = rnd(s); for (const x of l) if ((r -= f(x)) <= 0) return x; return l[0]; };
 export const activeSource = (w, c, gov) => !!c && w.chars.get(c.id) === c && (!gov || w.gov(c));
@@ -31,7 +30,7 @@ HOOK.scenery = (w, e, dmg, by) => {
 
 // ---------- 탈옥 ----------
 ACT.dig = (w, c) => {
-  const s = spot(c, 'dig', 2.6); if (!s || c.ko > 0 || w.t - (c.dgT || -9) < .16) return; c.dgT = w.t; c.dg = (c.dg || 0) + 1; w.snd('im_stone', c.x, c.z); if (c.dg < 12) return;
+  const s = w.atSpot(c, 'dig', 2.6); if (!s || c.ko > 0 || w.t - (c.dgT || -9) < .16) return; c.dgT = w.t; c.dg = (c.dg || 0) + 1; w.snd('im_stone', c.x, c.z); if (c.dg < 12) return;
   const was = c.ja > 0; c.dg = 0; c.ja = 0; w.snd('orebreak', c.x, c.z); w.teleport(c, s.to[0], s.to[1]); HOOK.found(w, c, 1); if (was) { ach(w, c, 'escape'); w.crime(c, '탈옥', 120, 1); w.all(`${c.n} 님이 유치장에서 탈옥했습니다!`, 'bad'); }
 };
 
@@ -49,7 +48,7 @@ export const BM_GUNS = ['pistol', 'revolver', 'shotgun', 'rifle'], BM_WAIT = 30;
 export const bmPrice = k => BM_GUNS.includes(k) ? Math.round(GEAR[k].price * 1.7 / 5) * 5 : 0;
 export const bmBlock = (c, k) => !canUse(c.j, k) ? cantUse(c.j, k) : c.inv[k] ? '이미 가지고 있습니다. 탄약은 상점에서 사세요.' : '';
 ACT.bmorder = (w, c, action, k) => {
-  if (c.bot || c.zb || c.pf || c.hin || w.busy(c) || !BM_GUNS.includes(k) || !spot(c, 'bm', 4)) return;
+  if (c.bot || c.zb || c.pf || c.hin || w.busy(c) || !BM_GUNS.includes(k) || !w.atSpot(c, 'bm', 4)) return;
   const o = c.bmo, n = WEAPONS[k].n, p = bmPrice(k);
   if (action === 'cancel') {
     if (o?.k !== k) return;
@@ -84,10 +83,10 @@ const bmReady = (w, c) => {
   w.note(c, `주문한 ${WEAPONS[o.k].n} 도착. 암시장에서 ${money(bmPrice(o.k))}를 내고 찾아가세요.`, 'big');
 };
 ACT.market = (w, c, k) => {
-  const q = w.bm.l.find(q => q[0] === k); if (!q || !spot(c, 'bm', 4)) return; if (q[2] <= 0) return w.note(c, '다 팔렸습니다.', 'bad'); if (k === 'vest' && !wear(w, c, 70)) return; if (!spend(w, c, q[1])) return; q[2]--; const M = MARKET[k]; ping(w, c, 'cash');
+  const q = w.bm.l.find(q => q[0] === k); if (!q || !w.atSpot(c, 'bm', 4)) return; if (q[2] <= 0) return w.note(c, '다 팔렸습니다.', 'bad'); if (k === 'vest' && !wear(w, c, 70)) return; if (!spend(w, c, q[1])) return; q[2]--; const M = MARKET[k]; ping(w, c, 'cash');
   if (k === 'bomb' || k === 'smoke') { c.inv[k] = 1; c.am[k] = (c.am[k] || 0) + (M.c || 1); } else if (k === 'crack') c.inv.crack = (c.inv.crack || 0) + 3; else if (k === 'idcard') c.inv.idcard = (c.inv.idcard || 0) + 1; else if (k === 'vest') { c.ar = 70; c.vcd = Math.ceil(w.t + VESTCD); } else if (k === 'energy') c.sp = r2(w.t + 90); else giveWare(c, k); w.note(c, `${M.n} 구입 -${money(q[1])}`, 'good');
 };
-ACT.launder = (w, c) => { if (!c.bagv || !spot(c, 'bm', 4)) return; const v = c.bagv; c.bagv = 0; c.m += v; ping(w, c, 'bigwin'); ach(w, c, 'heist'); w.note(c, `${money(v)} 바꿨습니다. 여기서 본 건 잊으세요.`, 'big'); };
+ACT.launder = (w, c) => { if (!c.bagv || !w.atSpot(c, 'bm', 4)) return; const v = c.bagv; c.bagv = 0; c.m += v; ping(w, c, 'bigwin'); ach(w, c, 'heist'); w.note(c, `${money(v)} 바꿨습니다. 여기서 본 건 잊으세요.`, 'big'); };
 ACT.idcard = (w, c) => { if (!c.inv.idcard) return; if (c.wt <= 0) return w.note(c, '지금은 수배 중이 아닙니다.'); if (stars(c) > 2) return w.note(c, '수배 3단계에는 통하지 않습니다. 숨어야 합니다.', 'bad'); if (w.eyed(c)) return w.note(c, '경찰이 보고 있습니다. 눈을 피한 뒤에 쓰세요.', 'bad'); if (c.bagv) return w.note(c, '돈 자루를 멘 채로는 소용없습니다.', 'bad'); if (!--c.inv.idcard) delete c.inv.idcard; w.unwant(c); HOOK.calm?.(w, c); ping(w, c, 'paper'); w.note(c, '오늘부터 다른 사람입니다. 수배가 풀렸습니다.', 'good'); };
 // 던지고 놓는 물건
 HOOK.use = (w, c, k, yw, pt) => {
@@ -105,17 +104,17 @@ function bombs(w) {
 }
 
 // ---------- 숨겨 둔 상자 ----------
-ACT.stash = (w, c, i) => { const s = spot(c, 'stash', 2.4); if (!s || s.i !== i || c.pg || w.stash[i] > w.t) return; w.progress(c, 'stash', i === 1 ? 7 : 2.2, i, i === 1 ? '금고 다이얼 돌리는 중' : '상자 여는 중'); w.snd(i === 1 ? 'pick' : 'hatch', c.x, c.z); };
+ACT.stash = (w, c, i) => { const s = w.atSpot(c, 'stash', 2.4, i); if (!s || s.i !== i || c.pg || w.stash[i] > w.t) return; w.progress(c, 'stash', i === 1 ? 7 : 2.2, i, i === 1 ? '금고 다이얼 돌리는 중' : '상자 여는 중'); w.snd(i === 1 ? 'pick' : 'hatch', c.x, c.z); };
 DONE.stash = (w, c, i) => {
-  if (w.stash[i] > w.t) return; w.stash[i] = r2(w.t + rnd(320, 520)); const v = Math.round(i === 1 ? rnd(450, 850) : rnd(70, 240)), g = i === 1 ? null : pick([null, ['pick', '락픽'], ['med', '구급상자'], ['smoke', '연막탄'], ['crack', '키패드 크래커'], ['idcard', '위조 신분증'], ['pistol', '권총']]); c.m += v; ping(w, c, 'win');
+  if (w.stash[i] > w.t || !w.atSpot(c, 'stash', 3, i)) return; w.stash[i] = r2(w.t + rnd(320, 520)); const v = Math.round(i === 1 ? rnd(450, 850) : rnd(70, 240)), g = i === 1 ? null : pick([null, ['pick', '락픽'], ['med', '구급상자'], ['smoke', '연막탄'], ['crack', '키패드 크래커'], ['idcard', '위조 신분증'], ['pistol', '권총']]); c.m += v; ping(w, c, 'win');
   if (g) { if (g[0] === 'smoke') { c.inv.smoke = 1; c.am.smoke = (c.am.smoke || 0) + 1; } else if (g[0] === 'pistol') giveWare(c, 'pistol'); else c.inv[g[0]] = (c.inv[g[0]] || 0) + 1; } w.note(c, `${money(v)}${g ? `, ${g[1]}` : ''} 발견`, 'big');
 };
 
 // ---------- 프린터 개조, 팝콘, 수정, 피아노 ----------
-ACT.upg = (w, c, id) => { const e = nearEnt(w, c, id); if (!e || e.o !== c.id || !ENTS[e.k].pr) return; const u = e.d.u || 0, U = UPG[u]; if (!U || !spend(w, c, U.c * ENTS[e.k].pr)) return; e.d.u = u + 1; w.snd('hammer', e.x, e.z); w.note(c, `${U.n} 달았습니다. ${U.d}`, 'good'); };
-ACT.pop = (w, c) => { if (!spot(c, 'pop', 3) || !spend(w, c, 4)) return; c.hu = Math.min(100, c.hu + 26); w.snd('eat', c.x, c.z); w.note(c, '팝콘을 받았습니다. 배부름 +26', 'good'); };
-ACT.crys = (w, c, i) => { const s = spot(c, 'crys', 2.4); if (!s || s.i !== i || w.t - (c.cyT || -9) < .12) return; c.cyT = w.t; w.emit('crys', { x: s.x, y: .9, z: s.z, i }); };
-ACT.note = (w, c, k) => { k = Math.round(num(k, 36, 96, 60)); if (!spot(c, 'piano', 4)) return; if (w.t - (c.ntT || 0) > 1) { c.ntT = w.t; c.ntN = 0; } if (++c.ntN > 18) return; w.emit('nt', { id: c.id, k, x: -11.6, z: 90.5 }); };
+ACT.upg = (w, c, id) => { const e = touchEnt(w, c, id); if (!e || e.o !== c.id || !ENTS[e.k].pr) return; const u = e.d.u || 0, U = UPG[u]; if (!U || !spend(w, c, U.c * ENTS[e.k].pr)) return; e.d.u = u + 1; w.snd('hammer', e.x, e.z); w.note(c, `${U.n} 달았습니다. ${U.d}`, 'good'); };
+ACT.pop = (w, c) => { if (!w.atSpot(c, 'pop', 3) || !spend(w, c, 4)) return; c.hu = Math.min(100, c.hu + 26); w.snd('eat', c.x, c.z); w.note(c, '팝콘을 받았습니다. 배부름 +26', 'good'); };
+ACT.crys = (w, c, i) => { const s = w.atSpot(c, 'crys', 2.4, i); if (!s || s.i !== i || w.t - (c.cyT || -9) < .12) return; c.cyT = w.t; w.emit('crys', { x: s.x, y: .9, z: s.z, i }); };
+ACT.note = (w, c, k) => { k = Math.round(num(k, 36, 96, 60)); if (!w.atSpot(c, 'piano', 4)) return; if (w.t - (c.ntT || 0) > 1) { c.ntT = w.t; c.ntN = 0; } if (++c.ntN > 18) return; w.emit('nt', { id: c.id, k, x: -11.6, z: 90.5 }); };
 
 // ---------- 영화관: 누구나 유튜브 주소를 넣으면 같은 화면을 같이 본다 ----------
 export const FILMS = [['aqz-KE-bpKQ', 'Big Buck Bunny'], ['WhWc3b3KhnY', 'Spring'], ['eRsGyueVLvQ', 'Sintel'], ['PVGeM40dABA', 'Coffee Run'], ['_cMxraX_5RE', 'Sprite Fright'], ['UXqq0ZvbOnk', 'Charge'], ['mN0zPOpADL4', 'Agent 327'], ['Y-rmzh0PI3c', 'Cosmos Laundromat'], ['SkVqJ1SGeL0', 'Caminandes 3']];
@@ -131,9 +130,9 @@ ACT.cine = (w, c, op, a, b, t) => {
 const cineTick = w => { const v = w.cin; if (!v) { if (seats(w).length) next(w); return; } if (v.d ? w.t > v.t0 + v.d + 2 : w.t > v.t0 + 1800) next(w); };
 
 // ---------- 오락실 ----------
-ACT.coin = (w, c, i) => { if (idx(i, 4) && spot(c, 'arc', 2.6) && spend(w, c, 5)) w.snd('coin', c.x, c.z); };
+ACT.coin = (w, c, i) => { if (idx(i, 4) && w.atSpot(c, 'arc', 2.6, i) && spend(w, c, 5)) w.snd('coin', c.x, c.z); };
 ACT.score = (w, c, i, s) => {
-  if (!idx(i, 4) || !spot(c, 'arc', 3) || w.t - (c.acT || -9) < 5) return; c.acT = w.t; s = Math.round(num(s, 0, 999999)); if (!s) return; const l = w.hs[i], top = l[0]?.[1] || 0, old = l.find(q => q[0] === c.n); if (!old) l.push([c.n, s]); else old[1] = Math.max(old[1], s); l.sort((a, b) => b[1] - a[1]); l.splice(5);
+  if (!idx(i, 4) || !w.atSpot(c, 'arc', 3, i) || w.t - (c.acT || -9) < 5) return; c.acT = w.t; s = Math.round(num(s, 0, 999999)); if (!s) return; const l = w.hs[i], top = l[0]?.[1] || 0, old = l.find(q => q[0] === c.n); if (!old) l.push([c.n, s]); else old[1] = Math.max(old[1], s); l.sort((a, b) => b[1] - a[1]); l.splice(5);
   const p = s >= 6000 ? 60 : s >= 3000 ? 30 : s >= 1000 ? 12 : 0; if (p) { c.m += p; w.note(c, `상품권 ${money(p)}`, 'good'); } if (s > top && s >= 1000) { ach(w, c, 'arcade'); if (top) { c.m += 100; w.note(c, '새 1등! +$100', 'big'); } sys(w, `[오락실] ${c.n} 님이 ${s.toLocaleString()}점으로 1등을 했습니다.`, 'ad'); }
   if (s >= 3000) for (const e of w.ents.values()) if (e.k === 'cabx' && !(e.d.op > w.t)) { slide(w, e, 120); w.note(c, '오락실 구석에서 철컥 소리가 났습니다.', 'big'); }
 };
