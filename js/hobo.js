@@ -73,7 +73,14 @@ function call(w, c, P) {
 // ---------- 만남 ----------  c._be = { f, T, i, st 고르는 중·하는 중·끝, u, P }
 const drop = (w, c) => { const E = c._be; c._be = null; if (!E) return; if (c.tg && c.tg.f === E.f) { c.tg = null; c._t = null; } if (c.pg?.k === 'hbeg') c.pg = null; const f = w.chars.get(E.f); if (f?._hp) off(w, f); else if (f?.ai) f.ai.wait = .5; if (c.bgs) c.bgs.f = 0; };
 export function meet(w, c, f, T, i, P) {
-  const K = PAS[T], L = K.hi[i]; c._be = { f: f.id, T, i, st: 0, u: w.t + 13, P }; if (c.bgs) { c.bgs.f = f.id; if (!c.em) c.em = 'sit'; } const h = H(c); h.sn = (h.sn || 0) + 1; w.say(f, L[0]);
+  const K = PAS[T], L = K.hi[i]; c._be = { f: f.id, T, i, st: 0, u: w.t + 13, P };
+  const b = c.bgs;
+  if (b) {
+    b.f = f.id; if (!c.em) c.em = 'sit';
+    if (b.s >= 0) Hb(w).sp[b.s] = Math.min(1, (Hb(w).sp[b.s] || 0) + .062);
+    else if (P.e) P.e.d.fa = Math.min(1, (P.e.d.fa || 0) + .06);
+  }
+  const h = H(c); h.sn = (h.sn || 0) + 1; w.say(f, L[0]);
   if (T === 'snat') openTalk(w, c, f, L[0], GRAB[i].map((t, k) => [t, { f: () => grab(w, c, f, i, k) }]), 1);
   else if (T === 'buy') { const R = good(w, c).slice(0, 3); openTalk(w, c, f, L[0], [...R.map(r => [`"${r.h}" 이야기 팔기 +${money(r.v)}`, { f: () => { sold(w, c, r, r.v); w.say(f, pick(['이건 쓸 만하네요', '출처는 묻지 않겠습니다', '다음에도 부탁합니다'])); done(w, c); } }]), ['모른다고 하기', { f: () => { w.say(f, '그런 표정 아닌데'); done(w, c); } }]], 1); }
   else openTalk(w, c, f, L[0], ['s', 'g', 'c', 'q'].map(k => [`${WAY[k][0]} (${WAY[k][1]})`, { f: () => way(w, c, f, k) }]), 1);
@@ -91,7 +98,7 @@ export const payOf = (w, c, T, i, k, q, P) => { // [돈, 반응 0~2]
 };
 export const earn = (w, c, v) => { const g = w.hob?.kg, K = g && g.id !== c.id && H(c).kg === g.id && w.chars.get(g.id); let t = 0; if (K) { t = Math.round(v * g.cut / 100); K.m += t; g.in = (g.in || 0) + t; } c.m += v - t; return v - t; }; // 왕초 밑에 있으면 몫을 뗀다
 function settle(w, c, f, E, k, q) {
-  const { T, i, P } = E; done(w, c); const kicked = k === 'c' && q <= .01; let [v, r] = payOf(w, c, T, i, k, q, P); if (kicked) r = 0; const b = c.bgs; if (b) { if (b.s >= 0) Hb(w).sp[b.s] = Math.min(1, (Hb(w).sp[b.s] || 0) + .062); else if (P.e) P.e.d.fa = Math.min(1, (P.e.d.fa || 0) + .06); }
+  const { T, i, P } = E; done(w, c); const kicked = k === 'c' && q <= .01; let [v, r] = payOf(w, c, T, i, k, q, P); if (kicked) r = 0; const b = c.bgs;
   if (T === 'cop') { w.say(f, pick(RE.cop[r])); if (r) { w.note(c, r > 1 ? '경찰이 못 본 척해 줬습니다.' : '경찰이 한 번 봐줬습니다.', 'good'); gain(w, c, 8); return; } return ban(w, c, 45, '경찰이 자리를 치우라고 합니다.'); }
   if (kicked) { w.say(f, pick(KICKED), 'yell'); w.snd('kick', c.x, c.z); c.em = 'lie'; w.later(1.6, () => { if (c.em === 'lie') c.em = c.bgs ? 'sit' : ''; }); w.note(c, '너무 오래 붙잡아서 걷어차였습니다.', 'bad'); if (T === 'rich' || T === 'ofc') { if (Math.random() < .35) { c._ft = 'cop'; c._cpT = -99; } } return; }
   w.say(f, pick(RE[T][r])); if (!r) return w.note(c, k === PAS[T].hi[i][2] ? `${f.n}: 역효과였습니다.` : `${f.n}: 그냥 갑니다.`); v *= rnd(.82, 1.2); let big = ''; if (r > 1 && T === 'drunk' && Math.random() < .09) { v = 120 + rnd(70); big = '지갑째 던져 주고 갔습니다'; } else if (r > 1 && T === 'rich' && Math.random() < .08) { v = 150 + rnd(60); big = '지폐를 세지도 않고 줬습니다'; }

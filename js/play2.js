@@ -1,11 +1,12 @@
 // 놀거리 2: 비밀 장소, 열차, 낚시, 암시장, 폭탄과 연막, 영화관, 오락실, 피아노, 탈옥
-import { pkv, SPOTS, SECRETS, SCENERY, MARKET, FISH, ENTS, WEAPONS, UPG, TRAIN, trainAt, ROOMS, money } from './data.js';
+import { pkv, SPOTS, SECRETS, SCENERY, MARKET, GEAR, canUse, cantUse, FISH, ENTS, WEAPONS, UPG, TRAIN, trainAt, ROOMS, money } from './data.js';
 import { doors } from './world.js';
 import './play.js';
 import { ACT, DONE, HOOK, rnd, pick, r2, num, clean, nearEnt, spend, inRect, giveWare, eyeOf, stars, wear, VESTCD } from './sim.js';
 const spot = (c, k, r = 3) => SPOTS.filter(s => s.k === k && Math.abs((s.y || 0) - c.y) < 1.6 && Math.hypot(s.x - c.x, s.z - c.z) < r).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0];
 const ping = (w, c, n) => w.emit('snd', { n, to: c.id }), sys = (w, m, ch = 'sys') => w.emit('c', { n: '', m, ch }), ach = (w, c, k) => { if (!c.bot) w.emit('ach', { to: c.id, k }); };
 const draw = (l, f) => { let s = 0; for (const x of l) s += f(x); let r = rnd(s); for (const x of l) if ((r -= f(x)) <= 0) return x; return l[0]; };
+export const activeSource = (w, c, gov) => !!c && w.chars.get(c.id) === c && (!gov || w.gov(c));
 const CINE = ROOMS.find(r => r.id === 'cinema').r;
 
 const idx = (i, n) => Number.isInteger(i) && i >= 0 && i < n; // 남이 보낸 번호 확인
@@ -44,6 +45,44 @@ ACT.fallen = (w, c, d) => { d = num(d, 0, 140); if (d > 4) w.hurt(c, d, null, '�
 
 // ---------- 암시장 ----------
 function restock(w) { const l = Object.keys(MARKET), o = []; while (o.length < 5) { const k = draw(l, k => MARKET[k].w); l.splice(l.indexOf(k), 1); o.push([k, Math.round(MARKET[k].p * rnd(.82, 1.15) / 5) * 5, 1 + Math.floor(rnd(3))]); } w.bm = { u: r2(w.t + 300), l: o }; if (w.t > 20) sys(w, '[암시장] 새 물건이 들어왔습니다.', 'ad'); }
+export const BM_GUNS = ['pistol', 'revolver', 'shotgun', 'rifle'], BM_WAIT = 30;
+export const bmPrice = k => BM_GUNS.includes(k) ? Math.round(GEAR[k].price * 1.7 / 5) * 5 : 0;
+export const bmBlock = (c, k) => !canUse(c.j, k) ? cantUse(c.j, k) : c.inv[k] ? '이미 가지고 있습니다. 탄약은 상점에서 사세요.' : '';
+ACT.bmorder = (w, c, action, k) => {
+  if (c.bot || c.zb || c.pf || c.hin || w.busy(c) || !BM_GUNS.includes(k) || !spot(c, 'bm', 4)) return;
+  const o = c.bmo, n = WEAPONS[k].n, p = bmPrice(k);
+  if (action === 'cancel') {
+    if (o?.k !== k) return;
+    c.bmo = null;
+    return w.note(c, `${n} 주문을 취소했습니다.`);
+  }
+  if (action === 'order') {
+    if (o) return w.note(c, '한 번에 한 자루만 주문할 수 있습니다.', 'bad');
+  } else if (action === 'get') {
+    if (o?.k !== k) return;
+    if (w.t < o.u) return w.note(c, `${Math.ceil(o.u - w.t)}초 뒤에 찾으러 오세요.`);
+  } else return;
+  const why = bmBlock(c, k);
+  if (why) return w.note(c, why, 'bad');
+  if (action === 'order') {
+    if (c.m < p) return w.note(c, `주문하려면 ${money(p)}가 필요합니다.`, 'bad');
+    c.bmo = { k, u: r2(w.t + BM_WAIT) };
+    ping(w, c, 'paper');
+    return w.note(c, `${n} 주문 접수. ${BM_WAIT}초 뒤 암시장에서 ${money(p)}를 내고 찾아가세요.`, 'good');
+  }
+  if (!spend(w, c, p)) return;
+  c.bmo = null;
+  giveWare(c, k);
+  ping(w, c, 'cash');
+  w.note(c, `${n} 수령 -${money(p)}`, 'good');
+};
+const bmReady = (w, c) => {
+  const o = c.bmo;
+  if (!o || o.r || w.t < o.u) return;
+  c.bmo = { ...o, r: 1 };
+  ping(w, c, 'notice');
+  w.note(c, `주문한 ${WEAPONS[o.k].n} 도착. 암시장에서 ${money(bmPrice(o.k))}를 내고 찾아가세요.`, 'big');
+};
 ACT.market = (w, c, k) => {
   const q = w.bm.l.find(q => q[0] === k); if (!q || !spot(c, 'bm', 4)) return; if (q[2] <= 0) return w.note(c, '다 팔렸습니다.', 'bad'); if (k === 'vest' && !wear(w, c, 70)) return; if (!spend(w, c, q[1])) return; q[2]--; const M = MARKET[k]; ping(w, c, 'cash');
   if (k === 'bomb' || k === 'smoke') { c.inv[k] = 1; c.am[k] = (c.am[k] || 0) + (M.c || 1); } else if (k === 'crack') c.inv.crack = (c.inv.crack || 0) + 3; else if (k === 'idcard') c.inv.idcard = (c.inv.idcard || 0) + 1; else if (k === 'vest') { c.ar = 70; c.vcd = Math.ceil(w.t + VESTCD); } else if (k === 'energy') c.sp = r2(w.t + 90); else giveWare(c, k); w.note(c, `${M.n} 구입 -${money(q[1])}`, 'good');
@@ -54,13 +93,14 @@ ACT.idcard = (w, c) => { if (!c.inv.idcard) return; if (c.wt <= 0) return w.note
 HOOK.use = (w, c, k, yw, pt) => {
   if (!(c.am[k] > 0)) return; if (!--c.am[k]) { delete c.am[k]; delete c.inv[k]; } const g = WEAPONS[k], oy = c.y + eyeOf(c), h = w.ray(c.x, oy, c.z, -Math.sin(yw) * Math.cos(pt), Math.sin(pt), -Math.cos(yw) * Math.cos(pt), g.rng, c.id), t = Math.max(.2, h.t - .25), x = r2(c.x - Math.sin(yw) * Math.cos(pt) * t), z = r2(c.z - Math.cos(yw) * Math.cos(pt) * t);
   w.emit('f', { id: c.id, w: k, h: [[r2(h.x), r2(h.y), r2(h.z), 0]] }); if (k === 'smoke') { const y = c.y; w.later(.55, () => { w.smk.push({ x, y, z, u: w.t + 13 }); w.emit('smoke', { x, y, z }); w.snd('cool', x, z); }); }
-  else { const e = w.spawn('bomb', x, c.y, z, yw, c.id, { u: r2(w.t + 5), n: 5 }); e.y = w.under(e); w.snd('place', x, z); w.crime(c, '폭발물 설치', 120); } if (!c.inv[k]) c.w = 'hand';
+  else { const e = w.spawn('bomb', x, c.y, z, yw, c.id, { u: r2(w.t + 5), n: 5, gov: w.gov(c) }); e.y = w.under(e); w.snd('place', x, z); w.crime(c, '폭발물 설치', 120); } if (!c.inv[k]) c.w = 'hand';
 };
 function bombs(w) {
   if (w.smk.length) w.smk = w.smk.filter(s => s.u > w.t); for (const e of [...w.ents.values()]) if (e.k === 'bomb') {
-    const L = Math.ceil(e.d.u - w.t); if (L < e.d.n) { e.d.n = L; w.snd('beepok', e.x, e.z); } if (w.t < e.d.u) continue; const by = w.chars.get(e.o); w.kill(e); let opened = 0;
+    const L = Math.ceil(e.d.u - w.t); if (L < e.d.n) { e.d.n = L; w.snd('beepok', e.x, e.z); } if (w.t < e.d.u) continue; const by = w.chars.get(e.o); w.kill(e); if (e.o && !activeSource(w, by, e.d.gov)) continue; let opened = 0;
     doors.forEach((d, i) => { if (Math.hypot(d.x - e.x, d.z - e.z) < 3 && !w.dr[i].o) { if (d.k === 'vault') { if (by && !by.bot) w.note(by, `금고문은 그을리기만 했습니다. ${d.n === '은행 금고' ? '휴대용 드릴' : '키패드 크래커'}로만 열립니다.`, 'bad'); return; } if (w.dr[i].l) { opened = 1; HOOK.blast?.(w, by, i); } w.dr[i].l = 0; w.dr[i].o = 1; w.dr[i].t = 0; } }); HOOK.bombed?.(w, by, e.x, e.z); for (const o of w.blown(e.x, e.y + .3, e.z, 3.4)) { const d = Math.hypot(o.x - e.x, o.z - e.z); if (o.k !== 'bomb' && w.ents.has(o.id)) w.hitEnt(o, 640 * (1 - d / 4), by && by.id !== o.o ? by : null); }
-    w.boom(e.x, e.y + .3, e.z, 6, 150, by); if (by) { if (opened) ach(w, by, 'boom'); w.crime(by, '폭탄 테러', 150, 1); }
+    if (by) { if (opened) ach(w, by, 'boom'); w.crime(by, '폭탄 테러', 150, 1); }
+    w.boom(e.x, e.y + .3, e.z, 6, 150, by);
   }
 }
 
@@ -102,5 +142,8 @@ ACT.score = (w, c, i, s) => {
 const old = HOOK.tick; HOOK.tick = (w, dt) => {
   old(w, dt); train(w); bombs(w);
   if ((w.p2 = (w.p2 || 0) - dt) > 0) return; w.p2 = .5; HOOK.ensure(w); cineTick(w); if (w.t > w.bm.u) restock(w);
-  for (const c of w.chars.values()) if (!c.bot && c.ko <= 0 && c.ja <= 0) SECRETS.forEach((s, i) => { if (s.r && !(c.sec & 1 << i) && inRect(s.r, c.x, c.z) && Math.abs(c.y - (s.y || 0)) < 1.6) HOOK.found(w, c, i); });
+  for (const c of w.chars.values()) if (!c.bot && c.ko <= 0 && c.ja <= 0) {
+    if (c.bmo) bmReady(w, c);
+    SECRETS.forEach((s, i) => { if (s.r && !(c.sec & 1 << i) && inRect(s.r, c.x, c.z) && Math.abs(c.y - (s.y || 0)) < 1.6) HOOK.found(w, c, i); });
+  }
 };

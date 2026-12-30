@@ -160,6 +160,7 @@ export class Brain {
     if (!this.go(f[0], f[1], done) && !this.go(g[0], g[1], done)) this.roam();
   }
   fight(f) {
+    if (this.w.gov(this.c) && this.w.forceLevel(this.c, f) < 2) { this.foe = 0; this.path = null; this.c.w = 'hand'; return; }
     if (this.c.j === 'addict' && zone(f.z) !== 1) { this.foe = 0; this.path = null; this.c.w = 'hand'; return; } if (brawl(this, f)) return;
     const { w, c } = this, g = WEAPONS[c.w], d = w.dist(c, f), see = w.sees(c, f) && w.reach(c, f, g.gun ? 'shot' : 'hit'); if (w.cop(c) && f.wt > 0 && !this.raidP) {
       if (!see) {
@@ -221,7 +222,7 @@ export class Brain {
       this.track(best);
       if (bd < 3 && !(best.hot > w.t && WEAPONS[best.w].gun) && w.reach(c, best) && HOOK.cuff?.(w, c, best)) { this.path = null; this.face(best); return true; }
       if (bd < 1.9 && w.reach(c, best)) { this.path = null; this.face(best); if (w.t - (this.arT ?? -2) > 1.2) { this.arT = w.t; ACT.arrest(w, c, best.id); if (c.pg) c.pg.d = best.bot ? .7 : 1.5; } }
-      else if ((stars(best) > 2 || WEAPONS[best.w].gun && (stars(best) > 1 || w.t - (best.fT || -9) < 6)) && !(best.gr > w.t) && w.reach(c, best, 'shot')) { this.foe = best.id; this.foeT = w.t + 5; c.w = c.inv.smg ? 'smg' : 'pistol'; }
+      else if ((stars(best) > 2 || WEAPONS[best.w].gun && w.forceLevel(c, best) >= 2) && !(best.gr > w.t) && w.reach(c, best, 'shot')) { this.foe = best.id; this.foeT = w.t + 5; c.w = c.inv.smg ? 'smg' : 'pistol'; }
       else this.go(best.x, best.z, null, 1);
       return true;
     }
