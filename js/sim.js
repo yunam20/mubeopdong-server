@@ -14,6 +14,16 @@ bodyBox = c => { const S = seated(c) ? c.st : null, q = c.mo ? 1 : c.sz || 1, x 
 onHead = (v, h) => { if (!lies(v)) return h.y > (seated(v) ? v.st[1] - .5 : v.y) + topOf(v) - (v.zb === 2 ? .42 * v.sz : .3); const b = bodyBox(v), S = seated(v) ? v.st : null, a = S ? S[3] : v.yw; return (h.x - b.x) * Math.sin(a) + (h.z - b.z) * Math.cos(a) > .5 * (v.sz || 1); },
 topOf = c => (c.em === 'lie' ? .5 : c.em === 'sit' || c.st ? 1.3 : c.fl & 8 ? 1.28 : TALL) * (c.sz || 1);
 export const stars = c => c?.wt > 0 ? c.wl || 1 : 0; // 수배 단계: 1 경찰이 체포, 2 경찰이 발포, 3 특공대 출동
+export function inView(w, n, c, R = 11, co = .3, hear = true) {
+  if (zone(n.z) !== zone(c.z) || c.iv > w.t || c.hid || c.gz) return 0;
+  const x = c.x - n.x, z = c.z - n.z, d = Math.hypot(x, z), low = c.fl & 8;
+  const r = R * (w.ck < 6 || w.ck > 20 ? .75 : 1) * (low ? .55 : 1);
+  if (d < (low ? .8 : 1.6)) return w.sees(n, c) ? 1 : 0;
+  if (d > r) return hear && d < 4.2 && (c.fl & 2) ? .5 : 0;
+  return (-Math.sin(n.yw) * x - Math.cos(n.yw) * z) / d > co && w.sees(n, c) ? 1 - d / r * .55 : hear && d < 3.6 && (c.fl & 2) ? .5 : 0;
+}
+export const activeOfficer = (w, c) => w.cop(c) && !c.zb && (!c.bot || c.bot === 1) && !w.busy(c) && !c.pf && !c.rd && !c.rol && !(c.dn > w.t || c.fz > w.t || c.stg > w.t);
+
 export const DOWN = { c: 15, h: 10, z: 6 }, downT = (w, v) => v.zb || w.mb?.cr.includes(v.id) ? DOWN.z : v.hin ? DOWN.h : DOWN.c; // 쓰러져 있는 시간: 평소, 대금고 습격(목숨이 따로 있다), 경비와 달 보스
 export const WSEC = [0, 45, 90, 150], BAIL = [150, 150, 600, 2500], JSEC = [60, 75, 150, 240]; // 단계마다 숨어야 하는 시간, 보석금, 유치장 시간
 const POSTED = new Set(['bank', 'hall', 'bswat', 'hswat', 'wsw', 'truck']), armed = c => c.zb >= 3 && c.zb < 6 && POSTED.has(c.sq); // 나라에서 세운 경비
@@ -134,6 +144,7 @@ export class World {
   dist(c, o) { return Math.hypot(c.x - o.x, c.z - o.z); }
   cop(c) { return c.j === 'police' || c.j === 'chief'; }
   gov(c) { return !!JOBS[c.j].gov; }
+  canFlip(c, t) { return !!t && t !== c && !this.busy(c) && !this.busy(t) && !(t.bot && this.cop(t) && (c.wt > 0 || t.pg?.k === 'arrest')); }
   canWant(c, t) { return !!t && t !== c && !(t.ko > 0 || t.cg) && this.gov(c) && !t.bot && !t.zb && !this.gov(t) && t.j !== 'addict' && !(t.ja > 0); }
   canDispatch(c, t) { return (c.j === 'chief' || c.j === 'mayor') && !!t && !(t.ko > 0 || t.cg) && !t.zb && !this.gov(t) && !(t.ja > 0) && (t.wt > 0 || this.canWant(c, t)); }
   forceLevel(c, t) {
@@ -270,8 +281,14 @@ export class World {
   sees(a, b) { if (b.iv > this.t || this.ecl && HOOK.shade(this, b)) return false; if (this.smk.length && this.hidden(a.x, a.y, a.z, b.x, b.y, b.z)) return false; const ey = a.y + eyeOf(a), dx = b.x - a.x, dy = (b.y + Math.min(1.3, topOf(b) - .15)) - ey, dz = b.z - a.z, L = Math.hypot(dx, dy, dz) || 1; return this.ray(a.x, ey, a.z, dx / L, dy / L, dz / L, L - .2, 0, 'los', 0, b.st || lies(b) ? b : null).t >= L - .25; }
   // ---------- 범죄 ----------
   crime(c, why, sec = 90, force, lv = sec >= 220 ? 3 : sec >= 120 ? 2 : 1) {
-    if (!c || this.gov(c) || c.ja > 0 || c.pf || c.zb || mnz(c.z) || c.j === 'addict' && !/강도|절도|장물|탈옥|소매치기/.test(why)) return; let seen = force; if (ugz(c.z) && !force) return;
-    if (!seen) for (const w of this.chars.values()) if (w !== c && w.ko <= 0 && (this.cop(w) || armed(w)) && this.dist(w, c) < 16 && this.sees(w, c)) { seen = 1; break; }
+    if (!c || this.gov(c) || c.ja > 0 || c.pf || c.zb || mnz(c.z) || c.j === 'addict' && !/강도|절도|장물|탈옥|소매치기/.test(why)) return;
+    let seen = force;
+    if (!seen && ugz(c.z)) {
+      if (c.hin || !/^(폭행|살인|총기 발사)$/.test(why)) return;
+      for (const o of this.chars.values()) if (activeOfficer(this, o) && inView(this, o, c, 16, .1, false)) { seen = 1; break; }
+      if (!seen) return;
+    }
+    if (!seen) for (const w of this.chars.values()) if (w !== c && w.ko <= 0 && w.ja <= 0 && zone(w.z) === zone(c.z) && (this.cop(w) || armed(w)) && this.dist(w, c) < 16 && this.sees(w, c)) { seen = 1; break; }
     if (!seen) return HOOK.witness?.(this, c, why, sec, lv); const prior = c.wr, was = stars(c), L = Math.max(was, lv); if (!was) c._gdk = 0; if (lv > 2) c._gdk = !/^(경찰|경비) 살해$/.test(why) || was > 2 && !c._gdk ? 0 : 1; if (lv >= was) c.wr = why; c.wl = L; c.wt = Math.max(was ? c.wt : 0, WSEC[lv]);
     if (!c.bot && !c.zb) {
       disturbance(this, c, lv, was, HOOK.news);
@@ -283,7 +300,7 @@ export class World {
     if (L > was) { this.emit('c', { n: '', m: `[수배 ${L}단계] ${c.n}: ${why}`, ch: 'want' }); this.note(c, `수배 ${L}단계: ${why}${L > 2 && !c._gdk && !c.bot && HOOK.isle ? '. 잡히면 교도소 섬으로 갑니다' : ''}`, 'bad'); this.snd('siren', c.x, c.z); }
   }
   unwant(c) { c.wt = 0; c.wl = 0; c.wr = ''; c.ws = 0; }
-  eyed(c) { for (const o of this.chars.values()) if (o !== c && o.ko <= 0 && o.ja <= 0 && (this.cop(o) || armed(o)) && this.dist(o, c) < 45 && this.sees(o, c)) return 1; return 0; } // 경찰이나 경비가 지금 보고 있나
+  eyed(c) { if (c.hid || c.gz) return 0; for (const o of this.chars.values()) if (o !== c && o.ko <= 0 && o.ja <= 0 && zone(o.z) === zone(c.z) && (this.cop(o) || armed(o)) && this.dist(o, c) < 45 && this.sees(o, c)) return 1; return 0; } // 경찰이나 경비가 지금 보고 있나
   hurt(v, dmg, by, how = '', o = {}) { // o: hd 머리, f 밀리는 힘, yw 맞은 방향
     if (v.ko > 0 || tied(v) || v.brd || !this.allowForce(by, v, o.boom ? '' : o.w || by?.w)) return; if (!!v.pf !== !!by?.pf && by) return; dmg = HOOK.guard ? HOOK.guard(this, v, dmg, by, o) : dmg; if (dmg <= 0) return; const a = Math.min(v.ar, dmg * .6); v.ar -= a; v.hp -= dmg - a; if (v.hp <= 0 && this.forceLevel(by, v) === 1) v.hp = 1; heat(this, v); if (by && by !== v) { heat(this, by); v.hxb = by.id; v.hxT = this.t; v.hwp = o.w || by.w; by.hya = v.id; by.hyT = this.t; } if (v.pg) { v.pg = null; this.note(v, '맞아서 끊겼습니다.', 'bad'); } v.st = null; if (v.em) v.em = '';
     const yw = o.yw ?? (by ? Math.atan2(v.x - by.x, v.z - by.z) : 0), f = o.f ?? 0; this.emit('hurt', { id: v.id, by: by ? by.id : 0, ...(!v.bot && by && by !== v ? { how, ...(HOOK.hush?.(this, v, by) ? { anon: 1 } : {}) } : {}), d: Math.round(dmg), hd: o.hd ? 1 : 0, k: v.hp <= 0 ? 1 : 0, yw: r2(yw), f, x: r2(by ? by.x : v.x), z: r2(by ? by.z : v.z) });
@@ -393,7 +410,7 @@ export class World {
   watch(c) { // 경찰이 보고 있을 때만 걸리는 법들
     if (this.gov(c) || c.wt > 0 || this.t - (c.lwT || 0) < .5) return; c.lwT = this.t; const L = this.laws; let why = '';
     if (L.gun && !HOOK.defending?.(this, c) && WEAPONS[c.w]?.gun && !(c.lic > this.t) && outside(c.x, c.z)) why = '길거리 총기 소지'; else if (L.jump && c.fl & 4) why = '점프'; else if (L.run && c.fl & 2) why = '경찰 앞에서 뛰기'; else if (L.dance && c.em === 'dance' && BLD_AT(c.x, c.z)?.id !== 'bar') why = '술집 밖에서 춤추기'; else if (L.curfew && !ugz(c.z) && outside(c.x, c.z)) why = '통행금지 위반';
-    if (why) for (const w of this.chars.values()) if (this.cop(w) && w.ko <= 0 && this.dist(w, c) < 13 && this.sees(w, c)) { if (!c.bot && !(c.lwU && this.t > c.lwU[1] && this.t < c.lwU[1] + 12 && c.lwU[0] === why)) { if (!c.lwU || c.lwU[0] !== why || this.t > c.lwU[1]) { c.lwU = [why, this.t + 6]; const m = { '길거리 총기 소지': '총 집어넣으세요', '통행금지 위반': '건물로 들어가세요' }[why] || '그만하세요'; if (w.bot) this.say(w, m + '!', 'yell'); this.note(c, `경찰이 보고 있습니다. 6초 안에 ${m}. 안 그러면 수배됩니다.`, 'bad'); this.emit('snd', { n: 'notice', to: c.id }); } return; } c.lwU = null; this.crime(c, why, 60, 1); return; }
+    if (why) for (const w of this.chars.values()) if (this.cop(w) && w.ko <= 0 && w.ja <= 0 && zone(w.z) === zone(c.z) && this.dist(w, c) < 13 && this.sees(w, c)) { if (!c.bot && !(c.lwU && this.t > c.lwU[1] && this.t < c.lwU[1] + 12 && c.lwU[0] === why)) { if (!c.lwU || c.lwU[0] !== why || this.t > c.lwU[1]) { c.lwU = [why, this.t + 6]; const m = { '길거리 총기 소지': '총 집어넣으세요', '통행금지 위반': '건물로 들어가세요' }[why] || '그만하세요'; if (w.bot) this.say(w, m + '!', 'yell'); this.note(c, `경찰이 보고 있습니다. 6초 안에 ${m}. 안 그러면 수배됩니다.`, 'bad'); this.emit('snd', { n: 'notice', to: c.id }); } return; } c.lwU = null; this.crime(c, why, 60, 1); return; }
   }
   payday() {
     this.pay = 60; let sum = 0;

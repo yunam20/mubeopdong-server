@@ -24,8 +24,8 @@ function bjSend(w, c, e = {}) { const g = c.bj; w.emit('bj', { to: c.id, p: g.p,
 function bjEnd(w, c) { const g = c.bj, v = val(g.p); g.on = 0; if (v <= 21) while (val(g.d) < 17) g.d.push(card()); const d = val(g.d), nat = v === 21 && g.p.length === 2, r = v > 21 ? 0 : nat && !(d === 21 && g.d.length === 2) ? 2.5 : d > 21 || v > d ? 2 : v === d ? 1 : 0, win = Math.round(g.bet * r); c.m += win; HOOK.house?.(w, c, g.bet - win); HOOK.casbig?.(w, c, win - g.bet, 15, -17.2); bjSend(w, c, { win, r: v > 21 ? '21을 넘었습니다' : nat && r === 2.5 ? '블랙잭!' : r === 2 ? d > 21 ? '딜러가 21을 넘었습니다' : '이겼습니다' : r === 1 ? '비겼습니다' : '졌습니다' }); }
 ACT.bj = (w, c, op, n) => { if (!nearSpot(c, 'bj', 5)) return; const g = c.bj; if (op === 'deal') { if (g?.on) return; n = Math.round(num(n, 5, 1000)); if (!spend(w, c, n)) return; c.bj = { p: [card(), card()], d: [card(), card()], bet: n, on: 1 }; w.snd('shuffle', 15, -17.6); if (val(c.bj.p) === 21) return bjEnd(w, c); return bjSend(w, c); } if (!g?.on) return; w.snd('card', 15, -17.6); if (op === 'hit') { g.p.push(card()); val(g.p) >= 21 ? bjEnd(w, c) : bjSend(w, c); } else if (op === 'double' && g.p.length === 2 && spend(w, c, g.bet)) { g.bet *= 2; g.p.push(card()); bjEnd(w, c); } else if (op === 'stand') bjEnd(w, c); };
 ACT.wheel = (w, c) => { if (!nearSpot(c, 'wheel', 4.5)) return; if (w.whN > w.t) return w.note(c, '바퀴가 아직 돌고 있습니다.'); if (!spend(w, c, 50)) return; w.whN = w.t + 6; const i = wpick(WHEEL), a = ((-i * 30 + rnd(-11, 11)) * Math.PI / 180 + Math.PI * 4) % (Math.PI * 2); w.emit('wheel', { a: r2(a) }); w.snd('wheel', 16.6, -21); w.later(5.3, () => { const v = WHEEL[i][0]; if (!w.chars.has(c.id)) return; c.m += v; w.note(c, v ? `행운의 바퀴 ${money(v)}!` : '꽝입니다.', v ? 'good' : 'bad'); ping(w, c, v >= 200 ? 'bigwin' : v > 50 ? 'win' : v ? 'coin' : 'lose'); HOOK.casbig?.(w, c, v, 16.2, -21); if (v >= 500) w.all(`${c.n} 님이 행운의 바퀴에서 ${money(v)}를 땄습니다!`); }); };
-function flip(w, a, b, n) { if (a.m < n || b.m < n) return; const [x, y] = Math.random() < .5 ? [a, b] : [b, a]; x.m += n; y.m -= n; w.snd('coin', a.x, a.z); w.say(a, `${b.n} 님과 동전 던지기. ${x.n} 님이 ${money(n)}를 가져갔다`, 'me'); w.note(x, `동전 던지기 승리 +${money(n)}`, 'good'); w.note(y, `동전 던지기 패배 -${money(n)}`, 'bad'); }
-ACT.flip = (w, c, id, n) => { const t = nearChar(w, c, id, 5); n = Math.round(num(n, 5, 5000)); if (!t || w.t - (c.flT || -9) < 3) return; if (c.m < n) return w.note(c, '돈이 부족합니다.', 'bad'); c.flT = w.t; if (t.bot) { if (t.m < n || Math.random() < .25) return w.say(t, pick(['그 돈은 없는데요', '저 도박 끊었어요', '다음에요'])); w.say(t, pick(['콜', '앞면이요', '후회하지 마세요'])); w.later(1.1, () => flip(w, c, t, n)); } else if (!t.q) { t.q = { f: c.id, n: c.n, m: n, u: r2(w.t + 15) }; ping(w, t, 'notice'); w.note(c, `${t.n} 님에게 동전 던지기를 신청했습니다.`); } };
+function flip(w, a, b, n) { if (!w.canFlip(a, b) || !w.chars.has(a.id) || !w.chars.has(b.id) || w.dist(a, b) > 9 || a.m < n || b.m < n) return; const [x, y] = Math.random() < .5 ? [a, b] : [b, a]; x.m += n; y.m -= n; w.snd('coin', a.x, a.z); w.say(a, `${b.n} 님과 동전 던지기. ${x.n} 님이 ${money(n)}를 가져갔다`, 'me'); w.note(x, `동전 던지기 승리 +${money(n)}`, 'good'); w.note(y, `동전 던지기 패배 -${money(n)}`, 'bad'); }
+ACT.flip = (w, c, id, n) => { const t = nearChar(w, c, id, 5); n = Math.round(num(n, 5, 5000)); if (!w.canFlip(c, t) || w.t - (c.flT ?? -9) < 3) return; if (c.m < n) return w.note(c, '돈이 부족합니다.', 'bad'); c.flT = w.t; if (t.bot) { if (t.m < n || Math.random() < .25) return w.say(t, pick(['그 돈은 없는데요', '저 도박 끊었어요', '다음에요'])); w.say(t, pick(['콜', '앞면이요', '후회하지 마세요'])); w.later(1.1, () => flip(w, c, t, n)); } else if (!t.q) { t.q = { f: c.id, n: c.n, m: n, u: r2(w.t + 15) }; ping(w, t, 'notice'); w.note(c, `${t.n} 님에게 동전 던지기를 신청했습니다.`); } };
 ACT.yes = (w, c) => { const q = c.q; c.q = null; const o = q && w.chars.get(q.f); if (o && w.dist(o, c) < 9) flip(w, o, c, q.m); }; ACT.no = (w, c) => { const o = c.q && w.chars.get(c.q.f); c.q = null; w.note(o, `${c.n} 님이 거절했습니다.`); };
 
 // ---------- 체스 ----------
@@ -40,7 +40,19 @@ ACT.chess = (w, c, op, a, b, x) => {
 
 // ---------- 자판기, 맨홀 ----------
 ACT.vend = (w, c, k) => { const I = VEND[k], s = spot(c, 'vend', 3.5); if (!I || !s || !spend(w, c, I.price)) return; if (Math.random() < .1) { w.vj = [s.x, s.z]; w.snd('beepno', s.x, s.z); return w.note(c, '자판기가 돈만 먹었습니다. 때려 보세요.', 'bad'); } w.snd('vend', s.x, s.z); c.hu = Math.min(100, c.hu + I.hu); if (I.sp) c.sp = r2(w.t + I.sp); w.note(c, I.sp ? `${I.n}: ${I.sp}초 동안 발이 빨라집니다.` : `${I.n}. 배부름 +${I.hu}`, 'good'); };
-ACT.port = (w, c) => { const s = spot(c, 'port', 3); if (!s || c.pf || w.t - (c.poT || -9) < .8) return; c.poT = w.t; if (s.sec !== undefined) HOOK.found?.(w, c, s.sec); w.snd('hatch', s.x, s.z); w.teleport(c, s.to[0] + rnd(-.3, .3), s.to[1]); w.snd('hatch', s.to[0], s.to[1]); };
+export function usePort(w, c, s) {
+  if (!s || c.pf || w.t - (c.poT ?? -9) < .8) return false;
+  c.poT = w.t;
+  if (c.q?.k === 'cuff') c.q = null;
+  if (s.sec !== undefined) HOOK.found?.(w, c, s.sec);
+  if (s.manhole && c.wt > 0 && !c.hin) HOOK.sawPort?.(w, c, s);
+  w.snd('hatch', s.x, s.z);
+  w.teleport(c, s.to[0] + rnd(-.3, .3), s.to[1]);
+  if (c.wt > 0) c.wsT = c.ws = 0;
+  w.snd('hatch', s.to[0], s.to[1]);
+  return true;
+}
+ACT.port = (w, c) => usePort(w, c, spot(c, 'port', 3));
 ACT.pry = (w, c, i) => { const d = doors[i]; if (!nearDoor(w, c, i) || !w.dr[i].l || c.pg || !c.inv.crowbar) return; if (doorInUse(w, i)) return c.bot ? undefined : w.note(c, '이미 다른 사람이 문을 열고 있습니다.'); w.progress(c, 'pry', d.k === 'vault' ? 24 : c.j === 'thief' ? 8 : 12, i, '문 뜯는 중'); if (d.p) { w.raidCall(c, d.p); w.alarm(w.pr[d.p].o, `누가 ${PROP[d.p].n} 문을 뜯고 있습니다!`); } if (d.k === 'vault') w.all('시청 금고실 문을 누가 뜯고 있습니다!', 'bad'); w.crime(c, '문 뜯기', 90, d.k === 'vault'); };
 DONE.pry = (w, c, i) => DONE.breach(w, c, i);
 ACT.cancel = (w, c) => { c.pg = null; };

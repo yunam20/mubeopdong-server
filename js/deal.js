@@ -1,6 +1,6 @@
 // 봇이 먼저 말을 걸어 온다: 강도, 뇌물, 손님, 구걸, 경호, 청부, 신고, 습격, 선거
 import { AREAS, ENTS, GANGK, GJ, HIREP, JOBS, PROPS, PROP, WARES, WEAPONS, lvOf, money, josa, zone, jrank } from './data.js';
-import { ACT, HOOK, World, stars, rnd, pick, r2, num, clean, spend, giveWare, inRect, jobStop, nearSpot } from './sim.js';
+import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, giveWare, inRect, jobStop, nearSpot } from './sim.js';
 import { BJOB } from './ai.js';
 import { skill } from './play7.js';
 import { ping, sys, gain } from './play3.js';
@@ -37,13 +37,13 @@ DEAL.mug = {
 // ---------- 뇌물 ----------
 export const bribeOf = L => [0, 200, 500, 1200][L] || 200;
 DEAL.warr = { yes(w, c, b, q) { if (!spend(w, c, q.m)) return; b.m += q.m; w.pr[q.p].w = 0; b.ai.job = null; b.ai.path = null; b.w = 'hand'; w.say(b, pick(['아무 소리도 안 났네요', '냉장고 소리였나 봅니다', '이 집은 깨끗합니다'])); w.note(c, `${PROP[q.p].n} 수색이 없던 일이 됐습니다. -${money(q.m)}`, 'good'); }, no() { } };
-DEAL.cuff = { yes(w, c, b, q) { if (!spend(w, c, q.m)) return; b.m += q.m; w.unwant(c); b.ai.job = null; b.ai.path = null; b.w = 'hand'; w.say(b, pick(['가던 길 가세요', '난 아무도 못 봤습니다', '다음엔 더 비쌉니다'])); w.note(c, `수배가 풀렸습니다. -${money(q.m)}`, 'good'); }, no() { } };
+DEAL.cuff = { yes(w, c, b, q) { if (!(c.wt > 0) || !activeOfficer(w, b) || !spend(w, c, q.m)) return; b.m += q.m; w.unwant(c); if (b.ai?.job === 'chase' && b.ai.cid === c.id) b.ai.endChase(); w.say(b, pick(['가던 길 가세요', '난 아무도 못 봤습니다', '다음엔 더 비쌉니다'])); w.note(c, `수배가 풀렸습니다. -${money(q.m)}`, 'good'); }, no() { } };
 HOOK.wofr = (w, b, c, e, p) => { const m = 100 + 90 * (ENTS[e.k].pr || 1); if (!c.bot && c.m >= m) ask(w, b, c, 'warr', 12, { p: p.id, m, far: 1, t: `${b.n} 경찰이 ${josa(p.n, '을')} 수색하려고 합니다`, s: `${josa(money(m), '을')} 주면 그냥 돌아간답니다`, a: '돈 주기', b: '거절' }); };
 HOOK.cuff = (w, b, c) => { // 잡기 직전에 한 번 떠본다. 기다리는 동안은 true
   if (c.q?.k === 'cuff' && c.q.f === b.id) return true; const L = stars(c), m = bribeOf(L); if (c.bot || L > 2 || c.q || c.m < m || w.t - (c.cfT ?? -300) < 240) return false; c.cfT = w.t; if (Math.random() < .5) return false; w.say(b, pick(['얘기로 풀 수도 있는데', '오늘 월급날이 멀어서 말이야'])); return ask(w, b, c, 'cuff', 7, { m, t: `${b.n}: ${money(m)}이면 못 본 걸로 하죠`, s: '거절하면 바로 잡혀갑니다', a: '돈 주기', b: '거절' });
 };
 ACT.bribe = (w, c, id) => { // 쫓아오는 경찰에게 먼저 건넨다
-  const b = w.chars.get(id), L = stars(c), m = bribeOf(L); if (!b?.bot || !w.cop(b) || !L || w.dist(b, c) > 4.5) return; if (w.t - (c.brT ?? -99) < 25) return w.note(c, '방금 떠봤습니다. 잠시 뒤에 다시.', 'bad'); if (c.m < m) return w.note(c, `${josa(money(m), '이')} 있어야 합니다.`, 'bad'); c.brT = w.t;
+  const b = w.chars.get(id), L = stars(c), m = bribeOf(L); if (!b?.bot || !activeOfficer(w, b) || !L || w.dist(b, c) > 4.5) return; if (w.t - (c.brT ?? -99) < 25) return w.note(c, '방금 떠봤습니다. 잠시 뒤에 다시.', 'bad'); if (c.m < m) return w.note(c, `${josa(money(m), '이')} 있어야 합니다.`, 'bad'); c.brT = w.t;
   if (Math.random() < [0, .65, .5, .25][L] * (b.j === 'chief' ? .6 : 1)) DEAL.cuff.yes(w, c, b, { m }); else { w.say(b, pick(['지금 경찰한테 돈을 줘?', '녹음 중입니다', '그걸로 되겠냐']), 'yell'); w.crime(c, '뇌물', 120, 1, Math.min(3, L + 1)); }
 };
 // ---------- 손님 ----------

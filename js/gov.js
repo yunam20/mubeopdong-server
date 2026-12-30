@@ -179,7 +179,7 @@ export const CMD = { hall: '시청 지키기', bank: '은행 지키기', plaza: 
 export const CAT = { hall: [-20, -9.6], bank: [46, -9.6], plaza: [-3, 2.4] };
 export const order2 = w => w.gv.od && w.gv.od.u > w.t && (w.gv.od.k !== 'get' || w.chars.get(w.gv.od.t)?.wt > 0) ? w.gv.od : null, odText = o => ({ hall: '시청 앞을 지키세요', bank: '은행 앞을 지키세요', plaza: '광장을 지키세요', me: `${o.bn} 님을 지키세요`, get: `${o.n} 님을 잡아 오세요` })[o.k] || '';
 const atPost = (w, c) => { const o = order2(w); if (!o || o.by === c.id || !up(c)) return false; const P = o.k === 'me' ? w.chars.get(o.by) : CAT[o.k] && { x: CAT[o.k][0], z: CAT[o.k][1] }; return !!P && zone(P.z) === zone(c.z) && Math.hypot(P.x - c.x, P.z - c.z) < (o.k === 'me' ? 12 : 16); };
-const free = b => b.bot === 1 && b.ai && up(b) && !b.ai.foe && (!b.ai.job || b.ai.job === 'duty' || b.ai.job === 'war') && !b.ai.raidP;
+const free = b => b.bot === 1 && b.ai && up(b) && !b.ai.foe && (!b.ai.job || b.ai.job === 'patrol' || b.ai.job === 'duty' || b.ai.job === 'war') && !b.ai.raidP;
 ACT.cmd = (w, c, k, id) => {
   if (c.j !== 'mayor' && c.j !== 'chief' || !own(CMD, k)) return; const g = w.gv, N = JOBS[c.j].n; if (w.t - (c.cmT ?? -99) < 10) return w.note(c, `${Math.ceil(10 - (w.t - c.cmT))}초 뒤에 다시 지시할 수 있습니다.`, 'bad'); let t = null;
   if (k === 'get') {
@@ -191,12 +191,12 @@ ACT.cmd = (w, c, k, id) => {
     if (!(t.wt > 0)) w.crime(t, `${N} 지시`, 90, 1);
     if (!(t.wt > 0)) return w.note(c, `${t.n} 님은 지금 잡을 수 없습니다.`, 'bad');
   }
-  c.cmT = w.t; const C = folk(w).filter(b => w.cop(b) && b !== c), L = C.filter(free); let n = L.length; g.od = k === 'off' ? null : { k, by: c.id, bn: c.n, u: r2(w.t + CMDS), t: t?.id || 0, n: t?.n || '' }; for (const b of L) { b.ai.job = null; b.ai.path = null; b.ai.wait = 0; }
+  c.cmT = w.t; const C = folk(w).filter(b => w.cop(b) && b !== c), L = C.filter(free); let n = L.length; g.od = k === 'off' ? null : { k, by: c.id, bn: c.n, u: r2(w.t + CMDS), t: t?.id || 0, n: t?.n || '' }; for (const b of L) { b.ai.job = b.ai.ugPatrol = b.ai.on = b.ai.path = null; b.ai.wait = 0; }
   if (k === 'me' && c.j === 'mayor' && !c.bot && !zone(c.z)) for (const q of squad(w, 'hall').slice(0, 2)) if (!q.ai?.foe) { q.sq = 'mesc'; q.fol = c.id; q._pat = q.pat; q.pat = null; q.ai.path = null; n++; } staff(w);
   w.say(c, { hall: '다들 시청으로!', bank: '다들 은행으로!', plaza: '광장으로 모이세요!', me: '저를 따라오세요!', get: `${t?.n} 잡아 와!`, off: '이제 평소대로 하세요' }[k], 'yell'); for (const m of C) if (!m.bot) { w.note(m, k === 'off' ? `${N} 지시가 끝났습니다.` : `${N} 지시: ${odText(g.od)}`, 'big'); ping(w, m, 'notice'); }
   w.note(c, k === 'off' ? '경찰이 평소대로 돌아갑니다.' : n ? `${n}명이 움직입니다. ${CMDS}초 동안 이어집니다.` : '지금 움직일 수 있는 경찰이 없습니다.', k === 'off' || n ? 'good' : 'bad');
 };
-function staff(w) { const o = order2(w); if (o) all(w).filter(b => w.cop(b) && b.id !== o.by && free(b)).forEach((b, i) => { if (b.ai.job !== 'duty') { b.ai.job = 'duty'; b.ai.path = null; b.st = null; b.em = ''; } b.ai.di = i; }); }
+function staff(w) { const o = order2(w); if (o) all(w).filter(b => w.cop(b) && b.id !== o.by && free(b)).forEach((b, i) => { if (b.ai.job !== 'duty') { b.ai.job = 'duty'; b.ai.ugPatrol = b.ai.on = b.ai.path = null; b.st = null; b.em = ''; } b.ai.di = i; }); }
 BJOB.duty = (B, w, c) => {
   const o = order2(w); if (!o || !w.cop(c)) { B.job = null; B.wait = 1; if (!(c.wt > 0)) c.w = 'hand'; return; }
   if (o.k === 'get') { const t = w.chars.get(o.t); if (!t || t.ja > 0 || !(t.wt > 0)) { w.gv.od = null; B.job = null; return; } if (t.ko <= 0 && (!B.path || Math.random() < .2)) B.go(t.x + rnd(-1, 1), t.z + rnd(-1, 1), null, 1) || (B.wait = 1); return; }

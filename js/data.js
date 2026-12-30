@@ -114,9 +114,9 @@ add('pokert', 8.4, -18.2); add('cashc', 8.1, -12.62, Math.PI); add('coft', 8.1, 
 add('bed', 20, -23.6); add('bed', 25, -23.6); add('counter', 23, -18); add('bench', 24.9, -13.2);
 add('bench', 19.5, -15, H); add('medcab', 25.7, -20, -H); add('potpl', 19.5, -12.7); add('filec', 25.6, -18.2, -H);
 // 술집
-add('barc', 21, -2.6); add('shelf', 19.65, -4.7); add('shelf', 23.35, -4.7); add('juke', 25.4, 4.5, -H); add('speaker', 25.4, 6.6, -H); add('speaker', 25.4, 2.4, -H);
+add('barc', 21, -2.6); add('shelf', 19.65, -4.6); add('shelf', 23.35, -4.6); add('juke', 25.4, 4.5, -H); add('speaker', 25.4, 6.6, -H); add('speaker', 25.4, 2.4, -H);
 add('table', 12, 6.8); add('sofa', 12, 8.4, Math.PI); add('table', 12.5, -2.6); add('sofa', 12.5, -4.3); add('sofa', 9.8, 5.2, H); add('table', 16, 7.6);
-add('poolt', 13.5, .1); add('hight', 15.9, 4.6); add('hight', 14.6, 3.4); add('hight', 17.4, -3.2); add('barrel', 9.6, 8.4); add('barrel', 10.3, 8.5); add('potpl', 25.4, 8.4); add('cofst', 16.25, -4.6);
+add('poolt', 13.5, .1); add('hight', 15.9, 4.6); add('hight', 14.6, 3.4); add('hight', 16.2, -2.2); add('barrel', 9.6, 8.4); add('barrel', 10.3, 8.5); add('potpl', 25.4, 8.4); add('cofst', 16.25, -4.5);
 // 상점
 add('counter', -18.2, -3.6); add('shelf', -20.7, 0, H); add('counter', -18.6, 4.2); add('shelf', -20.7, 5, H);
 // 아파트
@@ -184,7 +184,7 @@ export const SPOTS = [
   ...[79.8, 81.4, 83, 84.6].flatMap((z, i) => [{ k: 'arc', i, x: -26.5, z, n: '오락기', r: 1.7 }, { k: 'arc', i, x: -21.9, z, n: '오락기', r: 1.7 }, { k: 'arc', i, x: -21, z, n: '오락기', r: 1.7 }]),
   ...[[-18, 62.2], [3, 62.2], [18, 62.2]].map(([x, z]) => ({ k: 'fish', x, z, n: '낚시 자리', r: 2.2 })), ...[[4.4, 89.2], [10.2, 86.4], [14, 85.6], [1, 85.6], [10.4, 89.4]].map(([x, z], i) => ({ k: 'crys', i, x, z, n: '수정', r: 1.8 })),
   ...[[5, -25.3], [16, 84.8], [-5.2, 55.6], [12.8, -3.9, 3.85], [13, 105.3], [-9.6, 86.4]].map(([x, z, y = 0], i) => ({ k: 'stash', i, x, z, y, n: i === 1 ? '비상금 금고' : '숨겨 둔 상자', r: 2 })), { k: 'vend', x: 5, z: -20.6, n: '자판기' },
-  { k: 'port', x: -1.4, z: 20.6, to: [-12, 61.4], n: '맨홀 (지하로)' }, { k: 'port', x: 18, z: -8.4, to: [12, 61.4], n: '맨홀 (지하로)' }, { k: 'port', x: -12, z: 60.7, to: [-1.4, 21.7], n: '사다리 (동네로)' }, { k: 'port', x: 12, z: 60.7, to: [18, -7.2], n: '사다리 (동네로)' },
+  { k: 'port', manhole: 'west', x: -1.4, z: 20.6, to: [-12, 61.4], n: '맨홀 (지하로)' }, { k: 'port', manhole: 'east', x: 18, z: -8.4, to: [12, 61.4], n: '맨홀 (지하로)' }, { k: 'port', manhole: 'west', x: -12, z: 60.7, to: [-1.4, 21.7], n: '사다리 (동네로)' }, { k: 'port', manhole: 'east', x: 12, z: 60.7, to: [18, -7.2], n: '사다리 (동네로)' },
   { k: 'bj', x: 15, z: -16.5, n: '블랙잭', npc: 'mayor', yaw: Math.PI }, { k: 'wheel', x: 16.6, z: -21, n: '행운의 바퀴' }, { k: 'chess', i: 0, x: -8.6, z: 5.2, n: '체스판', r: 2.1 }, { k: 'chess', i: 1, x: 3.2, z: 6.2, n: '체스판', r: 2.1 }, { k: 'refine', x: 2.2, z: 68.2, n: '제련기' }, { k: 'bet', x: -1, z: 68.4, n: '투기장 접수대', npc: 'boxer', yaw: -Math.PI / 2 },
   ...ORES.map(([x, z], i) => ({ k: 'ore', x, z, i, n: '광맥' })),
   ...[7.6, 9, 10.4, 13, 14.4, 15.8].map(x => ({ k: 'slot', x, z: -24.4, n: '슬롯머신' })), ...SPOTS2, ...HSPOTS, { k: 'mdesk', x: -23, z: -22.9, n: '시장 책상', r: 2.4 },

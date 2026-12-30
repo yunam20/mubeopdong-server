@@ -1,7 +1,7 @@
 // 직업 일감: 의뢰한 사람과 이야기하고, 찾고, 나르고, 미행하고, 쫓고, 숨어들고, 손으로 직접 한다. 내용은 gigdata.js, 여기는 규칙
 // c.gig 는 모두에게 보이는 상태, c._g 는 방장만 아는 것(정답, 숨긴 곳). 방장이 바뀌면 하던 일감은 새로 받는다
 import { JOBS, SPOTS, WEAPONS, ENTS, zone, money, floorAt, jrank, BUILDINGS, josa } from './data.js';
-import { ACT, DONE, HOOK, rnd, pick, r2, num, spend, propAt, outside } from './sim.js';
+import { ACT, DONE, HOOK, rnd, pick, r2, num, spend, propAt, outside, inView } from './sim.js';
 import { ping, gain } from './play3.js';
 import { openAt } from './play4.js'; import { findPath, doors } from './world.js'; import { doorSpot } from './doorway.js';
 import { Brain, BJOB, POI, UPOI } from './ai.js';
@@ -13,10 +13,7 @@ export const GIGS = {}; // 직업 → 일감들
 export const RATE = { citizen: 4.4, police: 5.2, chief: 5.4, mayor: 4, gundealer: 4.8, gangster: 4.6, mobboss: 3.6, thief: 8.8, medic: 4.05, cook: 4.9, guard: 5.4, hobo: 3.9, boxer: 8.8, ninja: 5.8, pirate: 4.5, scient: 4.5, gnome: 4.6, addict: 4.8, hoboking: 5.4, hitman: 5.15, miner: 3.9 }; // 걸리는 시간 1초에 얼마
 ENTS.gob = { n: '물건', s: [.5, .4, .5], hp: 9999, loose: 1, mdl: 1, ev: 1 };
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), CR = c => (c.fl & 8 ? 1 : 0), face = (c, o) => { c.yw = Math.atan2(-(o.x - c.x), -(o.z - c.z)); };
-export const inView = (w, n, c, R = 11, co = .3, hear = true) => {
-  if (zone(n.z) !== zone(c.z) || c.iv > w.t || c.hid || c.gz) return 0; const x = c.x - n.x, z = c.z - n.z, d = Math.hypot(x, z), nt = w.ck < 6 || w.ck > 20 ? .75 : 1, r = R * nt * (CR(c) ? .55 : 1); if (d < (CR(c) ? .8 : 1.6)) return w.sees(n, c) ? 1 : 0; if (d > r) return hear && d < 4.2 && (c.fl & 2) ? .5 : 0;
-  return (-Math.sin(n.yw) * x - Math.cos(n.yw) * z) / d > co && w.sees(n, c) ? 1 - d / r * .55 : hear && d < 3.6 && (c.fl & 2) ? .5 : 0;
-};
+export { inView };
 
 // ---------- 움직이는 사람 ----------
 export class Walker extends Brain { // md: stand 서 있기, walk 돌아다니기, run 달아나기, guard 지키기
