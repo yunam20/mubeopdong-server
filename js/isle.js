@@ -2,14 +2,14 @@
 // c.il 은 모두에게 보이는 상태, _ 로 시작하는 것과 w._is 는 방장만 안다
 import { ENTS, WEAPONS, isz, money, josa } from './data.js';
 import { World, ACT, DONE, HOOK, rnd, pick, r2, num, spend, tied } from './sim.js';
-import { doors } from './world.js';
+import { doors, box, rayBox } from './world.js';
 import { LOAD_TOLERANCE, loads, loadPass } from './isleload.js';
 import { Brain } from './ai.js';
 import { npc } from './play6.js';
 import { openTalk, inView } from './gigs.js';
 import { ping, gain } from './play3.js';
 import { fee } from './jail.js';
-import { TAKE, HOLE, SRCH, RIDE, DAY, DAYS, SEC, BAILI, SOLO, CUT, CELLN, WORKS, lineP, cellP, cellIn, MESS, HALLR, YARD, INNER, VISIT, VISITO, LANES, SOLOP, BEDS, PACK, BOARDP, FOLK, ITEMS, WALL, inI, HOOP, BENCHY, PICNIC, ARR } from './isledata.js';
+import { TAKE, HOLE, SRCH, RIDE, DAY, DAYS, SEC, BAILI, SOLO, CUT, CELLN, WORKS, lineP, cellP, cellIn, MESS, HALLR, YARD, INNER, VISIT, VISITO, LANES, SOLOP, BEDS, PACK, PACK_YAW, packsHere, BOARDP, FOLK, ITEMS, WALL, inI, HOOP, BENCHY, PICNIC, ARR } from './isledata.js';
 for (const k in RIDE) ENTS[k] = { n: RIDE[k].n, s: RIDE[k].s, hp: 9999, price: 0, ev: 1, isv: 1 };
 
 export const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), R$ = n => Math.round(n), Q = Math.PI / 2;
@@ -216,13 +216,31 @@ export const boatT = w => { const h = H(w), S = w.isl; if (S.w8) return 0; retur
 export const know = (w, c) => { const t = boatT(w); if (!t) return w.note(c, '오늘 배는 이미 다녀갔습니다. 내일 점호 뒤에 다시 알아보세요.'); set(c, { kb: t }); ok(w, c, `짐배는 운동장 시간이 시작되고 ${R$(t - yardAt(w))}초 뒤에 닿습니다.`); return 1; };
 const yardAt = w => { const S = w.isl; return S.p <= 3 ? S.u + DAY.slice(S.p + 1, 3).reduce((a, p) => a + p.s, 0) - (S.p === 3 ? DAY[3].s : 0) : S.u; };
 DONE.ildg = (w, c) => { if (c.il) { w.snd('paper', c.x, c.z); know(w, c); } };
-const nearBox = (c, i) => PACK[i] && Math.abs(c.x - PACK[i][0]) < 2 && Math.abs(c.z - PACK[i][1]) < 2.2;
-ACT.ifit = (w, c, i) => { const q = c.il, S = w.isl; if (!q || c.pg || q.es || !(i === 1 || i === 2) || !nearBox(c, i) || S.bx[i]) return; if (q.cl & 1) return no(w, c, '한 번 들킨 뒤로 상자마다 못을 박아 놓았습니다. 이번에는 안 됩니다.'); if (q.it !== 'board') return w.note(c, '목공소에서 자른 바닥판이 있어야 합니다.'); c._isk = 'box'; set(c, { bz: '바닥판 끼우는 중' }); w.progress(c, 'ifitb', 7, i, '바닥판 끼우는 중', { h: 'ifit', mn: 4, lv: 2 }); };
-DONE.ifitb = (w, c, i) => { const q = c.il, S = w.isl; if (!q || q.it !== 'board' || S.bx[i]) return; if ((c.hq ?? 1) < .4) return no(w, c, '판이 안 맞습니다. 다시 해 보세요.'); set(c, { it: '' }); S.bx[i] = { o: c.id, bd: 1, wt: 0, in: 0 }; w.snd('im_wood', ...PACK[i]); ok(w, c, `빈 칸이 생겼습니다. 이제 몸무게 ${wtOf(c)}kg만큼 짐을 덜어 내세요.`); };
-ACT.iweigh = (w, c, i) => { const q = c.il, S = w.isl, b = S?.bx[i]; if (!q || c.pg || q.es || !b || !nearBox(c, i) || good(w, i)) return; const t = wtOf(w.chars.get(b.o) || c); c._isk = 'box'; set(c, { bz: '짐 덜어 내는 중' }); w.progress(c, 'iwt', 7, i, '짐 덜어 내는 중', { h: 'iload', mn: 4, lv: 2, o: { t, l: loads(t), b: 0, n: '덜어 낸 짐' } }); };
+{
+  const solid = HOOK.solid, ray = HOOK.mbray, crates = PACK.map(([x, z], i) => box(x, z, .86, .615, .14, 1.34, PACK_YAW[i], { furn: 'ibox' }));
+  HOOK.solid = (w, x, z, r, out) => {
+    if (!isz(z)) return solid?.(w, x, z, r, out);
+    if (Math.abs(z - PACK[0][1]) > r + crates[0].r || !packsHere(w)) return;
+    for (const b of crates) if (D2(b, x, z) < r + b.r) out.push(b);
+  };
+  HOOK.mbray = (w, x, y, z, dx, dy, dz, max, mode) => {
+    if (!isz(z)) return ray?.(w, x, y, z, dx, dy, dz, max, mode);
+    if (mode === 'wall' || mode === 'spot' || Math.abs(z - PACK[0][1]) > max + crates[0].r) return;
+    let t = max, hit;
+    for (const b of crates) {
+      const d = rayBox(b, x, y, z, dx, dy, dz, t);
+      if (d > 0 && d < t) { t = d; hit = { k: 'furn', f: b.furn, b }; }
+    }
+    if (hit && packsHere(w)) return { t, hit };
+  };
+}
+const nearBox = (w, c, i) => PACK[i] && packsHere(w) && Math.abs(c.x - PACK[i][0]) < 2 && Math.abs(c.z - PACK[i][1]) < 2.2;
+ACT.ifit = (w, c, i) => { const q = c.il, S = w.isl; if (!q || c.pg || q.es || !(i === 1 || i === 2) || !nearBox(w, c, i) || S.bx[i]) return; if (q.cl & 1) return no(w, c, '한 번 들킨 뒤로 상자마다 못을 박아 놓았습니다. 이번에는 안 됩니다.'); if (q.it !== 'board') return w.note(c, '목공소에서 자른 바닥판이 있어야 합니다.'); c._isk = 'box'; set(c, { bz: '바닥판 끼우는 중' }); w.progress(c, 'ifitb', 7, i, '바닥판 끼우는 중', { h: 'ifit', mn: 4, lv: 2 }); };
+DONE.ifitb = (w, c, i) => { const q = c.il, S = w.isl; if (!q || q.it !== 'board' || S.bx[i] || !packsHere(w)) return; if ((c.hq ?? 1) < .4) return no(w, c, '판이 안 맞습니다. 다시 해 보세요.'); set(c, { it: '' }); S.bx[i] = { o: c.id, bd: 1, wt: 0, in: 0 }; w.snd('im_wood', ...PACK[i]); ok(w, c, `빈 칸이 생겼습니다. 이제 몸무게 ${wtOf(c)}kg만큼 짐을 덜어 내세요.`); };
+ACT.iweigh = (w, c, i) => { const q = c.il, S = w.isl, b = S?.bx[i]; if (!q || c.pg || q.es || !b || !nearBox(w, c, i) || good(w, i)) return; const t = wtOf(w.chars.get(b.o) || c); c._isk = 'box'; set(c, { bz: '짐 덜어 내는 중' }); w.progress(c, 'iwt', 7, i, '짐 덜어 내는 중', { h: 'iload', mn: 4, lv: 2, o: { t, l: loads(t), b: 0, n: '덜어 낸 짐' } }); };
 export const good = (w, i) => { const b = w.isl?.bx[i], o = b && w.chars.get(b.o); return !!b && !!o && Math.abs(b.wt - wtOf(o)) <= LOAD_TOLERANCE; };
-DONE.iwt = (w, c, i, kg) => { const b = w.isl.bx[i], o = b && w.chars.get(b.o); if (!o || w.hands && !Number.isFinite(kg)) return; const t = wtOf(o); b.wt = kg ?? t; w.snd('im_wood', ...PACK[i]); if (good(w, i)) ok(w, c, '무게가 맞습니다. 배가 닿으면 이 상자에 들어가세요.'); else no(w, c, `저울이 ${Math.abs(b.wt - t)}kg ${b.wt > t ? '모자랄' : '넘칠'} 겁니다. 다시 맞추세요.`); };
-ACT.ibox = (w, c, i) => { const q = c.il, S = w.isl, b = S?.bx[i]; if (!q || c.pg || q.es || !b || b.in || !nearBox(c, i)) return; if (S.p !== 3) return no(w, c, '운동장 시간에만 자리를 비울 틈이 납니다.'); if (!X.dock(w)) return no(w, c, '아직 배가 안 왔습니다. 너무 일찍 들어가면 들킵니다.'); c._isk = 'box'; set(c, { bz: '상자에 들어가는 중' }); w.progress(c, 'ibox', 2, i, '상자에 들어가는 중'); };
+DONE.iwt = (w, c, i, kg) => { const b = w.isl.bx[i], o = b && w.chars.get(b.o); if (!o || !packsHere(w) || w.hands && !Number.isFinite(kg)) return; const t = wtOf(o); b.wt = kg ?? t; w.snd('im_wood', ...PACK[i]); if (good(w, i)) ok(w, c, '무게가 맞습니다. 배가 닿으면 이 상자에 들어가세요.'); else no(w, c, `저울이 ${Math.abs(b.wt - t)}kg ${b.wt > t ? '모자랄' : '넘칠'} 겁니다. 다시 맞추세요.`); };
+ACT.ibox = (w, c, i) => { const q = c.il, S = w.isl, b = S?.bx[i]; if (!q || c.pg || q.es || !b || b.in || !nearBox(w, c, i)) return; if (S.p !== 3) return no(w, c, '운동장 시간에만 자리를 비울 틈이 납니다.'); if (!X.dock(w)) return no(w, c, '아직 배가 안 왔습니다. 너무 일찍 들어가면 들킵니다.'); c._isk = 'box'; set(c, { bz: '상자에 들어가는 중' }); w.progress(c, 'ibox', 2, i, '상자에 들어가는 중'); };
 DONE.ibox = (w, c, i) => { const b = w.isl.bx[i]; if (!c.il || !b || b.in || !X.dock(w)) return; b.in = c.id; c.pg = null; w.teleport(c, ...PACK[i]); c.ib = { k: 'box', s: i, e: 0 }; set(c, { es: 1, rt: 1, wr: 0, bz: '' }); w.snd('im_wood', c.x, c.z); ok(w, c, '상자 속에 숨었습니다. 저울을 지나 배에 실릴 때까지 기다리세요.'); };
 
 // ---------- 말 걸기 ----------

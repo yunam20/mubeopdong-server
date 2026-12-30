@@ -8,7 +8,7 @@ import { openTalk } from './gigs.js';
 import { X, H, D2, pris, set, role, bad, grab, retake, solo, shut, cut, no, ok, start, phase } from './isle.js';
 import { inPool } from './isle2.js';
 import { ferry, hold, alarm } from './islesea.js';
-import { HOLE, ROPEP, cellP, FERRY, PACK, DESK, TOWG, TOWT, TOWD, TOWERY, HIDE, hideP, lineP, cellIn, CELLN, ITEMS } from './isledata.js';
+import { HOLE, ROPEP, cellP, FERRY, PACK, packsHere, DESK, TOWG, TOWT, TOWD, TOWERY, HIDE, hideP, lineP, cellIn, CELLN, ITEMS } from './isledata.js';
 
 export const JOBD = { police: 1, chief: 1, guard: 1 }, DMAX = 3, BRM = 5000, ROLLX = 15, dayPay = d => 300 + 50 * Math.min(4, d); // 근무할 수 있는 직업, 한 번에 서는 사람, 뒷돈 한도, 불시 점호에 모일 시간, 하루 수당
 export const onDuty = w => [...w.chars.values()].filter(c => c.ig && !c.bot), here = w => onDuty(w).filter(c => isz(c.z) && c.ib?.k !== 'ifer');
@@ -55,7 +55,7 @@ function seize(w, p, h) { // 방에서 찾아냈다. 전부 뺏기고 독방에 
 const trace = (w, i) => { const p = owner(w, i); if (p) no(w, p, '방이 뒤져진 흔적이 있습니다.'); };
 ACT.icell = (w, c, i, h) => { i = Math.floor(num(i, 0, CELLN.length - 1, -1)); h = h === 1 ? 1 : 0; if (i < 0 || !work(w, c) || D2(c, ...hideP(i)[h]) > 1.9 || !sOk(w, c)) return; w.isl.sr--; w.progress(c, 'icl', 6, { i, h }, '방 뒤지는 중', { h: 'icell', mn: 3, lv: 2, o: { w: h, h: hid(w, i, h) || mhid(w, i, h) ? 1 : 0 } }); };
 DONE.icl = (w, c, { i, h }) => { if (!c.ig || !w.isl) return; const p = hid(w, i, h), sc = mhid(w, i, h); if ((c.hq ?? .9) < .5) { trace(w, i); return no(w, c, '구석까지 보지 못했습니다.'); } w.snd('cloth', c.x, c.z); if (sc) { foil(w, '그게 왜 거기 있지?'); return reward(w, c, 120, `${i + 1}번 방에서 ${josa(sc.it.map(k => ITEMS[k].n).join(', '), '이')} 나왔습니다.`); } if (!p) { trace(w, i); return w.note(c, `${i + 1}번 방 ${HIDE[h]}에는 아무것도 없습니다.`); } reward(w, c, 120, seize(w, p, h)); };
-ACT.icrate = (w, c, i) => { i = Math.floor(num(i, 0, PACK.length - 1, -1)); if (i < 0 || !work(w, c) || D2(c, ...PACK[i]) > 2.6) return; const b = w.isl.bx[i]; if (b?.in && w.chars.get(b.in)?.ib?.k !== 'box') return w.note(c, '상자가 이미 배에 실렸습니다.'); if (!sOk(w, c)) return; w.isl.sr--; w.progress(c, 'icr', 3, i, '상자 무게 재는 중'); };
+ACT.icrate = (w, c, i) => { i = Math.floor(num(i, 0, PACK.length - 1, -1)); if (i < 0 || !work(w, c) || D2(c, ...PACK[i]) > 2.6) return; const b = w.isl.bx[i]; if (!packsHere(w) || b?.in && w.chars.get(b.in)?.ib?.k !== 'box') return w.note(c, '상자가 이미 배에 실렸습니다.'); if (!sOk(w, c)) return; w.isl.sr--; w.progress(c, 'icr', 3, i, '상자 무게 재는 중'); };
 DONE.icr = (w, c, i) => {
   const S = w.isl, b = S?.bx[i]; if (!c.ig || !S) return; w.snd('im_wood', ...PACK[i]); if (!b?.bd || b.in && w.chars.get(b.in)?.ib?.k !== 'box') return w.note(c, '무게 이상 없음.'); const o = w.chars.get(b.o), t = w.chars.get(b.in); if (t?.il) { set(t, { rt: 1 }); retake(w, t, '상자 속에서 붙잡혔습니다.'); c.ig = { ...c.ig, n: c.ig.n + 1 }; } if (H(w).sc?.s === 1 && H(w).sc.k === 'box' && H(w).sc.i === i) foil(w, '에이, 들켰네.'); S.bx[i] = null;
   if (o?.il && o !== t) { shut(w, o, 1); if (!o.il.es && !(o.il.so > w.t)) solo(w, o, '상자에 끼운 바닥판을 들켰습니다.'); } reward(w, c, 120, t?.il ? `${i + 1}번 상자 속에 사람이 있었습니다.` : `${i + 1}번 상자 바닥에서 빈 칸을 찾았습니다.`);

@@ -47,9 +47,23 @@ for (const [x, z] of [[27, 601.6], [27, 604.9], [27, 608]]) put('sawb', x, z, 1.
 export const SCALE = [16, 582.4]; put('scale', ...SCALE, .9, .9, .16); // 상자 저울: 밟고 올라설 수 있다
 put('sdesk', 18.2, 582.4, .5, .32, 1.02); for (const [x, z, h] of [[25, 583.6, 2.2], [27.2, 583.8, 1.1], [29.4, 583.6, 2.2], [31.8, 583.7, 1.1], [33.8, 580.4, 2.2], [12.2, 580.2, 1.1]]) put('cstack', x, z, .8, .62, h);
 export const PACK = [[22, 580.4], [25, 580.4], [28, 580.4]]; // 짐을 채우는 상자 셋. 가운데 것이 바닥이 약한 상자
+export const PACK_YAW = [.03, -.02, .025];
+export function packsHere(w) {
+  const S = w.isl;
+  if (!S || S.w8 || S.p < 2) return true;
+  if (S.p === 4) return false;
+  for (const e of w.ents.values()) if (e.k === 'icar') return e.d.s === 'in' || e.d.s === 'dock' && w.t - e.d.t <= 6;
+  return true;
+}
 for (const [x, z] of PACK) put('pbase', x, z, .8, .62, .14);
 for (const x of [3.4, 5.4, 8.6, 10.6]) put('ibed', x, 623.6, .5, 1.02, .62); put('imcab', 11.6, 617, .28, .9, 1.9); put('imdesk', 3.2, 616.6, .42, .8, .78);
 for (const z of [615, 619, 623]) put('slab', 23.2, z, .5, 1.1, .42); put('qshelf', 28.4, 624.3, 1, .35, 2); put('qshelf', 31.4, 624.3, 1.2, .35, 2); put('qshelf', 34.3, 619, .35, 2.4, 2); put('qtab', 30, 618.4, 1.1, .5, .8);
+export const EVIDENCE = [
+  [27.52, 617, -H, 1.12, 0], [27.5, 617.56, -1.5, 1.05, 0], [27.52, 617, -1.66, .95, .346 * 1.12],
+  [27.55, 619.6, -1.45, 1.15, 0], [34.48, 614, 1.8, 1.15, 0], [34.55, 614.6, 1.7, 1, 0],
+  [34.48, 614, 1.9, .9, .346 * 1.15], [32.9, 613.6, PI, 1.1, 0],
+];
+for (const [x, z, yaw, s, y] of EVIDENCE) put('ipevb', x, z, .23 * s, .17 * s, y + .346 * s, y, yaw);
 for (const x of [-10.6, -7.6, -4.6]) { put('vdesk', x, 577.3, 1.2, .32, .78); put('vdesk', x, 578.7, 1.2, .32, .78); put('vstl', x, 576.4, .18, .18, .48); put('vstl', x, 579.6, .18, .18, .48); }
 put('ftab', 5.6, 577.4, .9, .42, .86); for (const x of [1.05, 2.95]) put('mdet', x, 579.4, .06, .06, 2.2); put('glock', -2.6, 580.2, .24, 1.2, 1.9); // 정문 안: 검사대, 금속 탐지문, 사물함
 export const HOOP = [-3, 585.2], BENCHY = [[9, 606.4], [12.4, 606.4]], PICNIC = [[4, 591.4], [9.6, 592.4]];

@@ -1,5 +1,5 @@
 // 게임 규칙. 방장(호스트)의 브라우저에서만 돌고, 다른 사람은 결과를 받아 그린다.
-import { PLACED, josa, ONEH, zone, DEN, BUILDINGS, landAt, SPAWN, ROOMS, SECRETS, floorAt, PROPS, PROP, SPOTS, JOBS, WEAPONS, ENTS, MAX_ENTS, GEAR, WARES, WARE, LAWS, SILLY_LAWS, CELLS, CLINIC_BEDS, JAIL_OUT, LINES, mnz, moonY, DAY_SECONDS, TRACKS, EMOTES, FURN, ORES, money, ugz, pkv, rbk, canUse, cantUse, needXp, STOCKS, jrank } from './data.js';
+import { PLACED, josa, ONEH, zone, DEN, BUILDINGS, landAt, SPAWN, ROOMS, SECRETS, floorAt, PROPS, PROP, SPOTS, JOBS, WEAPONS, ENTS, MAX_ENTS, GEAR, WARES, WARE, LAWS, SILLY_LAWS, CELLS, CLINIC_BEDS, JAIL_OUT, LINES, mnz, moonY, DAY_SECONDS, TRACKS, EMOTES, FURN, ORES, money, ugz, isz, pkv, rbk, canUse, cantUse, needXp, STOCKS, jrank } from './data.js';
 import { GOAL } from './parts.js';
 import { statics, staticsAt, rayStatics, doors, doorCol, box, near, rayBox, dynNew, dynFill } from './world.js';
 const r4 = v => Math.round(v * 1e4) / 1e4; // 틱마다 조금씩 쌓는 값. r2 로 하면 틱이 잦을수록 어긋난다
@@ -146,7 +146,7 @@ export class World {
   around(x, z, r = 1.2) {
     const out = []; for (const b of staticsAt(x, z)) out.push(b);
     for (let i = 0; i < doorCol.length; i++) if (!this.dr[i].o && Math.abs(doorCol[i].x - x) < 3 && Math.abs(doorCol[i].z - z) < 3) out.push(doorCol[i]);
-    for (const b of this.cols()) if (Math.hypot(b.x - x, b.z - z) < b.r + r) out.push(b); if (this.mb || this.yd?.op || this.rit || this.sbc) HOOK.solid?.(this, x, z, r, out); return out;
+    for (const b of this.cols()) if (Math.hypot(b.x - x, b.z - z) < b.r + r) out.push(b); if (this.mb || this.yd?.op || this.rit || this.sbc || isz(z)) HOOK.solid?.(this, x, z, r, out); return out;
   }
   ground(x, z, y, list) { let g = floorAt(x, z); for (const b of list) if (b.y1 <= y + (b.st ? .56 : .46) && b.y1 > g && near(b, x, z, .16)) g = b.y1; return g; }
   push(o, list, r, tall) {
@@ -227,7 +227,7 @@ export class World {
     if (mode !== 'wall') for (const b of this.cols()) if (b.ent !== skip2 && (mode !== 'spot' || this.ents.get(b.ent)?.o) && !(b.see && (mode === 'los' || mode === 'blast')) && !(b.thin && mode === 'shot') && !(sup.length && bed(b))) test(b, { k: 'ent', id: b.ent });
     let nk = 0, nt = max; if (mode === 'look') for (const e of this.ents.values()) if (ENTS[e.k].loose || e.d.op > this.t) { const s = dims(e); if (e.k.startsWith('nk_')) { const k = rayBox(box(e.x, e.z, s[0] / 2, s[2] / 2, e.y, e.y + s[1], e.yw), ox, oy, oz, dx, dy, dz, nt); if (k < nt) { nt = k; nk = e.id; } continue; } test(box(e.x, e.z, s[0] / 2 + .15, s[2] / 2 + .15, e.y, e.y + s[1] + .1, e.yw), { k: 'ent', id: e.id }); }
     for (const [k, id] of men) if (k < t) { t = k; hit = { k: 'char', id }; }
-    if (this.mb || this.sb) { const q = HOOK.mbray?.(this, ox, oy, oz, dx, dy, dz, t, mode); if (q) { t = q.t; hit = q.hit; } }
+    if (this.mb || this.sb || isz(oz)) { const q = HOOK.mbray?.(this, ox, oy, oz, dx, dy, dz, t, mode); if (q) { t = q.t; hit = q.hit; } }
     if (nk && nt <= t + .12 && !(hit && ['ent', 'door', 'char'].includes(hit.k))) { t = Math.min(t, nt); hit = { k: 'ent', id: nk }; } // 뒤질 가구는 앞이나 뒤에 다른 물건이 없을 때만 잡힌다
     if (mode === 'look') for (let i = 0; i < doorCol.length; i++) if (this.dr[i].o) {
       const b = doorCol[i], k = rayBox(b, ox, oy, oz, dx, dy, dz, t);
@@ -380,7 +380,7 @@ export const DONE = {
   pick(w, c, i) { c.inv.pick = (c.inv.pick || 0) - 1; if (c.inv.pick <= 0) delete c.inv.pick; if (Math.random() < .12 && c.j !== 'thief') { w.note(c, '락픽이 미끄러졌습니다. 다시 시도하세요.', 'bad'); return; } w.dr[i].l = 0; w.dr[i].o = 1; w.dr[i].t = 0; w.snd('door', doors[i].x, doors[i].z); w.note(c, '문이 열렸습니다.', 'good'); },
   breach(w, c, i) { w.dr[i].l = 0; w.dr[i].o = 1; w.dr[i].t = 0; w.snd('breach', doors[i].x, doors[i].z); },
   hack(w, c, id) { const e = w.ents.get(id); if (!e) return; c.inv.crack = (c.inv.crack || 0) - 1; if (c.inv.crack <= 0) delete c.inv.crack; e.d.op = w.t + 6; w.dirty = true; w.snd('beepok', e.x, e.z); w.note(c, '키패드가 뚫렸습니다. 6초 동안 열립니다.', 'good'); },
-  arrest(w, c, id) { const t = w.chars.get(id); if (t && t.ko <= 0 && w.dist(c, t) < 3.4) w.jail(t, c); },
+  arrest(w, c, id) { const t = nearChar(w, c, id, 3.4); if (t?.wt > 0 && !(t.ja > 0) && w.cop(c)) w.jail(t, c); },
   pock(w, c, id) { const t = w.chars.get(id); if (!t || w.dist(c, t) > 2.8) return; const m = Math.min(Math.floor(t.m * .1) + 8, 120, t.m); t.m -= m; c.m += m; w.note(c, `${t.n} 님 주머니에서 ${money(m)}`, 'good'); w.note(t, `누가 ${money(m)}를 훔쳐 갔습니다!`, 'bad'); w.crime(c, '소매치기', 60); },
   med(w, c) { if (!c.inv.med || !mend(w, c, 50)) return; if (!--c.inv.med) delete c.inv.med; w.note(c, '구급상자를 썼습니다. 체력 +50', 'good'); },
   clinic(w, c) { if (!nearSpot(c, 'clinic') || c.hp >= 100 || calmIn(w, c) || !spend(w, c, hospFee(w))) return; c.hp = 100; w.note(c, `치료를 받았습니다. ${hospFee(w) ? `-$${hospFee(w)}` : '돈은 시에서 냈습니다.'}`, 'good'); },
@@ -393,6 +393,19 @@ export const roomDoor = i => ROOMD[i] ??= doors[i]?.p && PROP[doors[i].p] && !ou
 export const inside = (w, c, i) => { const D = doors[i], p = PROP[D?.p]; if (!p || !inRect(p.r, c.x, c.z)) return false; const f = roomDoor(i); if (f < 0 || w.chars.get(w.pr[D.p].o)?.bot !== 0) return true; const [a, b] = nrm(i), s = (x, z) => (x - D.x) * a + (z - D.z) * b; return s(c.x, c.z) * s(doors[f].x, doors[f].z) < 0; };
 export const nearDoor = (w, c, i) => doors[i] && Math.hypot(doors[i].x - c.x, doors[i].z - c.z) < 4;
 export const nearEnt = (w, c, id, r = 4.5) => { const e = w.ents.get(id); return e && Math.hypot(e.x - c.x, e.z - c.z) < r + dims(e)[0] / 2 && Math.abs(e.y - c.y) < 4 ? e : null; };
+export function arrestTimers(w) {
+  let times;
+  for (const c of w.chars.values()) {
+    const p = c.pg;
+    if (!p || c.ko > 0 || (p.k !== 'arrest' && p.k !== 'lkgrab')) continue;
+    const t = w.chars.get(p.a);
+    if (!t || t.bot || t.ko > 0 || t.ja > 0) continue;
+    if (p.k === 'arrest' ? !w.cop(c) || !(t.wt > 0) || w.dist(c, t) >= 3.4 : c.j !== 'guard' || !(t.lnk?.ae > w.t) || t.vh || w.dist(c, t) >= 2.8) continue;
+    const left = Math.ceil((p.d - p.e) * 10 - 1e-8);
+    if (left > 0) { times ||= {}; times[t.id] = Math.min(times[t.id] ?? Infinity, left); }
+  }
+  return times;
+}
 export const nearChar = (w, c, id, r = 3.6) => { const t = w.chars.get(id); return t && t !== c && t.ko <= 0 && w.dist(c, t) < r ? t : null; };
 export const hospFee = w => [40, 20, 0][w.gv?.on.hosp || 0]; // 시 예산에 따라 싸진다
 // 압수한 값은 시 금고로 들어가고, 압수한 경찰은 그중 4분의 1을 수당으로 받는다. base 는 출동 수당

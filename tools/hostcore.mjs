@@ -80,7 +80,7 @@ export class Host {
     const all = o, S = n ? this.online() : []; let s = null; for (const L of this.links) {
       const o = { ...all }, on = S.some(s => s.L === L); L.sg = (L.sg || 0) + dt; if (on) { L.sd = (L.sd ?? 0) - dt; if (L.sd <= 0 || !L.sb) { if (L.free?.() !== false) { L.sd = L.rate || .7; this.sync(o, L, s ||= this.shot()); } else L.sd = .05; } } else if (L.has) { Object.assign(o, { f: null, dr: null, a: null, g: null }); this.fresh(L); } L.has = on; // 쓰는 사람이 없으면 큰 칸을 비운다
       L.t = (L.t ?? 0) - dt; if (on && L.t <= 0) { L.t = Math.max(0, L.t + L.gap); const tw = performance.now() - this.acc * 1000; /* 마지막 틱이 있었어야 할 때 */ let t = R.packF([...w.chars.values()].map(c => spotOf(c, tw)), L.lf ||= new Map, (L.fn = (L.fn || 0) + 1) % Math.round(1.5 / L.gap) === 1, stamp(tw), 0, L.gap < .04 ? R.calm(w, L.fn) : null); if (L.lf.size > 400) L.lf.clear(); // 움직인 사람만. 1.5초마다 모두
-      if (w.mb || w.rit || L.mbs > 0) { L.mbs = w.mb ? 60 : w.rit ? 132 : L.mbs - 1; t += bossOf(w); } const d = doorsOf(w); L.send({ ...o, f: t, ...(d !== L.dr ? { dr: L.dr = d } : {}) }); } else if (Object.keys(o).length) L.send(o); }
+      if (w.mb || w.rit || L.mbs > 0) { L.mbs = w.mb ? 60 : w.rit ? 132 : L.mbs - 1; } t += bossOf(w, L.mbs > 0); const d = doorsOf(w); L.send({ ...o, f: t, ...(d !== L.dr ? { dr: L.dr = d } : {}) }); } else if (Object.keys(o).length) L.send(o); }
   }
   shot() { const s = this.w.save(); for (const c of s.ch) if (c.bot) { delete c.am; delete c.inv; delete c.hu; delete c.m; } return s; }
   sync(o, L, s) { // 처음 온 사람이 있거나 누가 놓쳤으면 전부, 아니면 바로 앞과 달라진 것만. 데이터베이스가 허락하는 길이(g 60000, a 8000)를 넘지 않는다
