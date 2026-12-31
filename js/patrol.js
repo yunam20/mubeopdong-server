@@ -72,8 +72,9 @@ export function followPort(B, p) {
 export function startPatrol(B) {
   const { w, c } = B;
   if (c.bot !== 1 || !activeOfficer(w, c) || c.hir || B.job || zone(c.z) || w.gv.od?.u > w.t) return false;
+  if (HOOK.safetyRound?.(B)) return true;
   w._patrolAt ??= w.t + rnd(60, 90);
-  if (w.t < w._patrolAt || B.patrolRest > w.t) return false;
+  if (w.t < w._patrolAt && !HOOK.safetyShaft?.(w) || B.patrolRest > w.t) return false;
   for (const o of w.chars.values()) {
     if (o !== c && o.bot === 1 && w.cop(o) && !w.busy(o) && (o.ai?.job === 'patrol' || zone(o.z) === 1)) return false;
   }
@@ -96,6 +97,7 @@ export function patrol(B, w, c) {
       if (!state) return;
       if (state > 0 && !leaving) {
         w._patrolAt = w.t + rnd(135, 195);
+        HOOK.safetyEntry?.(w);
         return;
       }
     } else if (zone(c.z) === 1) {

@@ -1,6 +1,6 @@
 // 정부: 선거와 공약, 시 예산, 지지율, 영장 결재, 경찰에게 내리는 지시, 사면, 시장의 횡령
 import { PROPS, PROP, JOBS, LAWS, ENTS, GJ, WEAPONS, money, josa, zone } from './data.js';
-import { World, ACT, DONE, HOOK, rnd, pick, r2, num, spend, jobStop, stars, inRect } from './sim.js';
+import { World, ACT, DONE, HOOK, taxablePay, rnd, pick, r2, num, spend, jobStop, stars, inRect } from './sim.js';
 import { ask, DEAL } from './deal.js';
 import { BJOB } from './ai.js';
 import { HOSTILE, squad } from './guard.js';
@@ -38,8 +38,10 @@ export const costOf = (w, k, v) => {
   if (!v || k === 'isle' && !mayorOf(w)) return 0; const P = folk(w).filter(c => !(c.ja > 0));
   return k === 'pay' ? PAY[v] * P.filter(c => w.cop(c)).length : k === 'dole' ? DOLE[v] * P.filter(c => !w.gov(c)).length : { gear: GEAR, guard: POST, hosp: HOSP, isle: ISLE }[k][v];
 };
-export const outgo = w => Object.keys(BUDGET).reduce((s, k) => s + costOf(w, k, bOf(w, k)), 0);
-export const income = w => folk(w).reduce((s, c) => s + (c.ja > 0 ? 0 : Math.round((JOBS[c.j].pay || 0) * w.tax / 100)), 60); // 1분에 들어오는 세금 어림값
+export const dutyPay = w => w.gv.od?.u > w.t + Math.max(0, w.pay || 0)
+  ? 40 * folk(w).filter(c => !c.bot && w.cop(c) && atPost(w, c)).length : 0;
+export const outgo = w => Object.keys(BUDGET).reduce((s, k) => s + costOf(w, k, bOf(w, k)), dutyPay(w));
+export const income = (w, rate = w.tax) => folk(w).reduce((s, c) => s + (c.ja > 0 ? 0 : Math.round(taxablePay(w, c, w.t + Math.max(0, w.pay || 0)) * rate / 100)), 60); // 1분에 들어오는 세금 어림값
 
 // ---------- 공약 ----------  지키면 지지율이 오르고 안 지키면 떨어진다
 export const PROMISE = {
@@ -62,21 +64,21 @@ const voters = residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM });
 export const mood = w => {
   const g = w.gv, R = [], p = (n, v) => { v = Math.round(v); if (v) R.push([n, v]); }, hard = ['jump', 'run', 'dance'].filter(k => w.laws[k]).length;
   p(`세금 ${w.tax}%`, (10 - w.tax) * 1.3); if (g.pr) { if (kept(w)) p('공약을 지킴', 12); else if (w.t - g.since > 130) p('공약을 안 지킴', -18); }
-  p('시민 지원금', [0, 9, 16][g.on.dole]); p('싼 병원비', [0, 6, 11][g.on.hosp]); p('경찰과 경비', [0, 3, 5, 6, 7, 8, 9][g.on.pay + g.on.gear + g.on.guard]); p('귀찮은 법', -5 * hard); if (w.laws.curfew) p('통행금지', -10); p('큰 강도 사건', -Math.min(20, g.bad)); p('나쁜 소문', -Math.min(30, g.ru)); HOOK.fmood?.(w, p); HOOK.imood?.(w, p);
+  p('시민 지원금', [0, 9, 16][g.on.dole]); p('싼 병원비', [0, 6, 11][g.on.hosp]); p('경찰과 경비', [0, 3, 5, 6, 7, 8, 9][g.on.pay + g.on.gear + g.on.guard]); p('귀찮은 법', -5 * hard); if (w.laws.curfew) p('통행금지', -10); p('큰 강도 사건', -Math.min(20, g.bad)); p('나쁜 소문', -Math.min(30, g.ru)); HOOK.fmood?.(w, p); HOOK.imood?.(w, p); HOOK.appealMood?.(w, p); HOOK.cityMood?.(w, p);
   return [clamp(50 + R.reduce((s, r) => s + r[1], 0), 0, 100), R.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))];
 };
 
 ACT.budget = (w, c, k, v) => {
-  if (c.j !== 'mayor' || !own(BUDGET, k)) return; v = Math.round(num(v, 0, 2)); const g = w.gv; fix(g); if (v === g.b[k]) return; g.b[k] = v; if (g.on[k] > v) g.on[k] = v; ping(w, c, 'ui'); w._gvN = w.t + 5;
+  if (c.j !== 'mayor' || !own(BUDGET, k)) return; v = Math.round(num(v, 0, 2)); const g = w.gv; fix(g); if (v === g.b[k]) return; HOOK.fiscalEdit?.(w, k); if (!v && g.focus === k) delete g.focus; g.b[k] = v; if (g.on[k] > v) g.on[k] = v; ping(w, c, 'ui'); w._gvN = w.t + 5;
 };
-{ const o = ACT.tax; ACT.tax = (w, c, n) => { if (c.j !== 'mayor') return; const all0 = w.all; w.all = () => { }; try { o(w, c, n); } finally { w.all = all0; } w._gvN = w.t + 5; }; } // 여러 번 눌러도 알림은 한 번만
+{ const o = ACT.tax; ACT.tax = (w, c, n) => { if (c.j !== 'mayor') return; const all0 = w.all; w.all = () => { }; try { const was = w.tax; o(w, c, n); if (w.tax !== was) HOOK.fiscalEdit?.(w, 'tax'); } finally { w.all = all0; } w._gvN = w.t + 5; }; } // 여러 번 눌러도 알림은 한 번만
 const tellBudget = w => { const g = w.gv, L = []; if (g.lt !== w.tax) L.push(`세금 ${g.lt ?? 10}% → ${w.tax}%`); for (const k in BUDGET) if ((g.lb?.[k] ?? BUDGET[k].z ?? 0) !== bOf(w, k)) L.push(`${BUDGET[k].n} ${BUDGET[k].lv[bOf(w, k)]}`); g.lt = w.tax; g.lb = { ...g.b }; if (L.length) w.all(`시청 소식: ${L.join(', ')}`, ''); };
 
 const smgOff = c => { if (c.inv.smg === 2) { delete c.inv.smg; delete c.am.smg; if (c.w === 'smg') c.w = 'hand'; } };
 const tail = (w, c, t) => { for (let i = w.ev.length; i--;) { const e = w.ev[i]; if (e.t === 'n' && e.to === c.id && /^월급/.test(e.m)) { e.m += t; return; } } w.note(c, t.replace(/^, /, ''), 'good'); }; // 월급 알림 한 줄에 같이 적는다
 function settle(w, a, inc) {
   fix(w.gv); const g = w.gv, L = [['세금', inc]], etc = Math.round(a - (g.bal ?? a)) + g.odd - (HOOK.fled?.(w, L) || 0), P = folk(w).filter(c => !(c.ja > 0)), cut = [], ct = []; if (etc > 0) L.push(['벌금과 수수료', etc]); else if (etc < 0) L.push(['도둑맞은 돈', etc]); if (g.odd) L.push(['어디 썼는지 모르는 돈', -g.odd]); g.odd = 0;
-  for (const k in BUDGET) { const v = g.b[k], n = costOf(w, k, v); g.on[k] = 0; if (!v) continue; if (w.tr < n) { cut.push(BUDGET[k].n); ct.push(k); continue; } w.tr -= n; g.on[k] = v; if (n) L.push([BUDGET[k].n, -n]); }
+  for (const k of HOOK.billOrder?.(w) || Object.keys(BUDGET)) { const v = g.b[k], n = costOf(w, k, v); g.on[k] = 0; if (!v) continue; if (w.tr < n) { cut.push(BUDGET[k].n); ct.push(k); continue; } w.tr -= n; g.on[k] = v; if (n) L.push([BUDGET[k].n, -n]); }
   for (const c of P) {
     if (w.cop(c)) { const m = PAY[g.on.pay]; if (m) { c.m += m; if (!c.bot) tail(w, c, `, 시에서 더 준 돈 ${money(m)}`); } if (g.on.gear) { c.ar = Math.max(c.ar, g.on.gear > 1 ? 80 : 50); if (g.on.gear > 1) { c.inv.smg ||= 2; c.am.smg = Math.max(c.am.smg || 0, 96); } } if (g.on.gear < 2) smgOff(c); }
     else if (!w.gov(c) && g.on.dole) { const m = DOLE[g.on.dole]; c.m += m; if (!c.bot) tail(w, c, `, 시민 지원금 ${money(m)}`); }
@@ -90,10 +92,13 @@ function settle(w, a, inc) {
   if (!M.bot) {
     const b = Math.max(0, Math.round((g.ap - 50) * 1.2)); if (b) { M.m += b; tail(w, M, `, 지지율 수당 ${money(b)}`); } const s = L.reduce((n, l) => n + l[1], 0);
     w.note(M, `시 금고 ${s < 0 ? '-' : '+'}${money(Math.abs(s))}, 지지율 ${g.ap}%${request ? ' · ' + request : ''}`, s < 0 || g.dp < -3 ? 'bad' : ''); if (cut.length) w.note(M, `금고가 비어서 ${cut.join(', ')} 예산이 끊겼습니다. 세금을 올리거나 예산을 줄이세요.`, 'bad'); if (g.pr && !kept(w) && w.t - g.since > 60) w.note(M, `공약을 아직 안 지켰습니다. ${PROMISE[g.pr].todo}.`, 'bad');
-  } else rule(w, M, false, request);
+  } else {
+    rule(w, M, false, request);
+    HOOK.appealResult?.(w, M, request);
+  }
   g.low = g.ap < 22 ? g.low + 1 : 0; if (g.low > 1 && !w.vote && w.t > g.saf) recall(w, M);
 }
-{ const o = World.prototype.payday; World.prototype.payday = function () { const a = this.tr; o.call(this); settle(this, a, Math.round(this.tr - a)); }; }
+{ const o = World.prototype.payday; World.prototype.payday = function () { HOOK.fiscalReview?.(this); const a = this.tr; o.call(this); settle(this, a, Math.round(this.tr - a)); }; }
 function recall(w, M) { // 지지율이 바닥이면 주민들이 투표를 연다
   const g = w.gv; g.low = 0; g.saf = w.t + 240; w.vote = { k: 'dem', c: M.id, n: M.n, j: 'mayor', by: '주민들', u: r2(w.t + 15), y: 0, x: 0, v: [], hid: 1 }; for (const b of all(w)) if (b.bot === 1 && b !== M) Math.random() < ouster(w, b) ? w.vote.y++ : w.vote.x++; w.all(`지지율이 ${g.ap}%까지 떨어졌습니다. ${M.n} 시장을 내쫓을지 투표합니다!`);
 }
@@ -106,6 +111,7 @@ HOOK.ouster = ouster;
 // ---------- 자리 ----------
 const ZERO = () => ({ pay: 0, gear: 0, guard: 0, hosp: 0, dole: 0, isle: 1 });
 function seat(w, M, p, ap) { // 새 시장이 자리에 앉았다
+  HOOK.fiscalTurnover?.(w);
   voters.reset(M);
   const g = w.gv; g.id = M.id; g.since = r2(w.t); g.end = r2(w.t + TERM); g.pr = p || ''; g.ap = Math.round(ap); g.dp = 0; g.low = 0; g.ru = 0; g.bad = Math.min(g.bad, 6); g.saf = r2(w.t + 150); g.od = null; g.per = M.bot ? pick(['good', 'good', 'hard', 'greedy']) : ''; g.crk = 0; if (M.bot) rule(w, M, 1);
 }
@@ -117,11 +123,16 @@ function rule(w, M, first, request) {
     const S = { good: [10, { hosp: 1 }], hard: [14, { pay: 1, gear: 1 }], greedy: [21, { pay: 1, isle: 0 }] }[g.per]; w.tax = P === 'tax' ? 5 + Math.floor(rnd(4)) : S[0] + Math.floor(rnd(4)); g.b = { ...ZERO(), ...S[1] }; for (const k of hold) g.b[k] = Math.max(1, g.b[k]);
     if (w.t > 5) { w.laws.gun = P === 'gun' ? 0 : 1; w.laws.printer = P === 'print' ? 0 : 1; for (const k of ['jump', 'run', 'dance']) w.laws[k] = 0; if (g.per !== 'good') w.laws[pick(['jump', 'run', 'dance'])] = 1; w._gvN = w.t + 4; } else { g.lt = w.tax; g.lb = { ...g.b }; } return;
   }
+  if (HOOK.fiscalRule?.(w, M)) return;
+  if (request && HOOK.canFundAppeal?.(w, M, request)) {
+    g.b[request]++;
+    w._gvN = w.t + 3;
+    return;
+  }
   if (!policyUntil(w, 'isle')) isleRule(w, g);
-  const inc = income(w), out = outgo(w), unlocked = K.filter(k => !policyUntil(w, k)), taxOpen = !policyUntil(w, 'tax') && !w.lnk?.at?.tx, free = unlocked.filter(k => g.b[k] > (hold.includes(k) ? 1 : 0) && !(k === 'isle' && g.per === 'hard')), more = unlocked.filter(k => k !== 'isle' && g.b[k] < 2 && out + costOf(w, k, g.b[k] + 1) - costOf(w, k, g.b[k]) < inc + 90);
+  const inc = income(w), out = outgo(w), unlocked = K.filter(k => !policyUntil(w, k)), taxOpen = !policyUntil(w, 'tax') && !w.lnk?.at?.tx, free = unlocked.filter(k => !HOOK.protectedBill?.(w, k, g.b) && g.b[k] > (hold.includes(k) ? 1 : 0) && !(k === 'isle' && g.per === 'hard')), more = unlocked.filter(k => k !== 'isle' && g.b[k] < 2 && out + costOf(w, k, g.b[k] + 1) - costOf(w, k, g.b[k]) < inc + 90);
   if (w.tr < 700 && out > inc) { if (free.length) g.b[pick(free)]--; else if (taxOpen && P !== 'tax') w.tax = Math.min(30, w.tax + 3); }
-  else if (request && w.tr > (g.per === 'greedy' ? 4800 : 3200) && more.includes(request)) g.b[request]++;
-  else if (w.tr > 3200 && more.length && Math.random() < .45) g.b[pick(more)]++; else if (taxOpen && g.ap < 36 && w.tax > 8) w.tax = Math.max(7, w.tax - 4);
+  else if (!request && w.tr > 3200 && more.length && Math.random() < .45) g.b[pick(more)]++; else if (taxOpen && g.ap < 36 && w.tax > 8) w.tax = Math.max(7, w.tax - 4);
   if (w.tax !== t0 || K.some(k => g.b[k] !== g.lb?.[k])) w._gvN = w.t + 3;
 }
 // 섬: 착한 시장은 기본으로 두다가 폭동 눈금이 오르면 늘리고, 엄한 시장은 더 일찍 늘리고 돈이 모자라도 안 줄인다. 욕심 많은 시장은 줄여 놓고 터지기 직전에야 되돌린다
@@ -152,7 +163,7 @@ function win(w, v, q, sole) {
   if (!c.bot) { w.note(c, `시장이 됐습니다. 메뉴의 시청에서 예산과 법을 정하세요. ${PROMISE[q.p].ok(w) ? '' : `공약: ${PROMISE[q.p].todo}.`}`, 'big'); ping(w, c, 'bigwin'); }
 }
 { const o = HOOK.vend; HOOK.vend = (w, v) => {
-  if (v.k !== 'el') { const t = w.chars.get(v.c), was = t?.j; o(w, v); if (was === 'mayor' && t.j !== 'mayor') { w.gv.id = 0; w.elT = 20; } else if (was === 'mayor') w.gv.ap = Math.max(w.gv.ap, 35); return; }
+  if (v.k !== 'el') { const t = w.chars.get(v.c), was = t?.j; o(w, v); if (was === 'mayor' && t.j !== 'mayor') { HOOK.fiscalTurnover?.(w); w.gv.id = 0; w.elT = 20; } else if (was === 'mayor') w.gv.ap = Math.max(w.gv.ap, 35); return; }
   v.c = v.c.filter(q => { const c = w.chars.get(q.id); return c && c.ja <= 0; }); if (!v.c.length) { w.elT = 25; return w.all('후보가 없어서 선거가 끝났습니다.'); }
   const can = q => { const c = w.chars.get(q.id); return c.j === 'mayor' || c.ko <= 0 && (c.bot || !jobStop(w, c)); };
   if (!v.s) { if (v.c.length < 2) { if (can(v.c[0])) return win(w, v, v.c[0], 1); w.elT = 25; return w.all(`${v.c[0].n} 님은 지금 시장이 될 수 없어서 선거가 취소됐습니다.`); } v.s = 1; v.u = r2(w.t + POLL); w.vote = v; w.all(`투표 시작! ${POLL}초 동안 후보 한 명을 고르세요.`); w.snd('notice', -20, -10); return; }
@@ -253,7 +264,7 @@ export const skimOf = w => Math.floor(Math.min(1200, w.tr * .35) / 10) * 10;
 ACT.skim = (w, c) => { const g = w.gv; if (c.j !== 'mayor' || !w.atSpot(c, 'vault', 3.2) || c.pg) return; if (c.bagv) return w.note(c, '이미 한 자루 메고 있습니다.', 'bad'); if (w.t < (g.skT || 0)) return w.note(c, `장부를 맞추는 중입니다. ${Math.ceil(g.skT - w.t)}초 뒤에 다시 할 수 있습니다.`, 'bad'); if (w.tr < 400 || w.ctr) return w.note(c, '지금은 챙길 돈이 없습니다.', 'bad'); w.progress(c, 'skim', 5, 0, '자루에 담는 중'); w.snd('key', c.x, c.z); };
 DONE.skim = (w, c) => { const g = w.gv; if (c.j !== 'mayor' || w.ctr || w.tr < 400 || c.bagv || !w.atSpot(c, 'vault', 3.6)) return; const n = skimOf(w); w.tr -= n; g.odd += n; g.skT = r2(w.t + 200); c.bagv = n; c.w = 'hand'; w.snd('cash', c.x, c.z); w.note(c, `시 돈 ${josa(money(n), '을')} 챙겼습니다. 아무도 못 보게 지하 암시장까지 가세요.`, 'big'); };
 export function expose(w, c, by) {
-  const g = w.gv; leave(w, c); g.id = 0; g.pr = ''; g.od = null; w.elT = 20; w.all(`${c.n} 시장이 시 돈을 빼돌리다 들켰습니다! 시장 자리에서 쫓겨났습니다.`, 'bad'); w.snd('siren', c.x, c.z); w.crime(c, '시 돈 횡령', 130, 1); if (by && !by.bot) { by.m += 150; gain(w, by, 40); w.note(by, '비리를 밝혀냈습니다. +$150. 이제 잡으면 됩니다.', 'big'); }
+  const g = w.gv; HOOK.fiscalTurnover?.(w); leave(w, c); g.id = 0; g.pr = ''; g.od = null; w.elT = 20; w.all(`${c.n} 시장이 시 돈을 빼돌리다 들켰습니다! 시장 자리에서 쫓겨났습니다.`, 'bad'); w.snd('siren', c.x, c.z); w.crime(c, '시 돈 횡령', 130, 1); if (by && !by.bot) { by.m += 150; gain(w, by, 40); w.note(by, '비리를 밝혀냈습니다. +$150. 이제 잡으면 됩니다.', 'big'); }
 }
 ACT.bust = (w, c, id) => { const t = w.chars.get(id); if (!t || !w.cop(c) || t.j !== 'mayor' || !t.bagv || !up(t) || w.dist(t, c) > 4.5 || !w.sees(c, t)) return; w.say(c, '그 자루 뭡니까!', 'yell'); expose(w, t, c); };
 function graft(w) { // 자루를 멘 시장을 누가 보나. 봇 시장도 가끔 손을 댄다
@@ -265,13 +276,13 @@ function graft(w) { // 자루를 멘 시장을 누가 보나. 봇 시장도 가�
 // ---------- 1초마다 ----------
 function tick(w) {
   fix(w.gv); const g = w.gv, M = mayorOf(w), P = w._gvp ||= {}; g.lobby = 1; if (w._gvN && w.t > w._gvN) { w._gvN = 0; tellBudget(w); }
-  if (M && g.id !== M.id) seat(w, M, M.bot ? pick(['tax', 'dole', 'cop', 'hosp']) : '', 55); else if (!M && g.id) { g.id = 0; g.pr = ''; g.per = ''; g.od = null; }
+  if (M && g.id !== M.id) seat(w, M, M.bot ? pick(['tax', 'dole', 'cop', 'hosp']) : '', 55); else if (!M && g.id) { HOOK.fiscalTurnover?.(w); g.id = 0; g.pr = ''; g.per = ''; g.od = null; }
   if (g.od && !order2(w)) g.od = null; if (g.od && !w.chars.has(g.od.by)) g.od = null; staff(w); escort(w); race(w); desk(w); graft(w);
   if (M && w.t > g.end && !w.vote) { if (folk(w).length < 2) g.end = r2(w.t + TERM); else { g.end = r2(w.t + 90); open(w); w.all(`${M.n} 시장의 임기가 끝났습니다. 선거를 엽니다. ${REG}초 동안 후보를 받습니다.`); } }
   // 큰 강도 사건: 끝나면 지지율에 남고, 봇 시장이나 서장은 경찰을 보낸다
-  const bk = w.bkr?.al ? 1 : 0, ct = w.ctr?.al ? 1 : 0; if (w.bkr?.sh) P.bs = 1; if (!w.bkr && P.bs) { P.bs = 0; g.bad += 10; } if (w.ctr?.dn) P.cs = 1; if (!w.ctr && P.cs) { P.cs = 0; g.bad += 12; }
+  const bk = w.bkr?.al ? 1 : 0, ct = w.ctr?.al ? 1 : 0; if (w.bkr?.sh) P.bs = 1; if (!w.bkr && P.bs) { P.bs = 0; g.bad += 10; } if (w.ctr?.dn && !w.ctr.penalty) { w.ctr.penalty = 1; g.bad += 12; }
   if (bk > (P.bk || 0) || ct > (P.ct || 0)) { const H = M || all(w).find(c => c.j === 'chief' && !c.zb), b = H?.bot ? H : null; if (b && up(b) && !(M && !M.bot)) { b.cmT = -99; ACT.cmd(w, b, bk > (P.bk || 0) ? 'bank' : 'hall'); } } P.bk = bk; P.ct = ct;
   for (const c of w.chars.values()) if (c.inv.smg === 2 && !w.cop(c) && c.j !== 'guard' && !c.zb) smgOff(c);
 }
 { const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); if ((w.p14 = (w.p14 || 0) - dt) > 1e-6) return; w.p14 += 1; tick(w); }; }
-{ const o = HOOK.downed2; HOOK.downed2 = (w, v, by, ...r) => { const was = v.j; const x = o?.(w, v, by, ...r); if (was === 'mayor' && v.j !== 'mayor') { w.gv.id = 0; w.gv.pr = ''; w.gv.od = null; } return x; }; }
+{ const o = HOOK.downed2; HOOK.downed2 = (w, v, by, ...r) => { const was = v.j; const x = o?.(w, v, by, ...r); if (was === 'mayor' && v.j !== 'mayor') { HOOK.fiscalTurnover?.(w); w.gv.id = 0; w.gv.pr = ''; w.gv.od = null; } return x; }; }

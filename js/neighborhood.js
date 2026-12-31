@@ -4,10 +4,14 @@ import { local } from './locals.js';
 import { on, getL, onceL } from './links.js';
 import { remember } from './incidents.js';
 import { mayorOf, BUDGET, bOf, onOf, kept, PROMISE } from './gov.js';
+import { activeLevy, cityStress, firstBill, STRATEGIES } from './cityhall.js';
+import { cityReceipt } from './constituents.js';
+import { WORK, workRule, SLOTS } from './workdata.js';
+import { SAFETY, safetyNow } from './safetydata.js';
 import { firstPay, isNew, reliefNote } from './parcel.js';
 import { buyHere } from './customers.js';
 
-const places = { bank: '은행', hall: '시청', office: '시청', budget: '시청', tax: '시청', opinion: '시청', parcel: '배달 게시판', clinic: '병원', jail: '경찰서', cooking: '핫도그 수레', digging: '맨홀', casting: '바닷가', work: '광장' };
+const places = { bank: '은행', hall: '시청', office: '시청', budget: '시청', tax: '시청', opinion: '시청', fiscal: '시청', reserve: '시청', program: '시청', safety: '시청', parcel: '배달 게시판', clinic: '병원', jail: '경찰서', cooking: '핫도그 수레', digging: '맨홀', casting: '바닷가', work: '광장' };
 const buildings = { bank: '은행', hall: '시 금고', truck: '현금 수송차', vault: '대금고' };
 const source = { staff: '은행 직원이 직접 보고 신고했대요', guard: '경찰이나 경비가 현장에서 발견했대요', resident: '지나가던 주민이 보고 신고했대요', alarm: '금고 쪽에서 경보가 울렸대요' };
 const boss = { giant: '거인', moon: '깨어난 달', angler: '심해 아귀', rite: '의식' };
@@ -16,10 +20,8 @@ const active = (w, k) => k === 'bank' ? w.bkr?.al : k === 'hall' && w.ctr?.al &&
 const current = w => active(w, 'bank') ? 'bank' : active(w, 'hall') ? 'hall' : '';
 const aid = w => w.lnk?.relief?.u > w.t ? w.lnk.relief : null;
 const positive = n => n ? money(n) : '무료';
-const levy = w => {
-  const q = getL(w, 'at');
-  return q?.tx && q.tu > w.t && (q.rate == null || q.rate === w.tax) ? q : null;
-};
+HOOK.activeLevy = activeLevy;
+const mine = (w, c, q) => c.j === 'mayor' && w.gv.id === c.id && q.since === w.gv.since && (q.by ?? q.mayor) === c.id;
 on('elect', w => remember(w, 'office', 'elect'));
 on('fall', w => remember(w, 'office', 'fall'));
 on('champ', (w, { c }) => { if (c?.n) remember(w, 'pit', 'win', { name: c.n }); });
@@ -41,6 +43,15 @@ function situation(w, k, c, h, why) {
     if (w.cop(c)) return name + ' 강도 신고가 들어왔습니다. 가까이 가지 마세요';
     return name + ' 쪽은 지금 위험해요. ' + src;
   }
+  const q = k === 'hall' && w.lnk?.fiscal;
+  if (q?.v && (w.t - q.at < 360 || q.phase !== 'end' || e?.step === 'caught') && (!e || e.at <= q.at || e.step === 'caught')) {
+    const taken = `시 금고에서 ${money(q.v)} 도난당했어요. `;
+    if (q.returned) {
+      const amount = q.returned === q.v ? '전액' : money(q.returned);
+      return taken + amount + ' 회수' + (q.recovered < q.returned ? `했지만 금고엔 ${money(q.recovered)}만 들어갔어요` : `해서 금고에 ${money(q.recovered)} 돌아왔어요`);
+    }
+    return taken + (q.phase === 'tight' && q.kind ? fiscal(w, c) : '아직 돌려받은 돈은 없어요');
+  }
   if (!e) return name + ' 쪽은 요새 별다른 소식을 못 들었어요';
   if (e.step === 'safe') return name + ' 강도는 미수로 끝났대요. 금고 안의 돈도 무사하고요';
   if (e.step === 'taken') return name + '에서 ' + money(e.v) + ' 사라졌대요' + (k === 'hall' ? '. 다음 정산이 걱정이에요' : '');
@@ -51,12 +62,51 @@ function situation(w, k, c, h, why) {
     return name + ' 피해를 메우느라 시에서 ' + money(e.m) + ' 썼대요' + (w.cop(h) && unsolved ? '. 지금 잡으면 일부를 돌려받아요' : '');
   }
   if (e.step === 'recover' && e.bag) return name + ' 돈 자루가 돌아와서 시에서 먼저 냈던 돈도 돌려받았대요';
-  if (e.step === 'recover') return e.source + ' 강도는 잡혔어요. ' + (e.take ? '시 금고에 ' + money(e.take) + ' 돌아왔대요' : '시 금고가 이미 가득 찼대요') + (levy(w) ? '. 비상세는 아직 있어요' : '');
+  if (e.step === 'recover') return e.source + ' 강도는 잡혔어요. ' + (e.take ? '시 금고에 ' + money(e.take) + ' 돌아왔대요' : '시 금고가 이미 가득 찼대요') + (activeLevy(w) ? '. 비상세는 아직 있어요' : '');
   return name + ' 쪽 신고는 지금 잠잠해요';
 }
-function tax(w) {
-  const q = levy(w);
-  return q ? `지금 세율 ${w.tax}% 중 ${q.tx}%p는 강도 피해 때문이에요. 사건을 다 해결하거나 ${Math.ceil(q.tu - w.t)}초 지나면 빠져요` : `지금 세율은 ${w.tax}%예요. 비상세는 없어요`;
+function tax(w, c) {
+  const q = activeLevy(w);
+  if (!q) return `지금 세율은 ${w.tax}%예요. 비상세는 없어요`;
+  const reason = q === w.lnk.fiscal ? '시청 금고 도난' : '강도 피해';
+  return `지금 세율 ${w.tax}% 중 ${q.tx}%p는 ${reason} 때문에 ${mine(w, c, q) ? '제가' : '시에서'} 올렸어요. 최대 ${Math.ceil(q.tu - w.t)}초 남았어요`;
+}
+function fiscal(w, c, why) {
+  const q = w.lnk?.fiscal, first = BUDGET[firstBill(w)]?.n;
+  if (q?.phase === 'tight' && q.kind) {
+    if (why) {
+      const cuts = q.cuts.map(([k]) => BUDGET[k].n).join('·');
+      return (first ? first + ' 예산부터 집행해요. ' : '') + (cuts ? cuts + ' 지출을 줄였어요' : '지금 줄인 예산은 없어요');
+    }
+    const action = mine(w, c, q) ? '제가' : '시에서';
+    const change = q.saved ? `분당 ${money(q.saved)} 줄였어요` : `시 금고에 ${money(w.tr)} 남았어요`;
+    return `${action} ${STRATEGIES[q.kind].name} 긴축안을 택했어요. ${change}`;
+  }
+  if (cityStress(w)) return `시 금고에 ${money(w.tr)} 있어요. 다음 월급과 예산을 지키려면 긴축이 필요해요`;
+  const status = q?.phase === 'end' && q.kind && w.t - q.ended < 360 ? '긴축은 끝났어요' : '지금은 긴축 중이 아니에요';
+  return status + '. ' + (first ? first + ' 예산부터 집행해요' : `시 금고에 ${money(w.tr)} 있어요`);
+}
+function reserve(w) {
+  const q = w.lnk?.fiscal;
+  const used = q?.used && (q.phase !== 'end' || w.t - q.at < 360) ? `도난 뒤 ${money(q.used)} 꺼내 썼어요. ` : '';
+  return used + `예비비는 ${money(w.gv.pool || 0)}, 시 금고 잔액은 ${money(w.tr)}예요`;
+}
+function program(w, c, h, why) {
+  const a = w.lnk?.work?.run, paid = cityReceipt(w, c);
+  if (!a || a.u <= w.t) return (paid ? paid + '. ' : '') + (cityStress(w) ? '긴축 중이라 새 민생 사업은 쉬고 있어요' : '지금 모집 중인 민생 사업은 없어요');
+  const name = WORK[a.k].n;
+  if (why === 'reason' && mine(w, c, a) && a.why) return `${a.why} 그래서 제가 ${name} 사업을 시작했어요`;
+  if (why) return workRule(a.k);
+  const status = a.paid[h.id] ? `이미 ${money(a.paid[h.id])} 받으셨네요` : `${SLOTS - a.n}자리 남았어요`;
+  return (paid ? paid + '. ' : mine(w, c, a) ? '제가 시작한 ' : '시청에서 하는 ') + `${name} 사업이에요. ${status}`;
+}
+function safety(w, c, why) {
+  const a = safetyNow(w);
+  if (!a) return '지금은 시행 중인 지역 치안 대책이 없어요';
+  const p = SAFETY[a.k];
+  if (why === 'reason' && mine(w, c, a) && a.why) return `제가 ${josa(p.n, '을')} 택한 이유는 ‘${a.why}’입니다`;
+  if (why) return p.detail;
+  return `${mine(w, c, a) ? '제가' : '시에서'} ${p.n}에 ${money(p.cost)} 썼어요. ${Math.ceil(a.u - w.t)}초 남았어요`;
 }
 function budget(w) {
   const cuts = (w.gv.ct || []).filter(k => BUDGET[k] && bOf(w, k) > onOf(w, k));
@@ -128,7 +178,11 @@ function tell(w, c, h, k, why) {
     return board(w, h, aid(w));
   }
   if (k === 'clinic') return [clinic(w, why), k];
-  if (k === 'tax') return [tax(w), k];
+  if (k === 'tax') return [tax(w, c), k];
+  if (k === 'fiscal') return [fiscal(w, c, why), k];
+  if (k === 'reserve') return [reserve(w), k];
+  if (k === 'program') return [program(w, c, h, why), k];
+  if (k === 'safety') return [safety(w, c, why), k];
   if (k === 'budget') return [budget(w), k];
   if (k === 'island') return [island(w), k];
   if (k === 'office') return [office(w), k];
@@ -149,14 +203,14 @@ function latest(w, c, h, skip) {
     return tell(w, c, h, e.k);
   }
   if (w.gv.iu >= 70 || w.isl?.rt) return tell(w, c, h, 'island');
-  if (levy(w)) return tell(w, c, h, 'tax');
+  if (activeLevy(w)) return tell(w, c, h, 'tax');
   if (w.gv.ct?.length) return tell(w, c, h, 'budget');
   return skip ? ['당장 생각나는 다른 소식은 없어요', skip] : [local(c).social > 2 ? '근처는 조용해요. 혹시 일거리를 찾으세요?' : '요새 큰일은 못 들었어요', 'work'];
 }
 
 const headline = /뉴스|신문|소식|동네\s*(?:상황|분위기|어때|뭔\s*일)|(?:요즘|최근|지금|여기|오늘|동네에?)\s*(?:무슨|뭔|뭔가|별)\s*일|(?:뭔|무슨)\s*일\s*(?:있|났|생)/;
 const wantWork = /일거리|일자리|돈\s*(?:벌|버는)|알바|뭐\s*하면\s*돼|할\s*일\s*(?:없|있|추천)|뭘\s*(?:하면|해야|할까)|(?:뭐|뭘|내가|어떻게|어디)\s*(?:좀\s*)?도[와울]|도와줄\s*일/;
-const voting = /민심|공약|선거|지지율|투표|정책|시장(?:님)?(?:한테|에게)\s*(?:바라|원하|할\s*말)|시장\s*(?:잘|어때|어떻|평가)|뭘?\s*바꾸면|요즘\s*불만|정부\s*(?:어때|잘하|어떻)/;
+const voting = /민원|청원|민심|공약|선거|지지율|투표|정책|시장(?:님)?(?:한테|에게)\s*(?:바라|원하|할\s*말)|시장\s*(?:잘|어때|어떻|평가)|뭘?\s*바꾸면|요즘\s*불만|정부\s*(?:어때|잘하|어떻)/;
 const trade = /(?:파는|살\s*수\s*있는)\s*(?:곳|데|가게|판매대)|단골\s*(?:가게|상점|식당)|장사\s*(?:잘|어때|돼)|(?:가게|상점|식당)\s*추천|물가|뭐\s*(?:샀|사러)/;
 const routine = /사건|사고|상황|소식|뉴스|왜|무슨\s*일|뭔\s*일|털렸|강도|잡았|신고|괜찮|안전|위험|어때|끝났|아직|가도|가\s*되/;
 const follow = /^(?:그래서|그러면|그럼|근데|그건|거긴|그거)?\s*(?:왜|어째서|이유|지금|이제|아직|그다음|얼마|어때|어떻|끝났|해결|언제|누가|잡았|그\s*뒤|그\s*후|자세히|더\s*알려|계속|진짜|뭐라고|그게\s*뭔)/;
@@ -165,18 +219,32 @@ const service = /약\s*배달|구급약\s*(?:배달|도착|요청|어때|얼마|
 const recentCrime = /은행|시\s*금고|시청|대금고|수송차/;
 const funds = /시\s*금고.*얼마|세금.*어디.*(?:쓰|썼)|예산|장부|시청.*잔액/;
 const jail = /교도소|감옥|섬\s*(?:상황|예산|분위기)|폭동/;
+const recovery = /(?:시청|시\s*금고).*(?:도난|회수|되찾|돌려받|돌아왔|찾았|털렸|털린|훔친)/;
+const policy = {
+  reserve: /예비비/,
+  tax: /비상세|한시세|세율|세금.*(?:왜|언제|얼마|올|내렸|내려)/,
+  fiscal: /긴축|재정|시정\s*(?:어때|어떻|상황|방침)|민생\s*우선|치안\s*우선|세수\s*확보/,
+  program: /민생\s*(?:사업|지원|대책|정책)|시청\s*사업|한\s*끼\s*지원|식비\s*지원|진료비\s*지원|일자리\s*수당|배달\s*장려금/,
+  safety: /치안|(?:은행|시청|금고|출입구)\s*경계|(?:지하|맨홀)\s*(?:집중\s*)?순찰|(?:교도소|갈등)\s*중재/
+};
+const topics = Object.keys(policy);
 const repeat = /다른\s*(?:건|거|소식|뉴스|얘기|이야기)|또\s*뭐/;
-HOOK.townPrompt = m => [headline, wantWork, buyHere, trade, voting, fees, service, funds, jail, repeat, follow, /세금|비상세/].some(r => r.test(m)) || recentCrime.test(m) && routine.test(m);
+HOOK.townPrompt = m => [headline, wantWork, buyHere, trade, voting, fees, service, funds, jail, repeat, follow, /세금/, recovery].some(r => r.test(m)) || topics.some(k => policy[k].test(m)) || recentCrime.test(m) && routine.test(m);
 HOOK.townTalk = (w, c, h, m, prev) => {
   if (/(?:살려|쫓기|쫓아|위험해요|강도야|다쳤|잡아\s*줘|신고해|치료해\s*줘|힐\s*해)/.test(m)) return;
-  const why = /왜|이유|어째서|자세히|누가/.test(m);
+  const why = /왜|이유|어째서/.test(m) ? 'reason' : /자세히|누가/.test(m);
+  if (!/청원|민원|공약|선거|투표/.test(m)) {
+    const k = topics.find(k => policy[k].test(m));
+    if (k) return tell(w, c, h, k, why || /조건|방법|어떻게/.test(m));
+    if (recovery.test(m)) return tell(w, c, h, 'hall', why);
+  }
   if (fees.test(m)) return tell(w, c, h, 'clinic', why);
   if (service.test(m)) return board(w, h, aid(w));
   if (buyHere.test(m) || trade.test(m)) return [HOOK.shopTalk?.(w, c, h, m) || '요즘엔 딱히 찾는 가게가 없어요', 'trade'];
   if (voting.test(m)) return [HOOK.publicOpinion?.(w, c, h, m) || office(w), 'opinion'];
   if (jail.test(m) && (routine.test(m) || /예산|폭동/.test(m))) return tell(w, c, h, 'island');
   if (funds.test(m)) return tell(w, c, h, 'budget');
-  if (/비상세/.test(m) || /세금|세율/.test(m) && (why || levy(w))) return tell(w, c, h, 'tax');
+  if (/세금/.test(m) && (why || activeLevy(w))) return tell(w, c, h, 'tax');
   if (recentCrime.test(m) && routine.test(m) && !/^(?:은행|시청)?\s*강도[!\s]*$/.test(m)) return tell(w, c, h, /은행/.test(m) ? 'bank' : /수송차/.test(m) ? 'truck' : /대금고/.test(m) ? 'vault' : 'hall', why);
   if (!/도와\s*(?:줘|주세요|줄래)/.test(m) && (wantWork.test(m) || prev && /^도[와울]/.test(m))) return work(w, c, h);
   if (repeat.test(m)) return latest(w, c, h, prev);
@@ -190,7 +258,7 @@ HOOK.townGossip = (w, a, b) => {
   if (scene) line = [buildings[scene] + ' 쪽엔 지금 가지 마', '그쪽으로 가려고 했는데 왜?', '강도 신고가 들어왔대'];
   else if (q?.phase === 'stock') line = ['병원에 구급약이 들어왔더라', '그럼 접수비가 좀 덜 나오겠네'];
   else if (q?.phase === 'open' && (a.j === 'medic' || b.j === 'medic' || a.j === 'citizen')) line = ['병원에서 구급약 기다린대', '광장 배달 게시판에 그게 올라온 거구나'];
-  else if (levy(w)) line = ['월급에서 더 떼 가던데?', '강도 피해 때문에 비상세 붙었잖아'];
+  else if (activeLevy(w)) line = ['월급에서 더 떼 가던데?', '강도 피해 때문에 비상세 붙었잖아'];
   else if (m?.step === 'safe') line = ['은행 쪽 일은 어떻게 됐대?', '금고는 지켰대'];
   if (line && onceL(w, 'localTalk', 85)) return ['', ...line];
 };

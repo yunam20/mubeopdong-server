@@ -13,6 +13,13 @@ function record(w, b) {
 function report(w, b, fields) {
   if (resident(b) && office(w)) remember(b, { civic: { ...record(w, b), ...fields } });
 }
+function receipt(a) {
+  return `시에서 ${a.k === 'meal' ? '식비' : '진료비'} ${money(a.m)} 돌려받았어요`;
+}
+export function cityReceipt(w, b) {
+  const a = resident(b) && record(w, b).benefit;
+  return a && office(w) ? receipt(a) : '';
+}
 
 const places = { bank: '은행', hall: '시청' };
 function scene(w, k, stage, after = 'alarm') {
@@ -51,6 +58,12 @@ HOOK.listenResidents = on => {
     return result;
   };
   on('visit', (w, { c, fee, base, aid }) => report(w, c, { visit: { fee, base, aid } }));
+  on('citypaid', (w, { c, k, m, by }) => {
+    if (!resident(c) || w.chars.get(c.id) !== c || by !== w.gv.id || k !== 'meal' && k !== 'care') return;
+    const work = w.lnk?.work, a = work?.run || work?.last;
+    if (!a || a.by !== by || a.since !== w.gv.since || a.k !== k || !(m > 0) || a.paid[c.id] !== m || record(w, c).benefit?.u === a.u) return;
+    report(w, c, { benefit: { k, m, u: a.u } });
+  });
   on('alert', (w, { k, by }) => {
     if (!places[k]) return;
     for (const b of w.chars.values()) {
@@ -67,7 +80,8 @@ HOOK.listenResidents = on => {
   });
 };
 
-const petitions = {
+export const petitions = {
+  pay: ['경찰 수당을 올려 주세요', '경찰 수당이 늘었어요. 고맙습니다'],
   hosp: ['진료비를 좀 낮춰 주세요', '이제 병원비 걱정이 덜하겠어요'],
   guard: ['시청이랑 은행에 경비를 늘려 주세요', '경비가 늘어서 한시름 놨어요'],
   gear: ['경찰에게 방탄복을 주세요', '방탄복을 받았어요. 고맙습니다'],
@@ -109,7 +123,11 @@ const brief = (w, b) => {
     if (!q.isle) add(-.7, 'cop', g.iu >= 70 ? '교도소 예산이 줄었는데 폭동 위험도 높아요' : '교도소 예산을 줄이면 섬에서 난리가 날까 걱정돼요', 'isle');
     else if (q.isle === 2) add(.4, 'cop', '교도소에 예산을 넉넉히 줘서 다행이에요');
   }
-  if (q.extra) add(q.extra === w.lnk?.at?.tx ? -.55 : -.2, 'tax', `월급에서 비상세까지 ${q.extra}%p 더 떼 가더라고요`);
+  if (q.extra) {
+    const levy = HOOK.activeLevy?.(w);
+    add(q.extra === levy?.tx && q.until === levy.tu ? -.55 : -.2, 'tax', `월급에서 비상세까지 ${q.extra}%p 더 떼 가더라고요`);
+  }
+  if (q.benefit) add(.25, q.benefit.k === 'meal' ? 'dole' : 'hosp', receipt(q.benefit));
   if (q.cut) add(-.65, q.cut === 'dole' ? 'dole' : 'cop', `금고가 비어 ${{ gear: '경찰 장비', pay: '경찰 수당', dole: '시민 지원금' }[q.cut]} 예산이 끊겼어요`);
   if (q.gear) add(.45, 'cop', '근무할 때 쓸 방탄복을 지급받았어요');
   if (q.dole) add(.45, 'dole', `시민 지원금 ${money(q.dole)} 받았어요. 살림에 보탬이 됐죠`);
@@ -127,7 +145,7 @@ export function residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM })
     return p && p.since === w.gv.since && p.key === w.gv.pr ? p : null;
   };
   function hearing(w, M, people) {
-    const g = w.gv, a = w.lnk?.at;
+    const g = w.gv, a = HOOK.activeLevy?.(w);
     if (M.id !== g.id) return;
     if (g.pr && w.t - g.since >= 60) {
       const p = history(w, M);
@@ -137,37 +155,27 @@ export function residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM })
     for (const b of list) {
       const cop = w.cop(b), civilian = !w.gov(b);
       const cut = g.ct.find(k => cop && (k === 'pay' || k === 'gear') || civilian && k === 'dole');
-      const extra = a?.tx && (a.rate == null || w.tax === a.rate) && JOBS[b.j].pay ? a.tx : 0;
+      const extra = a && JOBS[b.j].pay ? a.tx : 0;
       const pay = cop && PAY[g.on.pay] || undefined, gear = cop && g.on.gear || undefined;
       const dole = civilian && DOLE[g.on.dole] || undefined, isle = security(w, b) && g.on.isle !== 1 ? g.on.isle : undefined;
-      if (b.diary?.civic || extra || cut || pay || gear || dole || isle != null) report(w, b, { pay, gear, dole, cut, isle, ...(extra ? { extra } : {}) });
-    }
-    const last = M.diary?.petition;
-    if (last && last.since === g.since) {
-      if (!last.done && g.on[last.k] > last.level) {
-        remember(M, { petition: { ...last, done: true } });
-        const b = w.chars.get(last.b);
-        if (!M.bot && list.includes(b) && (last.k !== 'gear' || w.cop(b)) && (last.k !== 'dole' || !w.gov(b))) return `${b.n} “${petitions[last.k][1]}”`;
-      }
-      if (w.t - last.at < 180) return;
+      if (b.diary?.civic || extra || cut || pay || gear || dole || isle != null) report(w, b, { pay, gear, dole, cut, isle, ...(extra ? { extra, until: a.tu } : {}) });
     }
     const groups = new Map();
     for (const b of list) {
-      if (b.ko > 0 || b.wt > 0) continue;
-      const k = brief(w, b).find(q => q.ask && g.b[q.ask] === g.on[q.ask] && !policyUntil(w, q.ask))?.ask;
-      if (!k) continue;
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(b);
+      if (b.ko > 0 || b.wt > 0 || b.goneT) continue;
+      for (const issue of brief(w, b)) {
+        if (!issue.ask || g.b[issue.ask] !== g.on[issue.ask] || policyUntil(w, issue.ask)) continue;
+        if (!groups.has(issue.ask)) groups.set(issue.ask, []);
+        groups.get(issue.ask).push({ b, text: issue.text, value: issue.value });
+      }
     }
-    if (!groups.size) return;
-    const [k, group] = [...groups].sort((a, b) => b[1].length - a[1].length)[0], b = group[0];
-    remember(M, { petition: { k, b: b.id, level: g.on[k], since: g.since, at: Math.floor(w.t) } });
-    if (M.bot) return k;
-    return `${b.n}${group.length > 1 ? ' 외 ' + (group.length - 1) + '명' : ''} “${petitions[k][0]}”`;
+    return HOOK.appealHearing?.(w, M, groups);
   }
 
   function review(w, b) {
     const M = office(w), p = history(w, M), items = brief(w, b);
+    const appeal = HOOK.appealOpinion?.(w, b);
+    if (appeal) items.push(appeal);
     const priority = items[0]?.p || Object.keys(LIKE).sort((a, z) => like(b, z) - like(b, a))[0];
     const delivery = p ? (2 * p.met / p.checks - 1) * limit(like(b, p.key) / 5 + (priority === p.key ? .2 : 0), .6) : 0;
     const incumbent = limit(delivery + items.reduce((sum, o) => sum + o.value, 0), 1);
@@ -191,10 +199,11 @@ export function residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM })
       return `${M === b ? '제' : M.n + ' 시장'} 공약인 ${label} ${kept(w) ? '지키고 있어요' : '아직 못 지켰어요'}${detail}`;
     };
     if (/공약/.test(message)) return check();
+    if (/청원|민원/.test(message)) return M ? HOOK.appealTalk?.(w, b) || '이번 임기엔 아직 접수된 청원이 없어요' : check();
     if (b === M) {
       if (/지지율/.test(message)) return `제 지지율은 ${g.ap}%예요. ${check()}`;
-      const q = M.diary?.petition;
-      if (q && !q.done) return `주민들이 “${petitions[q.k][0]}” 하고 부탁하셨어요. ${g.b[q.k] > g.on[q.k] ? '예산을 올려 뒀어요' : '금고 사정을 보고 있어요'}`;
+      const reply = HOOK.appealTalk?.(w, M);
+      if (reply) return reply;
       return `제 지지율은 ${g.ap}%예요. ${check()}`;
     }
     if (!resident(b)) return '';
@@ -223,7 +232,7 @@ export function residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM })
   function recall(w, b) {
     if (!resident(b) || !office(w)) return 0;
     const bond = b.diary?.contacts?.find(q => q.id === w.gv.id && q.t >= w.gv.since && w.t - q.t <= TERM + 60);
-    const experience = brief(w, b).reduce((sum, q) => sum + q.value, 0);
+    const experience = brief(w, b).reduce((sum, q) => sum + q.value, HOOK.appealOpinion?.(w, b)?.value || 0);
     return -.08 * limit(experience + .7 * (bond?.v || 0), 1);
   }
   return { reset, hearing, review, score, recall };

@@ -82,6 +82,13 @@ function scored(x, z, e, height) {
   }
   return false;
 }
+export function basePay(c, time) {
+  const pay = Math.round((JOBS[c.j].pay || 0) * (1 + .25 * pkv(c, 'pay')));
+  return !c.bot && c.lj && time - c.lj < 60 ? Math.round(pay * Math.max(0, time - c.lj) / 60 + 1e-8) : pay;
+}
+const guardSite = (w, c) => c.j === 'guard' && !HOOK.gpost?.(w, c) &&
+  PROPS.find(q => w.pr[q.id].o && w.pr[q.id].o !== c.id && inRect(q.r, c.x, c.z, 4));
+export const taxablePay = (w, c, time, post = guardSite(w, c)) => basePay(c, time) + (post ? 70 : 0);
 export class World {
   constructor() {
     this.t = 0; this.nj = null; this.ck = 12; this.chars = new Map(); this.ents = new Map();
@@ -456,8 +463,8 @@ export class World {
   payday() {
     this.pay = 60; let sum = 0;
     for (const c of this.chars.values()) {
-      if (c.ja > 0) { this.note(c, '유치장에는 월급이 안 나옵니다.'); continue; } if (c.zb) continue; let p = Math.round(JOBS[c.j].pay * (1 + .25 * pkv(c, 'pay'))), extra = ''; if (!c.bot && c.lj && this.t - c.lj < 60) { p = Math.round(p * (this.t - c.lj) / 60); extra = ' (일한 시간만큼)'; }
-      if (c.j === 'guard' && !HOOK.gpost?.(this, c)) { const q = PROPS.find(q => this.pr[q.id].o && this.pr[q.id].o !== c.id && inRect(q.r, c.x, c.z, 4)); if (q) { p += 70; extra = ` (${q.n} 경비 수당 $70 포함)`; } }
+      if (c.ja > 0) { this.note(c, '유치장에는 월급이 안 나옵니다.'); continue; } if (c.zb) continue; const site = guardSite(this, c), p = taxablePay(this, c, this.t, site); let extra = !c.bot && c.lj && this.t - c.lj < 60 ? ' (일한 시간만큼)' : '';
+      if (site) extra = ` (${site.n} 경비 수당 $70 포함)`;
       const t = Math.round(p * this.tax / 100); sum += t; c.m += p - t; if (!c.bot) { this.note(c, p ? `월급 ${money(p - t)}${extra}` + (t ? ` (세금 ${money(t)})` : '') : c.j === 'addict' ? '월급 $0. 중독자니까요.' : '월급 $0. 노숙자니까요.', p ? 'good' : ''); this.emit('snd', { n: 'cash', to: c.id }); } HOOK.payday?.(this, c);
     }
     this.tr = Math.min(9000, this.tr + sum + 60);

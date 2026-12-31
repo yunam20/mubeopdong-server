@@ -51,6 +51,7 @@ HOOK.topple = (w, v, by, how) => {
     g.ht = null; g.htN = r2(w.t + HTGAP); if (K && !w.gov(K)) { const m = Math.round(H.m * (HJ2(K) ? 1.5 : 1)); K.m += m; if (!K.bot) { w.note(K, `암살 의뢰 완료 +${money(m)}${HJ2(K) ? ` (${K.j === 'ninja' ? '닌자' : '청부업자'}라 절반을 더 받았습니다)` : ''}`, 'big'); ping(w, K, 'bigwin'); gain(w, K, 60); } for (const i of H.who) { const c = w.chars.get(i); if (c && c !== K) w.note(c, '다른 사람이 먼저 의뢰를 끝냈습니다.'); } } else { g.ht = H; drop(w, '시장이 의뢰와 상관없이 쓰러졌습니다.'); }
   }
   if (ty) { let n = 0; for (const b of all(w)) if (b.bot === 1 && !w.gov(b) && up(b) && b !== v && !b.ai?.foe) { if (K && !K.bot && !w.gov(K) && (seen || w.dist(b, K) < 12)) HOOK.rel?.(w, K, b, 9, '폭군 시장을 몰아냄', 5); if (b.ai?.job === 'mob') { b.ai.job = null; b.em = 'cheer'; b.ai.wait = 6; } if (n < 4 && Math.random() < .4) { n++; w.later(rnd(.6, 4), () => w.chars.has(b.id) && w.say(b, pick(['드디어 갔다!', '이제 좀 살겠네', '만세!!', '다음 시장은 잘하겠지?', '세금 낸 보람이 있네']), 'yell')); } } w.snd('cheer', -20, -10); }
+  HOOK.fiscalTurnover?.(w);
   g.ty = 0; g.tw = 0; g.id = 0; g.pr = ''; g.od = null;
 };
 { const o = World.prototype.crime; World.prototype.crime = function (c, why, ...r) { const h = this._hh; if (c && why === '살인' && h && h[0] === c.id && this.t - h[1] < .02 && h[3]) return; if (c && why === '폭행' && mad(this) && this.chars.get(c.hya)?.j === 'mayor' && !seenBy(this, c, 1)) return; return o.call(this, c, why, ...r); }; } // 폭정 중의 암살은 주민이 신고하지 않는다

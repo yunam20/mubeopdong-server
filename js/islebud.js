@@ -26,7 +26,7 @@ const sides = (w, S) => (S.rk ? 1 : 0) + (S.rm?.length || 0) + pris(w).filter(c 
 function tick(w) {
   const g = w.gv, S = w.isl, M = mayorOf(w), B = w._ibd ||= {}, T = S?.rt; if (!M) { g.b.isle = 1; g.on.isle = 1; } if (g.iu === undefined) g.iu = 0;
   if (T && !T.sf) { if (!T.iu) { T.iu = 1; stir(w, RIOT); } B.rt = 1; } else if (B.rt) { B.rt = 0; stir(w, SPENT); } // 사람이 일으킨 폭동: 날 때 오르고, 끝나면 김이 빠진다
-  if (!T) { const n = S ? sides(w, S) : 0; if (B.n !== undefined && n > B.n) stir(w, STIR * (n - B.n)); B.n = n; stir(w, way(w) / 60); } // 편을 모으면 섬이 술렁인다
+  if (!T) { const n = S ? sides(w, S) : 0; if (B.n !== undefined && n > B.n) stir(w, STIR * (n - B.n)); B.n = n; stir(w, (way(w) - (HOOK.safetyCalm?.(w) || 0)) / 60); } // 편을 모으면 섬이 술렁인다
   if (g.iu < WARN - 15) g.iw = 0; else if (g.iu >= WARN && M && g.iw !== M.id) { g.iw = M.id; if (!M.bot) { w.note(M, `교도소 섬의 폭동 눈금이 ${g.iu}입니다. 100이 되면 난리가 나서 수리비 ${money(FIX)}가 들고 지지율이 떨어집니다. 시청 예산에서 섬 예산을 늘리세요.`, 'bad'); w.emit('snd', { n: 'notice', to: M.id }); } }
   if (g.iu >= 100 && S && !S.w8 && !T && !S.xr && (S.p === 1 || S.p === 3) && S.u - w.t > MESST + 8 && H(w).m.some(i => up(w.chars.get(i)))) mess(w); // 그 때가 끝나기 전에 가라앉을 만큼 남았을 때만. 짐배 시각이 안 밀린다
 }

@@ -5,6 +5,10 @@ import './incidents.js';
 import './relief.js';
 import './aftercare.js';
 import './neighborhood.js';
+import './appeals.js';
+import './citywork.js';
+import './safety.js';
+import './fiscal.js';
 import { AREAS, PLAZA, GANGS, money, josa, zone, lvOf } from './data.js';
 import { World, ACT, DONE, HOOK, rnd, pick, r2, inRect } from './sim.js';
 import { ask, DEAL } from './deal.js'; import { ping } from './play3.js'; import { members, bossOf, zonesOf } from './gang.js'; import { mayorOf, policyUntil } from './gov.js'; import { humans } from './contract.js';
@@ -115,7 +119,12 @@ HOOK.foundMoney = (w, gross, net, parts) => {
     const v = Math.min(left, amount);
     if (!(v > 0 && tag)) continue;
     left -= v;
-    if (tag === 'custody') {
+    if (typeof tag === 'string' && tag.startsWith('hall:')) {
+      const amount = Math.max(0, Math.min(9000 - w.tr, Math.round(net * v / gross)));
+      if (amount) city(w, '시청 금고 회수', amount);
+      paid += amount;
+      HOOK.sig(w, 'hallcash', { tag, value: v, amount });
+    } else if (tag === 'custody') {
       const amount = Math.round(net * v / gross);
       city(w, '압수품 재회수', amount);
       paid += amount;
@@ -139,7 +148,7 @@ function cover(w, p) {
   HOOK.sig(w, 'cover', { k, m });
   if (p.by.length) for (const c of people(w)) if (w.cop(c)) w.note(c, `${PL[k]} 강도를 5분 안에 잡으면 피해 보전금 일부가 돌아오고 수당이 나옵니다.`, 'big');
   const M = mayorOf(w), x = Math.min(EXTRA, 20 - w.tax);
-  if (!M || old?.tx || x < 2 || policyUntil(w, 'tax')) return;
+  if (!M || old?.tx || getL(w, 'fiscal')?.tx || x < 2 || policyUntil(w, 'tax')) return;
   if (M.bot) {
     if (w.gv.pr !== 'tax' && (w.gv.per === 'greedy' || w.gv.per === 'hard' || w.tr < 400)) levy(w, x);
   } else if (M.q?.k !== 'lkat') {
@@ -149,7 +158,7 @@ function cover(w, p) {
 function levy(w, x) {
   const q = getL(w, 'at');
   x = Math.min(x, 20 - w.tax);
-  if (!q || q.tx || !(x > 0) || policyUntil(w, 'tax')) return;
+  if (!q || q.tx || getL(w, 'fiscal')?.tx || !(x > 0) || policyUntil(w, 'tax')) return;
   w.tax += x;
   setL(w, 'at', { ...q, tx: x, tu: r2(w.t + EXT), rate: w.tax });
   w.gv.lt = w.tax;

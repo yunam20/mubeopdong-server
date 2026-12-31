@@ -19,12 +19,16 @@ export const setL = set, getL = (o, k) => o?.lnk?.[k] ?? null;
 export function city(w, n, m) {
   m = Math.round(m);
   if (!m || w.tr + m < 0) return 0;
-  w.gv.bal ??= w.tr;
+  record(w, n, m, w.tr);
   w.tr += m;
+  return 1;
+}
+
+function record(w, n, m, prior) {
+  w.gv.bal ??= prior;
   const L = { ...getL(w, 'fld') };
   L[n] = (L[n] || 0) + m;
   setL(w, 'fld', L);
-  return 1;
 }
 export const upL = c => !!c && c.ko <= 0 && c.ja <= 0 && !c.pf && !c.hin && !c.brd && !c.rts && !c.sbv, people = w => [...w.chars.values()].filter(c => !c.bot), idleB = b => b.bot === 1 && b.ai && upL(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st;
 // 지금 새 일을 권해도 되는 사람인가: 바쁘거나 쫓기거나 큰일 중이면 아니다
@@ -43,7 +47,17 @@ export const mayHit = (w, a, v, sec) => { if (a && v) { (a._atk ||= {})[v.id] = 
 { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...r) { if (by && by !== v && d > 0 && by._may?.[v.id] > this.t) (v._atk ||= {})[by.id] = this.t; return o.call(this, v, d, by, ...r); }; }
 
 // ---------- 원래 있던 일에서 알림 꺼내기 ----------
-for (const k of ['rob', 'dial', 'vgrab']) { const o = DONE[k]; if (o) DONE[k] = (w, c, ...r) => { const m = w.tr; o(w, c, ...r); if (w.tr < m) HOOK.sig(w, 'rob', { k: 'hall', by: [c.id], v: Math.round(m - w.tr) }); }; }
+for (const k of ['rob', 'dial', 'vgrab']) {
+  const o = DONE[k];
+  if (o) DONE[k] = (w, c, ...r) => {
+    const prior = w.tr;
+    o(w, c, ...r);
+    const v = Math.round(prior - w.tr);
+    if (v <= 0) return;
+    record(w, '시청 금고 도난', -v, prior);
+    HOOK.sig(w, 'rob', { k: 'hall', by: [c.id], v });
+  };
+}
 { const o = DONE.bvault; if (o) DONE.bvault = (w, c, ...r) => { const m = c.bagv || 0; o(w, c, ...r); if ((c.bagv || 0) > m) HOOK.sig(w, 'rob', { k: 'bank', by: [c.id], v: c.bagv - m }); }; }
 { const o = ACT.launder; ACT.launder = (w, c, ...r) => { const m = c.bagv || 0; o(w, c, ...r); if (m && !c.bagv) HOOK.sig(w, 'wash', { by: c.id, v: m }); }; }
 { const o = HOOK.jailed; HOOK.jailed = (w, c, by, ...r) => { const wr = c.wr || '', L = c.wt > 240 ? 3 : c.wt > 120 ? 2 : 1; o?.(w, c, by, ...r); HOOK.sig(w, 'jail', { c, by, wr, L }); }; }

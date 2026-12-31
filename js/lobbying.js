@@ -1,3 +1,4 @@
+import { forecast } from './cityhall.js';
 import { BUDGET, PROMISE, bOf, costOf, income, outgo, policyUntil } from './gov.js';
 
 export const hasLobby = (w, G) => G?.isHost !== false || w.gv.lobby === 1;
@@ -53,8 +54,9 @@ export function proposal(w, q, v) {
   let why = '', reason = '', odds = { greedy: 80, hard: 12, good: 35 }[g.per] ?? 35;
   if (until) why = '시장이 이미 약속한 안건입니다.';
   else if (brokenPromise(w, k, v)) why = `‘${PROMISE[g.pr].n}’ 공약에 어긋납니다.`;
-  else if (k === 'tax' && w.lnk?.at?.tx) why = '비상세가 끝난 뒤 세금을 바꿀 수 있습니다.';
+  else if (k === 'tax' && (w.lnk?.fiscal?.tx || w.lnk?.at?.tx)) why = '비상세가 끝난 뒤 세금을 바꿀 수 있습니다.';
   else if (k === 'isle' && !up && (g.iu >= 55 || w.isl?.rt)) why = '폭동 위험이 커서 교도소 예산을 줄일 수 없습니다.';
+  else if (w.lnk?.fiscal?.phase === 'tight' && (q.budget && up || k === 'tax' && !up) && forecast(w, outgo(w) + (q.budget ? costOf(w, k, v) - costOf(w, k, q.v) : 0), income(w, k === 'tax' ? v : w.tax)).margin < 0) why = '시청 강도 피해로 긴축 중입니다. 금고가 안정되면 제안할 수 있습니다.';
   else if (q.budget && up && outgo(w) - costOf(w, k, q.v) + costOf(w, k, v) > w.tr + income(w)) why = '다음 월급날에 쓸 시 예산이 부족합니다.';
   else if (k === 'tax' && !up && w.tr < 700 && outgo(w) > income(w)) why = '시 금고가 비어 가서 세금을 더 내릴 수 없습니다.';
   if (g.per === 'good' && (welfare.includes(k) && up || k === 'tax' && !up || q.law && !trade.includes(k))) {

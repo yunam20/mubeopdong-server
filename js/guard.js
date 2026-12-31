@@ -55,6 +55,7 @@ export class Guard extends Brain {
     if (this.al > w.t && this.last) { if (!this.path || this.chase !== 1 || c.hunt && Math.random() < .15) { this.chase = 1; const [x, z] = this.last; if (!this.go(x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2), () => { this.chase = 0; this.last = null; this.wait = 2; this.look = rnd(6.28); }, 1) && !this.go(x, z, () => { this.last = null; }, 1)) { this.last = null; this.chase = 0; } } return; }
     this.foe = 0; this.chase = 0; if (c.fol) { const o = w.chars.get(c.fol), d = o && zone(o.z) === zone(c.z) ? w.dist(o, c) : 0; if (d > 3) { if (!this.path || Math.random() < .3) this.go(o.x + rnd(-1.6, 1.6), o.z + rnd(-1.6, 1.6), null, d > 6 ? 1 : 0); } else { this.path = null; if (Math.random() < .06) this.look = rnd(6.28); } return; }
     if (this.path) return; if ((this.wait -= .25) > 0) { if (Math.random() < .06) this.look = c.yw + rnd(-1.2, 1.2); return; }
+    if (HOOK.safetyRound?.(this)) return;
     const P = c.pat; if (P) { const q = P[this.pti++ % P.length]; this.go(q[0], q[1], () => { this.wait = rnd(2, 5); this.look = q[2] ?? c.yw; }) || (this.wait = 1); } else if (Math.hypot(c.x - c.home[0], c.z - c.home[1]) > 1.2) this.go(...c.home, () => { this.wait = 4; }) || (this.wait = 2); else this.wait = rnd(3, 7);
   }
   step(t, a, b) { // 쏠 수 있는 가까운 자리로 옮긴다. 엄폐물 곁을 좋아한다
