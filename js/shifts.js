@@ -2,7 +2,7 @@ import { PROPS, PROP, zone, rentOf, floorAt, money } from './data.js';
 import { doors } from './world.js';
 import { doorSpot, inner } from './doorway.js';
 import { HOOK, ACT, DONE, r2 } from './sim.js';
-import { BJOB } from './ai.js';
+import { BJOB, jobBrain } from './ai.js';
 import { on } from './links.js';
 import { business } from './rich.js';
 import { installDesks, validDesk, finishDesk, deskBias, planFlat } from './property.js';
@@ -49,6 +49,8 @@ function valid(w, q) {
   if (!q.level) return o.bot === 1 && r.maintenance >= q.m;
   return !o.bot && !o.owe && !o.il && !(o.ja > 0 || o.ko > 0) && (q.desk ? validDesk(w, q) : !r.desk && o.m >= payroll(w, o, q)) && !r.order && r.biz === q.level && !business(w, q.p).status;
 }
+
+HOOK.shiftActive = valid;
 
 function unassign(w, q, close, reason) {
   const r = w.pr[q.p];
@@ -145,6 +147,35 @@ DONE.shift = (w, c, { p, at }) => {
   HOOK.sig(w, 'shift', { c, by: o, q });
 };
 
+function workAt(B, w, c, q, path, back) {
+  B.job = 'shift';
+  B.shift = q;
+  if (q.started) return;
+  B.leg(q.x, q.z, () => {
+    if (B.job !== 'shift' || B.shift !== q) return;
+    if (!quiet(w, c) || !start(w, c, q)) return unassign(w, q, false, '현장을 확인하지 못해 다시 모집합니다.');
+    const [x, z, X, Z] = PROP[q.p].r;
+    B.face({ x: (x + X) / 2, z: (z + Z) / 2 });
+    if (back) w.say(c, '다시 일할 기회가 생겼네요.');
+    else if (q.desk && q.m > shiftWage(q.level)) w.say(c, `여긴 이용료 떼고도 ${money(q.m)}이나 남네요.`);
+  }, 0, {}, path);
+}
+on('resumeJobs', w => {
+  for (const q of openShifts(w)) {
+    const c = w.chars.get(q.worker);
+    if (!c?.bot || q.until <= w.t || !able(w, c) || !valid(w, q)) continue;
+    if (q.started ? c.pg?.k !== 'shift' || c.pg.a?.p !== q.p || c.pg.a?.at !== q.at || !atShift(w, c, q) : c.pg) continue;
+    const B = jobBrain(w, c);
+    if (!B) continue;
+    const path = q.started ? null : pathToShift(B, q);
+    if (q.started || path) workAt(B, w, c, q, path, HOOK.reentry?.(w, c));
+  }
+});
+function pathToShift(B, q) {
+  const path = B.route(q.x, q.z, {});
+  if (path?.length && !path.some(a => a.ent) && Math.hypot(path.at(-1).x - q.x, path.at(-1).z - q.z) <= 1.7) return path;
+}
+
 const regular = new Set(['citizen', 'hobo', 'hoboking', 'guard', 'miner', 'boxer', 'scient']);
 HOOK.shiftPlan = (B, w, c) => {
   if (B.job || B.path || B.company || B.escort || c.bgs || c.tk || c.hy || c.pcl || c.tfg || c._reply || B.dig !== undefined || B.own || B.hitB || c.hp < 58 || c.hu < 24 || w.laws.curfew || zone(c.z) || !ready(w, c)) return false;
@@ -162,19 +193,10 @@ HOOK.shiftPlan = (B, w, c) => {
   for (const q of list.sort((a, b) => score(a) - score(b))) {
     const d = Math.hypot(c.x - q.x, c.z - q.z);
     if (deskBias(w, c, q, eager) === Infinity || HOOK.avoids?.(w, c, w.chars.get(q.o)) || d > (eager ? 132 : q.level ? 110 : 85) || q.u - w.t < d / 3 + 9 || !valid(w, q) || HOOK.tense?.(w, q.x, q.z, 12, 8)) continue;
-    const path = B.route(q.x, q.z, {});
-    if (!path?.length || path.some(a => a.ent) || Math.hypot(path.at(-1).x - q.x, path.at(-1).z - q.z) > 1.7) continue;
+    const path = pathToShift(B, q);
+    if (!path) continue;
     claim(w, c, q);
-    B.job = 'shift';
-    B.shift = q;
-    B.leg(q.x, q.z, () => {
-      if (B.job !== 'shift' || B.shift !== q) return;
-      if (!quiet(w, c) || !start(w, c, q)) return unassign(w, q, false, '현장을 확인하지 못해 다시 모집합니다.');
-      const [x, z, X, Z] = PROP[q.p].r;
-      B.face({ x: (x + X) / 2, z: (z + Z) / 2 });
-      if (back) w.say(c, '다시 일할 기회가 생겼네요.');
-      else if (q.desk && q.m > shiftWage(q.level)) w.say(c, `여긴 이용료 떼고도 ${money(q.m)}이나 남네요.`);
-    }, 0, {}, path);
+    workAt(B, w, c, q, path, back);
     return true;
   }
   return false;

@@ -14,21 +14,24 @@ export const present = (w, c) => c && w.chars.get(c.id) === c && !(c.ko > 0 || c
 export const ready = (w, c) => present(w, c) && c.bot === 1 && c.ai?.c === c && !c.tmp && !c.pg && !c.sg && !c.hir && !c.ai.foe && !c.ai.raidP && !(c.stg > w.t || c.hot > w.t || c.wt > 0) && !['hands', 'cower', 'lie', 'kneel'].includes(c.em);
 export const within = (w, c, o, r) => zone(c.z) === zone(o.z) && Math.abs(c.y - o.y) < 2 && (c.x - o.x) ** 2 + (c.z - o.z) ** 2 < r * r && w.sees(c, o);
 export const quiet = (w, c) => !HOOK.tense?.(w, c.x, c.z, 14, 8);
+export const spareCash = c => Math.max(0, Math.floor(c.m) - 175);
 export const remember = (c, fields) => { c.diary = { ...c.diary, ...fields }; };
 
+const matches = (v, c) => v.id == null ? v.name === c.n : v.id === c.id && v.bi === (c.bi || 0) && v.gen === (c.gen || 0);
 export function followUp(w, c, h, kind, place = '') {
   if (h.bot || !local(c).name) return;
-  const check = (h.diary?.check || []).filter(v => v.name !== c.n && w.t - v.at < 720);
-  if (kind) check.unshift({ name: c.n, at: Math.floor(w.t), kind, place });
+  const check = (h.diary?.check || []).filter(v => !matches(v, c) && w.t - v.at < 720);
+  if (kind) check.unshift({ id: c.id, bi: c.bi || 0, gen: c.gen || 0, name: c.n, at: Math.floor(w.t), kind, place });
   remember(h, { check: check.slice(0, 4) });
 }
 
 const cared = new Set(['다친 걸 치료해 줌', '쓰러졌을 때 살려 줌', '감염을 고쳐 줌', '싸움에서 구해 줌']);
 export function shareMemory(w, h, f, why) {
   const good = cared.has(why), bad = why === '갑자기 때림';
-  if (!(good || bad) || !present(w, h) || !present(w, f) || !local(f).friend) return;
-  if (good && (h._hrt?.[f.id] > w.t - 54 || f._hb?.includes(h.id))) return;
+  if (!(good || bad) || !present(w, h) || !present(w, f)) return;
+  if (good && (HOOK.avoids?.(w, h, f) || h._hrt?.[f.id] > w.t - 54 || f._hb?.includes(h.id))) return;
   if (good) followUp(w, f, h, 'saved');
+  if (!local(f).friend) return;
   for (const b of w.chars.values()) {
     if (!friends(f, b) || !present(w, b) || b.tmp || b.j === 'addict') continue;
     if (!inView(w, b, f, 12, .05, false) || !inView(w, b, h, 12, .05, false)) continue;
@@ -44,9 +47,9 @@ export function shareMemory(w, h, f, why) {
 }
 
 function reunion(w, c, h) {
-  const list = h.diary.check, v = list.find(row => row.name === c.n);
+  const list = h.diary.check, v = list.find(row => matches(row, c));
   if (!v || w.t - v.at < 4) return;
-  if (w.t - v.at > 720) return followUp(w, c, h);
+  if (w.t - v.at > 720 || HOOK.avoids?.(w, h, c)) return followUp(w, c, h);
   if (!v.away) {
     if (w.dist(c, h) > 14 || zone(c.z) !== zone(h.z)) remember(h, { check: list.map(row => row === v ? { ...v, away: true } : row) });
     return;
@@ -83,6 +86,7 @@ export function observe(B) {
   for (const o of w.chars.values()) {
     if (!o.bot) {
       if (o.diary?.check?.length) reunion(w, c, o);
+      if (c.diary?.rescuer?.id === o.id) HOOK.thankRescuer?.(w, c, o);
       continue;
     }
     if (Math.abs(o.x - c.x) > 14 || Math.abs(o.z - c.z) > 14 || !notice(w, c, o)) continue;

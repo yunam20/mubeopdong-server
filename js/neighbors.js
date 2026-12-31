@@ -1,13 +1,13 @@
 import { WARE, JOBS, PROP, DAY_SECONDS, money, zone } from './data.js';
-import { ACT, HOOK, r2, hospFee, clinicBase } from './sim.js';
+import { ACT, HOOK, r2, inView, rnd, pick, hospFee, clinicBase } from './sim.js';
 import { on, setL } from './links.js';
 import { friends, local } from './locals.js';
-import { present, ready, quiet, within, remember } from './company.js';
+import { present, ready, quiet, within, remember, spareCash } from './company.js';
 import { shiftName } from './shiftdata.js';
 import { copay, pooled, eligible, gift, gifts, donateWhy, mealPrice, mealGuest, canFeed, cash } from './caredata.js';
 
 const day = DAY_SECONDS;
-const memory = (w, c, b) => c?.diary?.ties?.find(t => t.id === b?.id && t.n === b.n && t.at > w.t - day);
+const memory = (w, c, b) => c?.diary?.ties?.find(t => t.id === b?.id && (!b.bot || t.n === b.n) && t.at > w.t - day);
 HOOK.neighborTie = (w, c, b) => !c || !b || HOOK.avoids?.(w, c, b) ? 0 : memory(w, c, b)?.points || 0;
 function learn(w, c, b, k, m, giver, n) {
   if (!c || !b || c === b || c.tmp || b.tmp || c.zb || b.zb || !c.n || !b.n) return;
@@ -41,14 +41,68 @@ on('resettled', (w, { c }) => {
 });
 on('aided', (w, { c, by, k, m }) => {
   if (!by || c === by || !(m > 0)) return;
+  const personal = c.bot === 1 && !by.bot;
+  if (personal && (HOOK.avoids?.(w, by, c) || by._hrt?.[c.id] > w.t - 54 || c._hb?.includes(by.id))) return;
   bond(w, c, by, k, m, 2);
-  if (c.bot && !by.bot && (k === 'meal' || k === 'fund') && !(by._hrt?.[c.id] > w.t - 54 || c._hb?.includes(by.id))) {
+  if (personal && k === 'rescue' && c.bi && !c.tmp && !c.zb && !(c.diary?.repaidUntil > w.t)) {
+    remember(c, { rescuer: { id: by.id, at: Math.floor(w.t) } });
+  }
+  if (personal && (k === 'meal' || k === 'fund')) {
     HOOK.rel?.(w, by, c, 8, k === 'meal' ? '끼니를 챙겨 줌' : '진료비를 보태 줌');
   }
 });
 on('petitionSigned', (w, { c, by }) => {
   if (c && by && within(w, c, by, 6)) bond(w, by, c, 'sign', 0);
 });
+
+HOOK.friendGift = (w, c, f) => {
+  const funds = spareCash(f);
+  if (funds < mealPrice || f.hp < 65 || f.hu < 50 || HOOK.reentry?.(w, f)) return;
+  const choices = [];
+  if (c.hu < 55) choices.push(['핫도그', mealPrice, () => { c.hu += 45; }]);
+  if (funds >= WARE.pick.price) choices.push(['락픽 하나', WARE.pick.price, () => { c.inv.pick = (c.inv.pick || 0) + 1; }]);
+  if (funds >= 30) choices.push(['', Math.min(funds, 30 + Math.floor(rnd(70))), m => { c.m += m; }]);
+  if (funds >= WARE.med.price && !(c.inv.med >= 3)) choices.push(['구급상자', WARE.med.price, () => { c.inv.med = (c.inv.med || 0) + 1; }]);
+  if (!choices.length) return;
+  const [name, price, give] = pick(choices);
+  f.m -= price;
+  give(price);
+  remember(f, { giftUntil: w.t + 420 });
+  remember(c, { thanksUntil: w.t + 180 });
+  w.say(f, pick(['이거 가져가요', '받아요. 저번 일 답례예요', '남는 건데 쓸래요?']));
+  w.note(c, f.n + ' 님이 ' + (name || money(price)) + ' 줬습니다.', 'good');
+  return true;
+};
+
+HOOK.thankRescuer = (w, c, h) => {
+  const q = c.diary?.rescuer;
+  if (!q || q.id !== h.id || h.bot || !present(w, h)) return;
+  if (w.t - q.at >= day || HOOK.avoids?.(w, h, c) || h._hrt?.[c.id] >= q.at) return remember(c, { rescuer: null });
+  if (!q.away) {
+    if (w.t - q.at >= 4 && (zone(c.z) !== zone(h.z) || w.dist(c, h) > 14)) remember(c, { rescuer: { ...q, away: 1 } });
+    return;
+  }
+  if (w.t - q.at < 35 || h.hp >= 68 && h.hu >= 40 || c.diary.giftUntil > w.t || h.diary?.thanksUntil > w.t || !ready(w, c)) return;
+  const B = c.ai;
+  if (c.hp < 65 || c.hu < 50 || c.hc || c.ib || c.st || c._reply || B.job || B.patient || B.escort || B.opt?.shopping || B.company && B.company.other !== h ||
+      h.wt > 0 || h.hot > w.t || h.pg || h.hc || h.sg || h.ib || h.stg > w.t || HOOK.reentry?.(w, c)) return;
+  if (!inView(w, c, h, 3.5, .12, false) || !w.sees(h, c) || !w.reach(c, h) || !quiet(w, c) || HOOK.trust(w, h, c) < 5 || HOOK.fear(w, h, c) > 32) return;
+  const gap = h.hp < 68 && !(h.mcd > w.t) && eligible(w, h) ? Math.ceil(copay(w, h) - h.m) : 0;
+  const care = gap > 0 && gap <= gift && spareCash(c) >= gap;
+  if (!care && (h.hu >= 40 || h.diary?.mealPass || h.diary?.takeout || spareCash(c) < mealPrice)) return;
+  const amount = care ? gap : mealPrice;
+  c.m -= amount;
+  remember(c, { rescuer: null, repaidUntil: r2(w.t + day), giftUntil: r2(w.t + 420) });
+  remember(h, { thanksUntil: r2(w.t + 180) });
+  if (care) {
+    h.m += amount;
+    w.note(h, c.n + ' 님이 지난번 구조에 감사하며 진료비를 보탰습니다. +' + money(amount), 'good');
+  } else {
+    h.hu += 50;
+    w.snd('eat', h.x, h.z);
+    w.note(h, c.n + ' 님이 지난번 구조에 감사하며 핫도그를 건넸습니다. 포만감 +50', 'good');
+  }
+};
 
 function donate(w, c) {
   if (donateWhy(w, c)) return false;

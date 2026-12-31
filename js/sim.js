@@ -26,7 +26,22 @@ export function inView(w, n, c, R = 11, co = .3, hear = true) {
   if (d > r) return hear && d < 4.2 && (c.fl & 2) ? .5 : 0;
   return (-Math.sin(n.yw) * x - Math.cos(n.yw) * z) / d > co && w.sees(n, c) ? 1 - d / r * .55 : hear && d < 3.6 && (c.fl & 2) ? .5 : 0;
 }
-export const activeOfficer = (w, c) => w.cop(c) && !c.goneT && !c.zb && (!c.bot || c.bot === 1) && !w.busy(c) && !c.pf && !c.rd && !c.rol && !(c.dn > w.t || c.fz > w.t || c.stg > w.t);
+const canRespond = (w, c) => !c.goneT && !w.busy(c) && !c.pf && !c.rd && !c.rol && !(c.dn > w.t || c.fz > w.t || c.stg > w.t);
+export const activeOfficer = (w, c) => w.cop(c) && !c.zb && (!c.bot || c.bot === 1) && canRespond(w, c);
+export function officerSight(w, c, t, range = stars(t) >= 3 ? 90 : 28) {
+  if (!canRespond(w, c) || t.goneT || t.hid || t.gz || t.ko > 0 || t.ja > 0 || zone(c.z) !== zone(t.z)) return false;
+  const d = w.dist(c, t);
+  if (d >= range) return false;
+  if (!c.bot || d < 7 && stars(t) >= 2 && !(t.fl & 8) && w.ck >= 6 && w.ck <= 20 && !zone(c.z)) return w.sees(c, t);
+  const B = c.ai, p = B?.cid === t.id && B.trail;
+  if (p && !p.port && !p.corridor && w.t - p.t < 1.2 && w.dist(p, t) < 5 && d < 8 || B?.foe === t.id && d < 12) return w.sees(c, t);
+  return !!inView(w, c, t, range, .08, false);
+}
+export function reportPosition(w, t, p = t) {
+  if (!(t.wt > 0) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+  const at = p !== t && Number.isFinite(p.t) ? Math.min(w.t, p.t) : w.t;
+  if (!(t._radio?.at > at)) t._radio = { x: p.x, z: p.z, at };
+}
 
 export const DOWN = { c: 15, h: 10, z: 6 }, downT = (w, v) => v.zb || w.mb?.cr.includes(v.id) ? DOWN.z : v.hin ? DOWN.h : DOWN.c; // 쓰러져 있는 시간: 평소, 대금고 습격(목숨이 따로 있다), 경비와 달 보스
 export const WSEC = [0, 45, 90, 150], BAIL = [150, 150, 600, 2500], JSEC = [60, 75, 150, 240]; // 단계마다 숨어야 하는 시간, 보석금, 유치장 시간
@@ -344,10 +359,12 @@ export class World {
       for (const o of this.chars.values()) if (activeOfficer(this, o) && inView(this, o, c, 16, .1, false)) { seen = 1; break; }
       if (!seen) return;
     }
-    if (!seen) for (const w of this.chars.values()) if (w !== c && w.ko <= 0 && w.ja <= 0 && zone(w.z) === zone(c.z) && (this.cop(w) || armed(w)) && this.dist(w, c) < 16 && this.sees(w, c)) { seen = 1; break; }
+    if (!seen) for (const w of this.chars.values()) if (w !== c && (this.cop(w) || armed(w)) && officerSight(this, w, c, 16)) { seen = 1; break; }
     if (!seen) return HOOK.witness?.(this, c, why, sec, lv); const prior = c.wr, was = stars(c), L = Math.max(was, lv); if (!was) c._gdk = 0; if (lv > 2) c._gdk = !/^(경찰|경비) 살해$/.test(why) || was > 2 && !c._gdk ? 0 : 1; why = charge(c, why, HOOK.reportAt?.(c), lv >= was); if (lv >= was) c.wr = why; c.wl = L; c.wt = Math.max(was ? c.wt : 0, WSEC[lv]);
+    const located = !force?.issuer || officerSight(this, force.issuer, c, 28);
+    if (located) reportPosition(this, c, HOOK.reportAt?.(c) || c);
     if (!c.bot && !c.zb) {
-      disturbance(this, c, lv, was, HOOK.news, HOOK);
+      if (located) disturbance(this, c, lv, was, HOOK.news, HOOK);
       if (was && L === was && prior !== why && !(c._reasonT > this.t)) {
         c._reasonT = this.t + 6;
         this.note(c, `${why} 신고가 접수됐습니다. 수배 ${L}단계 유지`, 'bad');
@@ -355,8 +372,8 @@ export class World {
     }
     if (L > was) { this.emit('c', { n: '', m: `[수배 ${L}단계] ${c.n}: ${why}`, ch: 'want' }); this.note(c, `수배 ${L}단계: ${why}${L > 2 && !c._gdk && !c.bot && HOOK.isle ? '. 잡히면 교도소 섬으로 갑니다' : ''}`, 'bad'); this.snd('siren', c.x, c.z); }
   }
-  unwant(c) { c.wt = 0; c.wl = 0; c.wr = ''; c.ws = 0; }
-  eyed(c) { if (c.hid || c.gz) return 0; for (const o of this.chars.values()) if (o !== c && !o.goneT && o.ko <= 0 && o.ja <= 0 && zone(o.z) === zone(c.z) && (this.cop(o) || armed(o)) && this.dist(o, c) < 45 && this.sees(o, c)) return 1; return 0; } // 경찰이나 경비가 지금 보고 있나
+  unwant(c) { c._radio = null; c.wt = 0; c.wl = 0; c.wr = ''; c.ws = 0; }
+  eyed(c) { if (c.hid || c.gz) return 0; for (const o of this.chars.values()) if (o !== c && (this.cop(o) || armed(o)) && officerSight(this, o, c, o.bot === 1 && stars(c) < 3 ? 28 : 45)) return 1; return 0; } // 경찰이나 경비가 지금 보고 있나
   hurt(v, dmg, by, how = '', o = {}) { // o: hd 머리, f 밀리는 힘, yw 맞은 방향
     if (v.ko > 0 || tied(v) || v.brd || !this.allowForce(by, v, o.boom ? '' : o.w || by?.w)) return; if (!!v.pf !== !!by?.pf && by) return; dmg = HOOK.guard ? HOOK.guard(this, v, dmg, by, o) : dmg; if (dmg <= 0) return; const a = Math.min(v.ar, dmg * .6); v.ar -= a; v.hp -= dmg - a; if (v.hp <= 0 && this.forceLevel(by, v) === 1) v.hp = 1; heat(this, v); if (by && by !== v) { heat(this, by); v.hxb = by.id; v.hxT = this.t; v.hwp = o.w || by.w; by.hya = v.id; by.hyT = this.t; } if (v.pg) { v.pg = null; this.note(v, '맞아서 끊겼습니다.', 'bad'); } v.st = null; if (v.em) v.em = '';
     const yw = o.yw ?? (by ? Math.atan2(v.x - by.x, v.z - by.z) : 0), f = o.f ?? 0; this.emit('hurt', { id: v.id, by: by ? by.id : 0, ...(!v.bot && by && by !== v ? { how, ...(HOOK.hush?.(this, v, by) ? { anon: 1 } : {}) } : {}), d: Math.round(dmg), hd: o.hd ? 1 : 0, k: v.hp <= 0 ? 1 : 0, yw: r2(yw), f, x: r2(by ? by.x : v.x), z: r2(by ? by.z : v.z) });
@@ -435,7 +452,7 @@ export class World {
       if (c.kx || c.kz) { if (this.slide(c, c.kx, c.kz, dt, R, TALL)) { c.kx *= .5; c.kz *= .5; } delete c.hitw; delete c.nx; delete c.nz; const k = Math.exp(-dt * 8); c.kx *= k; c.kz *= k; if (Math.abs(c.kx) + Math.abs(c.kz) < .1) c.kx = c.kz = 0; }
       if (!c.bot) this.watch(c);
       if (c.par && this.t > c.par.u) { c.par = null; this.note(c, '배달 시간이 지났습니다.', 'bad'); }
-      if (c.pg) { const p = c.pg; if (p.k === 'arrest' && !canCuff(this, c, this.chars.get(p.a))) {
+      if (c.pg) { const p = c.pg; if (Object.hasOwn(holds, p.k) && !validHold(this, c, p)) {
         c.pg = null;
         if (!c.bot) this.note(c, '대상을 놓쳐 체포를 중단했습니다.', 'bad');
       } else if (doorWork.has(p.k) && !nearDoor(this, c, p.a)) {
@@ -485,7 +502,7 @@ export class World {
   watch(c) { // 경찰이 보고 있을 때만 걸리는 법들
     if (this.gov(c) || c.wt > 0 || this.t - (c.lwT || 0) < .5) return; c.lwT = this.t; const L = this.laws; let why = '';
     if (L.gun && !HOOK.defending?.(this, c) && WEAPONS[c.w]?.gun && !(c.lic > this.t) && outside(c.x, c.z)) why = '길거리 총기 소지'; else if (L.jump && c.fl & 4) why = '점프'; else if (L.run && c.fl & 2) why = '경찰 앞에서 뛰기'; else if (L.dance && c.em === 'dance' && BLD_AT(c.x, c.z)?.id !== 'bar') why = '술집 밖에서 춤추기'; else if (L.curfew && !ugz(c.z) && outside(c.x, c.z)) why = '통행금지 위반';
-    if (why) for (const w of this.chars.values()) if (this.cop(w) && !w.goneT && w.ko <= 0 && w.ja <= 0 && zone(w.z) === zone(c.z) && this.dist(w, c) < 13 && this.sees(w, c)) { if (!c.bot && !(c.lwU && this.t > c.lwU[1] && this.t < c.lwU[1] + 12 && c.lwU[0] === why)) { if (!c.lwU || c.lwU[0] !== why || this.t > c.lwU[1]) { c.lwU = [why, this.t + 6]; const m = { '길거리 총기 소지': '총 집어넣으세요', '통행금지 위반': '건물로 들어가세요' }[why] || '그만하세요'; if (w.bot) this.say(w, m + '!', 'yell'); this.note(c, `경찰이 보고 있습니다. 6초 안에 ${m}. 안 그러면 수배됩니다.`, 'bad'); this.emit('snd', { n: 'notice', to: c.id }); } return; } c.lwU = null; this.crime(c, why, 60, 1); return; }
+    if (why) for (const w of this.chars.values()) if (this.cop(w) && officerSight(this, w, c, 13)) { if (!c.bot && !(c.lwU && this.t > c.lwU[1] && this.t < c.lwU[1] + 12 && c.lwU[0] === why)) { if (!c.lwU || c.lwU[0] !== why || this.t > c.lwU[1]) { c.lwU = [why, this.t + 6]; const m = { '길거리 총기 소지': '총 집어넣으세요', '통행금지 위반': '건물로 들어가세요' }[why] || '그만하세요'; if (w.bot) this.say(w, m + '!', 'yell'); this.note(c, `경찰이 보고 있습니다. 6초 안에 ${m}. 안 그러면 수배됩니다.`, 'bad'); this.emit('snd', { n: 'notice', to: c.id }); } return; } c.lwU = null; this.crime(c, why, 60, 1); return; }
   }
   payday() {
     this.pay = 60; let sum = 0;
@@ -577,7 +594,16 @@ export function nearDoor(w, c, i, exit = false) {
   return false;
 }
 export const nearEnt = (w, c, id, r = 4.5) => { const e = w.ents.get(id); return e && Math.hypot(e.x - c.x, e.z - c.z) < r + dims(e)[0] / 2 && Math.abs(e.y - c.y) < 4 ? e : null; };
-const canCuff = (w, c, t) => t && t !== c && t.ko <= 0 && w.cop(c) && t.wt > 0 && !(t.ja > 0) && w.dist(c, t) < 3.4 && Math.abs(c.y - t.y) < 1.8 && w.reach(c, t);
+export const canHold = (w, c, t, range, detained = false) => t && t !== c && canRespond(w, c) && !t.goneT && !t.hid && !t.gz && !(t.ko > 0 || t.cg || !detained && t.ja > 0) &&
+  zone(c.z) === zone(t.z) && w.dist(c, t) < range && Math.abs(c.y - t.y) < 1.8 && w.reach(c, t) && w.sees(c, t);
+const canCuff = (w, c, t) => t?.wt > 0 && w.cop(c) && canHold(w, c, t, 3.4);
+const holds = {
+  arrest: canCuff,
+  lkgrab: (w, c, t) => HOOK.canGrab?.(w, c, t),
+  gjgrab: (w, c, t) => HOOK.guardHold?.(w, c, t),
+  vnb: (w, c, t) => HOOK.canNab?.(w, c, t)
+};
+const validHold = (w, c, p, t = w.chars.get(p.a)) => holds[p.k](w, c, t);
 export function arrestTimers(w) {
   let times;
   for (const c of w.chars.values()) {
@@ -585,7 +611,7 @@ export function arrestTimers(w) {
     if (!p || c.ko > 0 || (p.k !== 'arrest' && p.k !== 'lkgrab')) continue;
     const t = w.chars.get(p.a);
     if (!t || t.bot || t.ko > 0 || t.ja > 0) continue;
-    if (p.k === 'arrest' ? !canCuff(w, c, t) : c.j !== 'guard' || !(t.lnk?.ae > w.t) || t.vh || w.dist(c, t) >= 2.8) continue;
+    if (!validHold(w, c, p, t)) continue;
     const left = Math.ceil((p.d - p.e) * 10 - 1e-8);
     if (left > 0) { times ||= {}; times[t.id] = Math.min(times[t.id] ?? Infinity, left); }
   }
@@ -720,7 +746,7 @@ export const ACT = {
       return;
     }
     if (w.t - (c.wnT ?? -9) <= 5) return;
-    c.wnT = w.t; w.crime(t, clean(why, 30) || '그냥 수상함', 90, 1);
+    c.wnT = w.t; w.crime(t, clean(why, 30) || '그냥 수상함', 90, { issuer: c });
   },
   warrant(w, c, pid) { if (!w.cop(c) || !w.pr[pid]?.o) return; const ok = () => { w.pr[pid].w = r2(w.t + 100); w.emit('c', { n: '', m: `[영장] ${PROP[pid].n} 수색 영장 발부 (${c.n})`, ch: 'want' }); const o = w.chars.get(w.pr[pid].o); w.note(o, `${PROP[pid].n}에 수색 영장이 나왔습니다!`, 'bad'); }; if (c.j === 'chief' || !w.count('mayor') && !w.count('chief') || Math.random() < .75) ok(); else w.note(c, '시장이 영장을 거절했습니다. 다시 신청해 보세요.', 'bad'); },
   bail(w, c) { const p = BAIL[c.jl || 0]; if (c.ja > 0 && spend(w, c, p)) { c.ja = .01; w.tr += p; } },

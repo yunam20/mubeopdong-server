@@ -1,10 +1,10 @@
 // 총소리와 쓰러진 사람: 가까우면 성격대로 달아나거나 웅크리고, 멀면 멈춰 돌아본다. 조용해지면 몇 명이 둘러서서 웅성거린다
 // 자꾸 겪으면 무뎌진다. 투기장, 사격장, 소리 안 나는 무기는 빼고, 신고와 수배 규칙은 건드리지 않는다
 import { WEAPONS, GJ, zone, josa } from './data.js';
-import { World, HOOK, rnd, pick } from './sim.js';
+import { World, HOOK, inView, rnd, pick } from './sim.js';
 import { BJOB, Brain, hotB } from './ai.js';
 import { openAt } from './play4.js';
-import { alarm, release } from './company.js';
+import { alarm, present, release } from './company.js';
 import { local } from './locals.js';
 import { tempOf } from './talkdata.js';
 import { able, away, set, danger, mate, armOf } from './react.js';
@@ -22,7 +22,16 @@ HOOK.tense = (w, x, z, r = 25, s = 25) => list(w).find(d => w.t - d.t < s && zon
 { const o = World.prototype.emit; World.prototype.emit = function (t, e) {
   if (t === 'f') { const c = this.chars.get(e.id), g = c && WEAPONS[e.w]; if (g?.gun && !g.quiet && !g.toy && !c.pf && !c.rg && !c.hin && !c.brd) mark(this, c.x, c.z, 1, c); }
   else if (t === 'boom') mark(this, e.x, e.z, 2, null);
-  else if (t === 'ko') { const v = this.chars.get(e.id), by = this.chars.get(e.by); if (v && !v.pf && !v.hin && !v.brd && !v.zb && v.j !== 'addict' && zone(v.z) < 2) { const S = []; if (by) for (const b of this.chars.values()) if (b.bot === 1 && b !== v && b !== by && up(b) && H(b, v.x, v.z) < 16 && zone(b.z) === zone(v.z) && this.sees(b, by) && this.sees(b, v)) S.push(b.id); mark(this, v.x, v.z, 3, by, { v: v.id, vn: v.n, bx: v.x, bz: v.z, kn: e.bn === '누군가' ? '' : e.bn, cop: by && this.cop(by) ? 1 : 0, just: by && HOOK.defending?.(this, by) ? 1 : 0, sw: S, mur: 0, doc: 0 }); } }
+  else if (t === 'ko') {
+    const v = this.chars.get(e.id), by = this.chars.get(e.by);
+    if (v && !v.pf && !v.hin && !v.brd && !v.zb && v.j !== 'addict' && zone(v.z) < 2) {
+      const S = [];
+      if (by && by !== v && e.bn === by.n && e.bn !== '누군가') for (const b of this.chars.values()) {
+        if (b.bot === 1 && b !== v && b !== by && present(this, b) && inView(this, b, v, 15, .05, false) && inView(this, b, by, 15, .05, false)) S.push(b.id);
+      }
+      mark(this, v.x, v.z, 3, by, { v: v.id, by: by?.id || 0, bx: v.x, bz: v.z, kn: S.length ? e.bn : '', cop: by && this.cop(by) ? 1 : 0, just: by && HOOK.defending?.(this, by) ? 1 : 0, sw: S, mur: 0, doc: 0, G: null, hsh: 0 });
+    }
+  }
   return o.call(this, t, e);
 }; }
 
@@ -54,21 +63,43 @@ BJOB.psee = (B, w, c) => { const d = D0(w, B); if (!d || w.t > B.pu || w.t - d.t
 
 // 조용해진 뒤: 쓰러진 자리에서 몇 걸음 떨어져 서서 수군거린다. 본 사람이 있으면 누가 그랬는지 이름이 나온다
 const TALK = {
-  seen: (n, v) => [[`${josa(n, '이')} 그랬어. 내가 봤어`, '조용히 말해. 아직 근처에 있을지도 몰라', '난 못 본 걸로 할래'], [`방금 ${n} 맞지?`, '맞아. 바로 옆에서 봤어', '어디로 갔는데?'], [`${v} 쓰러진 거야?`, `어. ${josa(n, '이')} 그랬대`, '무슨 일 있었나 보네'], ['누가 그랬어?', `${n}. 얼굴 똑똑히 봤어`, '당분간 피해 다녀야겠다']],
-  cop: (n, v) => [['경찰이 쏜 거야?', `어. ${v} 수배 중이었나 봐`, '그래도 길 한가운데서...'], [`${v} 잡으려다 그랬대`, '총까지 쏠 일이었나', '가까이 가지 마']],
-  just: (n, v) => [[`먼저 덤빈 건 ${josa(v, '이')}야`, '나도 봤어. 어쩔 수 없었지', '그래도 무섭다'], [`${v} 쪽에서 먼저 그랬지?`, '응. 상대를 잘못 골랐어']],
-  none: (n, v) => [['누구 짓이야?', '못 봤어. 소리만 들었어', '빨리 여기서 뜨자'], [`${v} 아니야? 아까까지 멀쩡했는데`, '쏜 사람 본 사람 없어요?', '봤어도 말 안 하지'], ['무슨 일이에요?', '나도 방금 왔어요', '경찰은 불렀대요?']],
+  seen: n => [[`내가 봤어. ${josa(n, '이')} 그랬어`, '조용히 말해. 아직 근처에 있을지도 몰라'], [`방금 ${josa(n, '이')} 그랬어`, '확실해?', '응. 내가 봤어'], [`내가 본 건 ${josa(n, '이')} 쓰러뜨리는 데까지야`, '그 전에 무슨 일 있었던 걸까?']],
+  cop: () => [['경찰이랑 무슨 일이 있었나 봐', '괜히 가까이 가지 말자'], ['아까 경찰이 여기 있었어', '다친 사람은 괜찮으려나?']],
+  just: () => [['누가 먼저 시작했는지는 모르겠어', '그만하길 다행이다'], ['눈앞에서 저러니까 무섭더라', '여긴 그만 뜨자']],
+  none: () => [['무슨 일 있었어요?', '저도 잘 모르겠어요', '다친 사람은 없대요?'], ['여기 무슨 일이에요?', '글쎄요. 섣불리 말하기가 좀…'], ['누가 쓰러졌다던데요', '도움이 필요할까요?']],
 };
 function gather(w, d) {
-  const v = w.chars.get(d.v), by = w.chars.get(d.by), L = [...w.chars.values()].filter(b => able(b) && !w.cop(b) && !(by && b.id === by.id) && b.id !== d.v && zone(b.z) === zone(d.bz) && H(b, d.bx, d.bz) < 30 && !(numb(w, b).n > 4 && Math.random() < .6)).sort((a, b) => H(a, d.bx, d.bz) - H(b, d.bx, d.bz));
+  const v = w.chars.get(d.v), by = w.chars.get(d.by), L = [...w.chars.values()].filter(b => able(b) && !w.cop(b) && !(by && b.id === by.id) && b.id !== d.v && zone(b.z) === zone(d.bz) && H(b, d.bx, d.bz) < 30 && !(numb(w, b).n > 4 && Math.random() < .6)).sort((a, b) => Number(d.sw.includes(b.id)) - Number(d.sw.includes(a.id)) || H(a, d.bx, d.bz) - H(b, d.bx, d.bz));
   const doc = L.find(b => b.j === 'medic'); if (doc && v?.ko > 3 && !v.hlp) { const a = yawTo({ x: d.bx, z: d.bz }, doc); set(doc.ai, 'pfix', { pd: d.id, pv: d.v, pk: 0, pu: w.t + 9 }); if (!doc.ai.go(d.bx - Math.sin(a) * .95, d.bz - Math.cos(a) * .95, null, 1)) end(doc.ai); L.splice(L.indexOf(doc), 1); }
   const n = 2 + Math.floor(rnd(3)), G = [], a0 = rnd(6.28); for (const b of L) { if (G.length >= n) break; const a = a0 + G.length * (1.1 + rnd(.5)), r = rnd(3.4, 4.8), q = openAt(w, d.bx + Math.sin(a) * r, d.bz + Math.cos(a) * r, 1.2, .4); if (!q || !w.clear(q[0], 1.4, q[1], d.bx, 1, d.bz, 'wall', .4)) continue; set(b.ai, 'psee', { pd: d.id, pu: w.t + rnd(14, 20) }); if (b.ai.go(q[0], q[1], null)) G.push(b); else end(b.ai); }
   if (G.length > 1) { d.G = G.map(b => b.id); d.gu = w.t + 16; }
 }
 function murmur(w, d) { // 둘 이상 모이면 말을 꺼낸다
-  const G = d.G.map(i => w.chars.get(i)).filter(b => b?.ai?.job === 'psee'), here = G.filter(b => !b.ai.path && H(b, d.bx, d.bz) < 7); if (w.t > d.gu || G.length < 2) { if (here.length < 2) d.G = null; if (!d.G) return; } if (here.length < 2) return; d.G = null;
-  const saw = here.filter(b => d.sw?.includes(b.id)), k = !d.kn || !saw.length ? 'none' : d.cop ? 'cop' : d.just ? 'just' : 'seen', T = pick(TALK[k](d.kn, d.vn)), S = saw[0] || here[0], o = here.find(b => b !== S), sp = k === 'none' || k !== 'just' && !T[0].includes('내가 봤어') ? [o, S] : [S, o]; for (const b of G) b.ai.pu = Math.max(b.ai.pu, w.t + 4 + T.length * 2.8);
-  T.forEach((m, i) => w.later(.8 + i * 2.7, () => { const b = sp[i % 2], s = w.chars.get(d.by); if (d.hsh || b.ai?.job !== 'psee' || sp[1 - i % 2].ai?.job !== 'psee') return; if (i && s && !s.bot && up(s) && k === 'seen' && H(s, d.bx, d.bz) < 9 && w.sees(b, s)) { d.hsh = 1; w.say(b, pick(['쉿. 저기 있어', '...이쪽 본다. 가자'])); for (const g of G) w.later(rnd(.6, 1.6), () => { if (g.ai?.job === 'psee') { end(g.ai, 0); g.ai.roam(); } }); return; } w.say(b, m); })); // 쏜 사람이 가까이 오면 입을 다물고 흩어진다
+  const G = d.G.map(i => w.chars.get(i)).filter(b => b?.ai?.job === 'psee' && b.ai.pd === d.id && present(w, b));
+  const here = G.filter(b => !b.ai.path && H(b, d.bx, d.bz) < 7);
+  if (here.length < 2) {
+    if (w.t > d.gu || G.length < 2) d.G = null;
+    return;
+  }
+  const saw = here.find(b => d.sw.includes(b.id));
+  if (!saw && w.t < d.gu && G.some(b => d.sw.includes(b.id))) return;
+  d.G = null;
+  const k = !d.kn || !saw ? 'none' : d.cop ? 'cop' : d.just ? 'just' : 'seen', T = pick(TALK[k](d.kn));
+  const S = saw || here[0], o = here.find(b => b !== S), sp = [S, o], event = d.n;
+  for (const b of G) b.ai.pu = Math.max(b.ai.pu, w.t + 4 + T.length * 2.8);
+  let turn = 0;
+  T.forEach((m, i) => w.later(.8 + i * 2.7, () => {
+    if (turn !== i || d.n !== event || d.hsh || sp.some(b => !present(w, b) || b.ai?.job !== 'psee' || b.ai.pd !== d.id) || !w.sees(S, o) || w.dist(S, o) > 10) return;
+    const b = sp[i % 2], s = w.chars.get(d.by);
+    if (s && !s.bot && up(s) && k === 'seen' && H(s, d.bx, d.bz) < 9 && w.sees(b, s)) {
+      d.hsh = 1;
+      w.say(b, pick(['쉿. 저기 있어', '…이쪽 본다. 가자']));
+      for (const g of G) w.later(rnd(.6, 1.6), () => { if (g.ai?.job === 'psee' && g.ai.pd === d.id) { end(g.ai, 0); g.ai.roam(); } });
+      return;
+    }
+    w.say(b, m);
+    turn++;
+  }));
 }
 function witness(w, d) { // 눈으로 본 사람은 조금 무서워한다. 막으려고 싸운 것이면 아니다
   const by = w.chars.get(d.by); if (!by || by.bot || d.just || d.cop) return; for (const id of (d.sw || []).slice(0, 4)) { const b = w.chars.get(id); if (b && b.id !== d.v && !mate(w, b, by)) HOOK.rel?.(w, by, b, -2, '', 6); }

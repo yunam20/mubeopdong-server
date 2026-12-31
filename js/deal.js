@@ -2,6 +2,7 @@
 import { AREAS, ENTS, GANGK, GJ, HIREP, JOBS, PLAZA, PROPS, PROP, WARES, WEAPONS, lvOf, money, josa, zone } from './data.js';
 import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, touchChar, inRect, homeMate, jobStop } from './sim.js';
 import { local, friends } from './locals.js';
+import { streetNews, shaken, pastime } from './streetvoice.js';
 import { decline, request, saleIssue, salePaid } from './customers.js';
 import { attention, release, engaged, ready, remember, within, quiet, present, nearName } from './company.js';
 import { BJOB } from './ai.js';
@@ -191,18 +192,21 @@ function smallTalk(w, a, b) {
   const p = local(a), q = local(b);
   if (a.hp < 65 && b.j !== 'medic') return ['', '여기 근처에 의사 봤어요?', '상처 좀 봐요. 혼자 걸을 수 있겠어요?'];
   if (a.hu < 45) return ['', '배에서 소리 나는 거 들려요?', b.hu < 45 ? '제 배에서 난 줄 알았어요. 같이 뭐 좀 먹을까요?' : b.j === 'cook' ? '빈속에 그렇게 다니면 쓰나. 끼니부터 챙겨요' : '광장 가는 길이면 수레에서 뭐라도 먹어요'];
-  if (a.ai.worry?.until > w.t) return ['', '아까 저쪽에서 난 소리 들었어요?', b.ai.worry?.until > w.t ? '네. 방금도 그쪽 피해서 왔어요' : '못 들었는데… 괜찮아요?'];
+  const worry = shaken(w, a, b);
+  if (worry) return worry;
   if (friends(a, b) && a.diary?.met == null) return ['', p.first, p.reply];
-  if (a.ai.fk?.k === 'chess' && b.ai.fk?.k === 'chess') return ['', '방금 거 한 수만 물려 주면 안 될까?', '아까도 한 번 물려 줬잖아'];
-  if (a.ai.fk?.k === 'line' && b.ai.fk?.k === 'line') return ['', '여기 뒤에 서면 되는 거죠?', '네, 근데 우리 앞에서 다 팔릴 것 같아요'];
-  if (friends(a, b) && w.t - (a.diary?.met ?? -999) < 240) return ['', '어? 우리 아까도 마주쳤는데', b.ai.path ? '나도 이쪽에 볼일이 있거든' : '오늘은 동선이 겹치네. 이따 또 보자'];
+  const report = streetNews(w, a, b);
+  if (report) return report;
+  if (a.ai.fk?.k === 'chess' && b.ai.fk?.k === 'chess') return ['', '한 수만 물려 달라면 봐주실 거예요?', '한 수만요. 두 번은 안 돼요'];
+  if (a.ai.fk?.k === 'line' && b.ai.fk?.k === 'line') return ['', '뭐 드실지 정하셨어요?', '앞사람 시키는 거 보고 고르려고요'];
+  if (friends(a, b) && w.t - (a.diary?.met ?? -999) < 240) return ['', '어? 우리 아까도 마주쳤는데', b.ai.path ? '나도 이쪽에 볼일이 있거든' : '오늘 가는 데마다 만나네. 이따 또 보자'];
   if (w.wx === 'rain' && !a._rainTalk && !b._rainTalk) {
     a._rainTalk = b._rainTalk = true;
     return ['', '비가 금방 그칠 줄 알았는데', '저는 양말까지 다 젖었어요'];
   }
   if (q.story && !(b._storyT > w.t) && (friends(a, b) || q.social >= 2 && Math.random() < .32)) {
     b._storyT = w.t + 500;
-    return ['', '요즘은 쉬는 날에 뭐 해요?', q.story, '거기가 그렇게 좋아요?', q.why];
+    return pastime(w, b, q);
   }
   return TK.gossip?.(w, a, b) || fresh(w, TALKS, t => (t[0] === a.j || !t[0]) && (!TK.fits || TK.fits(w, a, b, t)));
 }
@@ -239,6 +243,7 @@ function talk2(w, a, b) {
   turns.forEach((s, i) => w.later(s, () => {
     if (turn !== i || a.ai?.company !== u || b.ai?.company !== v) return;
     if (!idle(a) || !idle(b) || !engaged(a.ai) || !engaged(b.ai) || !within(w, a, b, 5.5) || !w.sees(b, a) || !quiet(w, a) || !quiet(w, b) || !ready(w, a) || !ready(w, b)) return release(a.ai);
+    if (t.current && !t.current(!i)) return release(a.ai);
     turn++;
     (TK.free || (f => f()))(() => w.say(i % 2 ? b : a, t[i + 1]));
     if (known && i === 1) for (const c of [a, b]) remember(c, { met: Math.floor(w.t) });

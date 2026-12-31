@@ -1,6 +1,6 @@
 // 정부: 선거와 공약, 시 예산, 지지율, 영장 결재, 경찰에게 내리는 지시, 사면, 시장의 횡령
 import { PROPS, PROP, JOBS, LAWS, ENTS, GJ, WEAPONS, money, josa, zone } from './data.js';
-import { World, ACT, DONE, HOOK, taxablePay, rnd, pick, r2, num, spend, jobStop, stars, inRect } from './sim.js';
+import { World, ACT, DONE, HOOK, officerSight, reportPosition, taxablePay, rnd, pick, r2, num, spend, jobStop, stars, inRect } from './sim.js';
 import { ask, DEAL } from './deal.js';
 import { BJOB } from './ai.js';
 import { HOSTILE, squad } from './guard.js';
@@ -249,7 +249,7 @@ const insideWanted = (w, pid, id) => {
   const t = w.chars.get(id);
   return t && t.wt > 0 && up(t) && !t.goneT && inRect(PROP[pid].r, t.x, t.z);
 };
-const witnessed = (w, c, pid, t) => t !== c && insideWanted(w, pid, t.id) && !t.hid && !t.gz && !t.hin && zone(c.z) === zone(t.z) && w.dist(c, t) < (stars(t) > 2 ? 90 : 28) && w.sees(c, t);
+const witnessed = (w, c, pid, t) => t !== c && insideWanted(w, pid, t.id) && !t.hin && officerSight(w, c, t);
 const currentWarrant = (w, q, c) => !!w.pr[q.p].o && (!q.owner || w.pr[q.p].o === q.owner) && c && !c.goneT && w.cop(c) && (!q.target || up(c) && insideWanted(w, q.p, q.target));
 const proof = (w, c, pid) => { const o = w.chars.get(w.pr[pid].o); if (o?.wt > 0) return [2, '집주인이 수배 중']; if (all(w).some(t => witnessed(w, c, pid, t))) return [2, '건물 안에서 수배자를 목격함']; const y = near(w, c, pid), q = c.scn?.[pid]; if (!y && q?.n && w.t - q.t < 240 && w.laws.printer) return [2, `계량기가 빨리 돎 (기계 ${q.n}대쯤)`]; return y ? [2, y] : c.tip?.p === pid ? [2, '주민 신고가 들어옴'] : [0, '증거 없음']; };
 const judge = (w, by, owner, not) => { const ok = c => up(c) && !c.goneT && !c.zb && c.id !== by && c.id !== owner && c.id !== not && !c.hin, L = all(w); return L.find(c => c.j === 'mayor' && ok(c)) || L.find(c => c.j === 'chief' && ok(c)) || null; };
@@ -295,7 +295,8 @@ ACT.cmd = (w, c, k, id) => {
       if (t?.bot && !t.zb && !w.gov(t) && !(t.wt > 0)) w.note(c, '이미 수배된 봇만 추적할 수 있습니다.');
       return;
     }
-    if (!(t.wt > 0)) w.crime(t, `${N} 지시`, 90, 1);
+    if (!(t.wt > 0)) w.crime(t, `${N} 지시`, 90, { issuer: c });
+    else if (officerSight(w, c, t, 28)) reportPosition(w, t);
     if (!(t.wt > 0)) return w.note(c, `${t.n} 님은 지금 잡을 수 없습니다.`, 'bad');
   }
   c.cmT = w.t; const C = folk(w).filter(b => w.cop(b) && b !== c), L = C.filter(free); let n = L.length; g.od = k === 'off' ? null : { k, by: c.id, bn: c.n, u: r2(w.t + CMDS), t: t?.id || 0, n: t?.n || '' }; for (const b of L) { b.ai.job = b.ai.ugPatrol = b.ai.on = b.ai.path = null; b.ai.wait = 0; }
@@ -305,11 +306,24 @@ ACT.cmd = (w, c, k, id) => {
 };
 function staff(w) { const o = order2(w); if (o) all(w).filter(b => w.cop(b) && b.id !== o.by && free(b)).forEach((b, i) => { if (b.ai.job !== 'duty') { b.ai.job = 'duty'; b.ai.ugPatrol = b.ai.on = b.ai.path = null; b.st = null; b.em = ''; } b.ai.di = i; }); }
 BJOB.duty = (B, w, c) => {
-  const o = order2(w); if (!o || !w.cop(c)) { B.job = null; B.wait = 1; if (!(c.wt > 0)) c.w = 'hand'; return; }
-  if (o.k === 'get') { const t = w.chars.get(o.t); if (!t || t.ja > 0 || !(t.wt > 0)) { w.gv.od = null; B.job = null; return; } if (t.ko <= 0 && (!B.path || Math.random() < .2)) B.go(t.x + rnd(-1, 1), t.z + rnd(-1, 1), null, 1) || (B.wait = 1); return; }
+  const o = order2(w); if (!o || !w.cop(c)) { B.assignment = B.job = B.path = B.on = null; B.wait = 1; if (!(c.wt > 0)) c.w = 'hand'; return; }
+  if (o.k === 'get') {
+    const t = w.chars.get(o.t);
+    if (!t || t.ja > 0 || !(t.wt > 0) || t.ko > 0 || t.goneT) { w.gv.od = null; B.job = B.path = B.on = null; return; }
+    if (B.assignment?.order !== o) B.assignment = { order: o };
+    const lead = t._radio;
+    B.sweep(B.assignment, lead && w.t - lead.at < 45 ? lead : null);
+    return;
+  }
   if (o.k === 'me') {
     const m = w.chars.get(o.by); if (!m || m.ja > 0) { w.gv.od = null; return; } if (m.ko > 0) { B.path = null; return; } const e = [w.t - (m.hxT ?? -99) < 8 && w.chars.get(m.hxb)].find(e => e && e !== c && up(e) && !w.gov(e) && zone(e.z) === zone(c.z) && w.dist(e, c) < 26);
-    if (e) { w.crime(e, '공무원 폭행', 120, 1); c.w = c.inv.smg ? 'smg' : 'pistol'; c.am[c.w] = 50; B.foe = e.id; B.foeT = w.t + 9; return; } const d = zone(m.z) === zone(c.z) ? w.dist(m, c) : 99; if (d > 2.8) { if (!B.path || Math.random() < .35) B.go(m.x + rnd(-1.6, 1.6), m.z + rnd(-1.6, 1.6), null, d > 6 ? 1 : 0); } else { B.path = null; if (Math.random() < .08) B.look = rnd(6.28); } return;
+    if (e) {
+      if (m._protectedAt !== m.hxT) { m._protectedAt = m.hxT; w.crime(e, '공무원 폭행', 120, { issuer: c }); }
+      if (officerSight(w, c, e, 26)) {
+        c.w = c.inv.smg ? 'smg' : 'pistol'; c.am[c.w] = 50; B.foe = e.id; B.foeT = w.t + 9; return;
+      }
+    }
+    const d = zone(m.z) === zone(c.z) ? w.dist(m, c) : 99; if (d > 2.8) { if (!B.path || Math.random() < .35) B.go(m.x + rnd(-1.6, 1.6), m.z + rnd(-1.6, 1.6), null, d > 6 ? 1 : 0); } else { B.path = null; if (Math.random() < .08) B.look = rnd(6.28); } return;
   }
   const [X, Z] = CAT[o.k], a = (B.di || 0) * 2.1 + .6, h = B.dp?.[0] === o.k + o.u ? B.dp[1] : (B.dp = [o.k + o.u, openAt(w, X + Math.sin(a) * 3.4, Z + Math.cos(a) * 1.8, 4) || [X, Z]])[1]; if (B.path) return; if (Math.hypot(c.x - h[0], c.z - h[1]) > 1.4) B.go(h[0], h[1], () => { B.look = Math.atan2(-(c.x - X), -(c.z - Z)) + rnd(-.6, .6); }, 1) || (B.dp = null); else if (Math.random() < .05) B.look = rnd(6.28);
 };

@@ -4,6 +4,7 @@ import { BJOB } from './ai.js';
 import { doors } from './world.js';
 import { local, friends } from './locals.js';
 import { ready, present, within, release, quiet, attention, followUp } from './company.js';
+import { mealOrders } from './mealdata.js';
 
 const free = (w, c) => ready(w, c) && !c.ai.job && !c.ai.hitB && !c.ai.own && c.ai.dig === undefined && !(c.ai.path && c.ai.run) && !c.pg && !c.hdb && !c.tk && !c.hy && !c.tfg && quiet(w, c);
 const dist = (c, x, z) => Math.hypot(c.x - x, c.z - z);
@@ -87,7 +88,11 @@ export function onTheWay(B, h, m) {
 }
 
 const staff = new Set(['cook', 'gundealer', 'mayor', 'guard', 'medic', 'hitman', 'miner', 'addict']);
-export function guide(w, c, h, p, trust, directions) {
+function pathTo(B, w, h, x, z) {
+  const route = B.route(x, z, {});
+  if (route?.length && dist(route.at(-1), x, z) <= 2.1 && !route.some(v => v.ent || v.door >= 0 && doors[v.door]?.p && w.dr[v.door]?.l && !w.canKey(h, doors[v.door]))) return route;
+}
+export function guide(w, c, h, p, trust, directions, meal) {
   const B = c.ai, profile = local(c);
   if (isGuide(B, h)) return `${B.escort.place} 쪽으로 가고 있어요. 천천히 따라와요`;
   if (!p) return '어디로요? 장소 이름을 말해 줘요';
@@ -96,12 +101,16 @@ export function guide(w, c, h, p, trust, directions) {
   if (d < 4) { B.face({ x, z }); return `바로 여기예요. ${place} 앞이에요`; }
   if (HOOK.dangerAt?.(w, x, z)) return '강도 신고가 들어왔어요. 위험하니까 지금은 가지 마세요';
   if (w.laws.curfew || HOOK.tense?.(w, x, z, 12, 30)) return '지금 그쪽은 위험해요. 좀 있다 가요';
-  if (!free(w, c) || w.gov(c) || staff.has(c.j) || c.hu < 35 || B.showed > w.t || h.wt > 0 || trust < -9 || profile.social < 1 && trust < 20 || GJ(c.j) && c.gg !== h.gg && trust < 14) return directions ? '지금은 자리를 못 비워요. ' + directions() : '지금은 자리를 못 비워요';
-  const route = B.route(x, z, {});
-  if (!route?.length || dist(route.at(-1), x, z) > 2.1 || route.some(v => v.ent || v.door >= 0 && doors[v.door]?.p && w.dr[v.door]?.l && !w.canKey(h, doors[v.door]))) return '가는 길이 막혔어요. 다른 길을 알아봐야겠어요';
+  if (mealOrders(w).some(q => q.id === c.id && q.u > w.t)) return '저는 여기서 음식을 기다릴게요' + (directions ? '. ' + directions() : '');
+  const returnTrip = meal?.held && B.pickup?.id === meal.id && B.pickup.at === meal.at && B.pickup.by === h.id;
+  if (!free(w, c) || w.gov(c) || staff.has(c.j) || c.hu < 35 || B.showed > w.t && !returnTrip || h.wt > 0 || trust < -9 || profile.social < 1 && trust < 20 || GJ(c.j) && c.gg !== h.gg && trust < 14) return directions ? '지금은 자리를 못 비워요. ' + directions() : '지금은 자리를 못 비워요';
+  const route = pathTo(B, w, h, x, z);
+  if (!route) return '가는 길이 막혔어요. 다른 길을 알아봐야겠어요';
   const q = take(B, h, 'guide', Math.min(155, 31 + d * 1.15));
   Object.assign(q, { x, z, place, last: w.t, lastX: h.x, lastZ: h.z });
   if (!B.leg(x, z, null, 0, {}, route)) { finish(B); return '이쪽은 길이 막혔네요'; }
+  if (meal) q.meal = meal;
+  if (returnTrip) B.pickup = null;
   B.showed = w.t + 90;
   B.face(h);
   B.halt = w.t + 1; B.hy = B.look;
@@ -117,6 +126,30 @@ BJOB.guide = (B, w, c) => {
   if (c.j !== q.role || !ready(w, c) || !quiet(w, c) || w.laws.curfew || w.t > q.until || HOOK.tense?.(w, q.x, q.z, 9, 18)) return finish(B, false);
   if (!present(w, h) || h.wt > 0 || zone(c.z) !== zone(h.z) || w.dist(c, h) > 15 || h.iv > w.t) return finish(B);
   const d = w.dist(c, h), see = within(w, c, h, 13);
+  if (q.meal && (!B.path || !(q.mealCheck > w.t))) {
+    const p = HOOK.mealWaypoint?.(w, h, q.meal);
+    if (!p) {
+      if (see) w.say(c, '잠깐만요. 음식 배달 상황이 바뀌었어요. 주문을 확인해 봐요');
+      return finish(B);
+    }
+    if (q.meal.held && dist(p, q.x, q.z) > 1.4) {
+      const route = pathTo(B, w, h, p.x, p.z);
+      if (!route || !B.leg(p.x, p.z, null, 0, {}, route)) {
+        if (see) w.say(c, '손님한테 가는 길이 막혔네요. 여기서 멈출게요');
+        return finish(B);
+      }
+      q.x = p.x;
+      q.z = p.z;
+    }
+    q.mealCheck = w.t + 1;
+  }
+  if (q.shift && (!B.path || !(q.shiftCheck > w.t))) {
+    if (!HOOK.shiftOnRoute?.(w, h, q.shift)) {
+      if (see) w.say(c, '잠깐만요. 아까 그 일은 지금 맡기 어려워졌어요');
+      return finish(B);
+    }
+    q.shiftCheck = w.t + 1;
+  }
   if (q.store && !(q.storeCheck > w.t)) {
     const here = HOOK.shopDestination?.(w, c, h, 'trade');
     if (!here || here[1] !== q.place || Math.hypot(here[2] - q.x, here[3] - q.z) > 2) {
@@ -146,13 +179,16 @@ BJOB.guide = (B, w, c) => {
   const arrived = dist(c, q.x, q.z) < 2.6;
   if (see) {
     B.face(h);
-    w.say(c, arrived ? `여기예요. ${josa(q.place, '은')} 바로 앞이에요` : '여기서부터 길이 막혔네요. 조심해서 가요');
+    const here = q.meal ? q.meal.held ? '저분을 보고 E나 화면의 건네기 버튼을 누르세요' : '여기서 맡은 음식은 E나 화면의 포장 버튼으로 받아요' : q.shift && !w.pr[q.shift.p].shift.started ? '여기예요. 출입문 밖에서 일을 시작하면 돼요' : `여기예요. ${josa(q.place, '은')} 바로 앞이에요`;
+    w.say(c, arrived ? here : '여기서부터 길이 막혔네요. 조심해서 가요');
     if (arrived) {
+      if (q.meal && !q.meal.held) B.pickup = { id: q.meal.id, at: q.meal.at, by: h.id };
       h._shown = { name: c.n, place: q.place, t: w.t };
       followUp(w, c, h, 'shown', q.place);
     }
   }
   finish(B);
+  if (arrived && see && q.meal && !q.meal.held && d < 6) attention(B, h, 7);
 };
 
 const treatable = (w, c, o) => o !== c && present(w, o) && o.j !== 'addict' && !(o.ai?.job === 'patient' && o.ai.patient?.id) && !o.tmp && !o.wt && o.hp > 0 && (o.hp < 100 || o.inf > w.t) && !calmIn(w, o, -6) && !(o.mcd > w.t) && quiet(w, o) && !(o._doctor && o._doctor !== c.id && w.chars.get(o._doctor)?.ai?.escort?.other === o);

@@ -3,7 +3,7 @@
 import { ACT, DONE, HOOK, World, rnd, pick, r2, num, spend, touchEnt, touchChar, giveWare, inRect, haul } from './sim.js';
 import { ENTS, WARES, WEAPONS, PROPS, SPOTS, JOBS, GJ, canUse, cantUse, jrank, zone, floorAt, money, josa } from './data.js';
 import { GANGS, GANGK } from './goods.js'; import { ping, gain } from './play3.js'; import { skill } from './play7.js'; import { up } from './play6.js'; import { openAt } from './play4.js';
-import { HEAVY } from './yard.js'; import { nightF } from './fish.js'; import { guard, HOSTILE, squad } from './guard.js'; import { BJOB } from './ai.js'; import { DEAL, ask } from './deal.js'; import { shelf } from './trade.js'; import { outOf } from './richdata.js'; import { doors } from './world.js';
+import { HEAVY } from './yard.js'; import { nightF } from './fish.js'; import { guard, HOSTILE, squad } from './guard.js'; import { BJOB, onAssignment } from './ai.js'; import { DEAL, ask } from './deal.js'; import { shelf } from './trade.js'; import { outOf } from './richdata.js'; import { doors } from './world.js';
 
 const D2 = (c, x, z) => Math.hypot(c.x - x, c.z - z), D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), person = c => !!c && !c.bot && !c.zb, cl = (v, a, b) => Math.max(a, Math.min(b, v)), SQ = 'gsh';
 export const PIER = [1.2, 47], LANTERN = [.7, 51.35], CAP = 4, W1 = 'gcrate';
@@ -20,7 +20,7 @@ Object.assign(ENTS, { gslan: { n: '부두 신호등', s: [.34, 1.5, .34], hp: 99
 { const o = HOOK.hitEnt; HOOK.hitEnt = (w, e, d, by, ...r) => e.k === 'gslan' || e.k === 'gcr' ? true : o?.(w, e, d, by, ...r); }
 
 // ---------- 어디에 들여놓나 ----------  빌린 집과 가게, 또는 부두에서 떨어진 내 판매대 곁
-export const placesOf = (w, c) => [...PROPS.filter(p => w.pr[p.id]?.o === c.id).map(p => { const i = doors.findIndex(d => d.p === p.id), q = i < 0 ? 0 : outOf(i, -1.3); return { x: q ? q[0] : (p.r[0] + p.r[2]) / 2, z: q ? q[1] : (p.r[1] + p.r[3]) / 2, r: p.r, n: p.n }; }), ...[...w.ents.values()].filter(e => e.k === 'stall' && e.o === c.id && (zone(e.z) || D2(e, ...PIER) > GSV.far)).map(e => ({ x: e.x, z: e.z, n: '내 판매대' }))];
+export const placesOf = (w, c) => [...PROPS.filter(p => w.pr[p.id]?.o === c.id).map(p => { const i = doors.findIndex(d => d.p === p.id), q = i < 0 ? 0 : outOf(i, -1.3); return { x: q ? q[0] : (p.r[0] + p.r[2]) / 2, z: q ? q[1] : (p.r[1] + p.r[3]) / 2, r: p.r, n: p.n }; }), ...[...w.ents.values()].filter(e => e.k === 'stall' && e.o === c.id && (zone(e.z) || D2(e, ...PIER) > GSV.far)).map(e => ({ x: e.x, z: e.z, id: e.id, n: '내 판매대' }))];
 export const homeAt = (w, c, x = c.x, z = c.z) => placesOf(w, c).some(p => p.r ? inRect(p.r, x, z, .1) : Math.hypot(p.x - x, p.z - z) < 4.6);
 
 // ---------- 가게에 있는 물건 ----------
@@ -122,7 +122,7 @@ function gangT(w, S, dt) {
   const Q = squad(w, SQ), C = cratesOf(w, S).filter(e => !e.d.rb && !zone(e.z) && !homeAtE(w, S, e)); let busy = 0;
   for (const c of Q) {
     if (c.hy?.k === W1) { const h = homeG(S.hj); if (D2(c, h[0], h[1]) < 1.8) { const q = c.hy; c.hy = null; laid(w, q.l, S, h[0], h[1], .5, { rb: r2(w.t + GSV.hide), hg: S.hj }); w.snd('placem', c.x, c.z); news(w, `${josa(GANGS[S.hj].n, '이')} 상자를 본거지 문 앞에 내려놨습니다. ${GSV.hide}초 안에 되찾지 못하면 뺏깁니다.`, p => inn(w, S).has(p.id)); for (const p of w.chars.values()) if (person(p) && p.gg === S.hj) w.note(p, '식구들이 총 상자를 본거지 문 앞에 갖다 놨습니다.', 'big'); c.home = [h[0], h[1]]; c.hunt = 0; delete c.ai.think; c.ai.path = null; c.w = 'pistol'; c.inv.pistol = 2; c.am.pistol = 50; } continue; }
-    const e = C.filter(e => !e._tk || e._tk === c.id || !w.chars.has(e._tk)).sort((a, b) => D(a, c) - D(b, c))[0]; if (!e) continue; const d = D(e, c); if (d < 1.9) { e._tk = c.id; c._st = (c._st || 0) + dt; c.ai.path = null; busy = 1; if (c._st > 3.2) { c._st = 0; carry(w, c, e); news(w, `${josa(GANGS[S.hj].n, '이')} 총 상자를 들고 달아납니다!`, p => inn(w, S).has(p.id)); away(w, c, S.hj); } } else { c._st = 0; if (!(c._pT > w.t)) { c._pT = w.t + 1; const f = c.ai.foe && w.t - c.ai.seen < 1.5; if (c._hj || !f) c.ai.go(e.x + rnd(-.8, .8), e.z + rnd(-.8, .8), null, 1); } }
+    const e = C.filter(e => !e._tk || e._tk === c.id || !w.chars.has(e._tk)).sort((a, b) => D(a, c) - D(b, c))[0]; if (!e) continue; const d = D(e, c); if (d < 1.9 && Math.abs(c.y - e.y) < 1.6 && touchEnt(w, c, e.id, 1.9)) { e._tk = c.id; c._st = (c._st || 0) + dt; c.ai.path = null; busy = 1; if (c._st > 3.2) { c._st = 0; carry(w, c, e); news(w, `${josa(GANGS[S.hj].n, '이')} 총 상자를 들고 달아납니다!`, p => inn(w, S).has(p.id)); away(w, c, S.hj); } } else { c._st = 0; if (!(c._pT > w.t)) { c._pT = w.t + 1; const f = c.ai.foe && w.t - c.ai.seen < 1.5; if (c._hj || !f) c.ai.go(e.x + rnd(-.8, .8), e.z + rnd(-.8, .8), null, 1); } }
   }
   if (S.tk !== busy) S.tk = busy; return Q;
 }
@@ -143,12 +143,86 @@ function copT(w, S) { // 나르는 사람을 보면 쫓고, 놓인 상자는 압
 }
 
 // ---------- 봇 무기상도 밤배를 부른다 ----------  뺏거나 압수할 사람이 있어야 하니까
-const SHOPB = [-19.4, -2.3], botD = w => [...w.chars.values()].find(b => b.bot === 1 && b.ai && WHO(b) && up(b) && !b.hir && !(b.wt > 0));
-export function botShip(w, b = botD(w)) { if (!b?.ai || w.gsh) return 0; const l = pick([{ rifle: 3, smg: 1 }, { shotgun: 2, smg: 2, rifle: 2 }, { auto: 1, sniper: 2 }, { lmg: 1, smg: 2, pistol: 3 }, { dmr: 1, rifle: 2 }, { gl: 1 }, { flame: 1, smg: 2 }]), S = begin(w, b, l, costL(l), 0); S.s = 'wait'; S.bot = 1; b.ai.job = 'gsb'; b.ai.path = null; return S; }
+const SHOPB = [-19.4, -2.3], botD = w => [...w.chars.values()].find(b => b.bot === 1 && b.ai && WHO(b) && up(b) && !b.hir && !(b.wt > 0) && placesOf(w, b).some(p => !zone(p.z)));
+export function botShip(w, b = botD(w)) { if (!b?.ai || w.gsh) return 0; const l = pick([{ rifle: 3, smg: 1 }, { shotgun: 2, smg: 2, rifle: 2 }, { auto: 1, sniper: 2 }, { lmg: 1, smg: 2, pistol: 3 }, { dmr: 1, rifle: 2 }, { gl: 1 }, { flame: 1, smg: 2 }]), S = begin(w, b, l, costL(l), 0); S.s = 'wait'; S.bot = 1; assignShip(w, S, b); return S; }
+function freight(w, S, c) {
+  if (S.s !== 'go' || S.u <= w.t || !WHO(c) || c.hyw || c.gct?.length || !up(c) || zone(c.z)) return;
+  const loaded = c.hy;
+  if (loaded && (loaded.k !== W1 || loaded.gi !== S.i)) return;
+  if (!loaded && (c.hp < 45 || c.hu < 18 || c.ai.shipRetry > w.t)) return;
+  const destinations = placesOf(w, c).filter(p => !zone(p.z)).sort((a, b) => D(c, a) - D(c, b));
+  const shop = destinations.find(p => p.r && inRect(p.r, ...SHOPB)) ? { x: SHOPB[0], z: SHOPB[1] } : destinations.find(p => p.r) || destinations[0];
+  if (!shop) return;
+  if (loaded) return shop;
+  const eta = e => D(c, e) / 4.6 + D(e, shop) / 3.1;
+  return cratesOf(w, S).filter(e => e.d.o === c.id && !e.d.rb && !zone(e.z) && eta(e) + 1 < S.u - w.t).sort((a, b) => eta(a) - eta(b))[0];
+}
+
+function assignShip(w, S, c) {
+  const B = c?.ai;
+  if (!B || !WHO(c) || !up(c) || onAssignment(c) || c.hir || c.vh || c.rd || c.sg || B.foe || B.raidP || B.escort || B.job && B.job !== 'home' || c.hy && c.hy.k !== W1 || c.hyw || c.gct?.length || zone(c.z) || S.s === 'dark' || S.s === 'gone' || B.shipRetry > w.t) return;
+  if (!c.hy && (c.hp < 45 || c.hu < 18 || S.s === 'sig' && D2(c, ...LANTERN) / 4.6 + 1 >= S.u - w.t)) return;
+  if (S.s === 'go' && !freight(w, S, c)) return;
+  B.job = 'gsb';
+  B.shipLeg = null;
+  B.path = B.on = B.opt = null;
+}
+
 BJOB.gsb = (B, w, c) => {
-  const S = w.gsh; if (!S || S.o !== c.id) { B.job = null; if (c.hy?.k === W1) ACT.yhdrop(w, c); return; } const to = (x, z, r, f) => { if (D2(c, x, z) < r) { B.path = null; f?.(); } else if (!B.path) B.go(x, z, null, 1) || (B.wait = 1); };
-  if (S.s !== 'go') return to(LANTERN[0] - 1, LANTERN[1] - 1, 2, () => { B.look = Math.PI; if (S.s === 'sig' && w.t - S.t > 9 && !S.an) { S.an = S.sg; S.at = r2(w.t - 1); S.by = c.id; w.emit('gsl', { x: LANTERN[0], z: LANTERN[1] }); } });
-  if (c.hy?.k === W1) return to(...SHOPB, 2.2, () => { const q = c.hy; c.hy = null; S.got++; const L = shelf(w, c); for (const k in q.l) L[k] = (L[k] || 0) + q.l[k]; w.snd('placem', c.x, c.z); }); const e = cratesOf(w, S).filter(e => !zone(e.z) && !e.d.rb).sort((a, b) => D(a, c) - D(b, c))[0]; if (e) to(e.x, e.z, 1.9, () => carry(w, c, e)); else B.job = null;
+  const S = w.gsh;
+  const stop = () => {
+    B.job = B.on = B.path = null;
+    B.wait = .5;
+  };
+  if (!S || S.o !== c.id || S.s === 'gone' || !WHO(c)) {
+    stop();
+    if (c.hy?.k === W1 && (!S || c.hy.gi === S.i)) ACT.yhdrop(w, c);
+    return;
+  }
+  if (!c.hy && (c.hp < 45 || c.hu < 18)) return stop();
+  if (S.s !== 'go') {
+    const x = LANTERN[0] - 1, z = LANTERN[1] - 1;
+    const lamp = lampN(c) && [...w.ents.values()].find(e => e.k === 'gslan');
+    if (D2(c, x, z) >= 2 || !lamp || !w.canTake(c, lamp)) {
+      if (B.path) return;
+      if (!B.shipLeg) B.shipLeg = { tries: 0 };
+      if (++B.shipLeg.tries <= 2 && B.go(x, z, null, 1)) return;
+      B.shipRetry = w.t + 10;
+      return stop();
+    }
+    B.path = B.shipLeg = null; B.look = Math.PI;
+    if (S.s === 'sig' && w.t - S.t > 9 && !S.an) {
+      S.an = S.sg; S.at = r2(w.t - 1); S.by = c.id;
+      w.emit('gsl', { x: LANTERN[0], z: LANTERN[1] });
+    }
+    return;
+  }
+  const target = freight(w, S, c);
+  if (!target) {
+    if (c.hy?.k === W1 && c.hy.gi === S.i) ACT.yhdrop(w, c);
+    return stop();
+  }
+  const loaded = c.hy;
+  const near = loaded ? D(c, target) < 2.2 && homeAt(w, c) && Math.abs(c.y - floorAt(target.x, target.z)) < 1.4 &&
+    w.clear(c.x, c.y + 1.4, c.z, target.x, 1.3, target.z, 'hit', .02, target.id) :
+    D(c, target) < 1.9 && Math.abs(c.y - target.y) < 1.6 && touchEnt(w, c, target.id, 1.9);
+  if (near) {
+    B.shipLeg = B.path = B.on = null;
+    if (!loaded) return carry(w, c, target);
+    c.hy = null;
+    S.got++;
+    const L = shelf(w, c);
+    for (const k in loaded.l) L[k] = (L[k] || 0) + loaded.l[k];
+    w.snd('placem', c.x, c.z);
+    return;
+  }
+  const same = B.shipLeg?.x === target.x && B.shipLeg.z === target.z;
+  if (same && B.path) return;
+  if (!same) B.shipLeg = { x: target.x, z: target.z, tries: 0 };
+  if (++B.shipLeg.tries <= 2 && B.go(target.x, target.z, null, 1)) return;
+  if (loaded) ACT.yhdrop(w, c);
+  B.shipRetry = w.t + 10;
+  stop();
 };
 
 // ---------- 흐름 ----------
@@ -165,7 +239,7 @@ function finish(w, S) {
   o?.(w, dt); if (w.gsh) manT(w, w.gsh); for (const c of w.chars.values()) if (c.gct?.length && (c.vh !== 'truckh' || !up(c) || c.zb)) dumpG(w, c); if ((w._gsT = (w._gsT || 0) - dt) > 0) return; const d = .5 - w._gsT; w._gsT = .5; shopT(w); const S = w.gsh;
   { let e = null; for (const q of w.ents.values()) if (q.k === 'gslan') { if (e) w.kill(q); else e = q; } if (!e) w.spawn('gslan', LANTERN[0], .35, LANTERN[1], 0, 0, {}); } for (const e of [...w.ents.values()]) if (e.k === 'gcr' && e.d.u && w.t > e.d.u) w.kill(e);
   if (!S) { if (nightF(w)) { w._gsB ??= w.t + rnd(40, 200); if (w.t > w._gsB) { w._gsB = w.t + rnd(700, 1100); if (![...w.chars.values()].some(c => person(c) && WHO(c))) botShip(w); } } return; }
-  const own = w.chars.get(S.o); if (S.bot && own?.ai && up(own) && !own.ai.job && !own.ai.foe && S.s !== 'dark') { own.ai.job = 'gsb'; own.ai.path = null; } if (S.bot && own?.ai?.foe && own.hy?.k === W1) ACT.yhdrop(w, own);
+  const own = w.chars.get(S.o); if (S.bot) assignShip(w, S, own); if (S.bot && own?.ai?.foe && own.hy?.k === W1) ACT.yhdrop(w, own);
   if (S.s === 'dark') { if (!own) w.gsh = null; else if (nightF(w)) { S.s = 'wait'; S.u = r2(w.t + 25); w.note(own, '밤이 됐습니다. 곧 배가 옵니다. 부두 끝으로 가세요.', 'big'); } return; }
   if (S.s === 'wait') { if (w.t > S.u) { if (w.hst?.out && w.hst.esc !== 'van') S.u = r2(w.t + 10); else sail(w, S); } return; }
   if (S.s === 'sig') {

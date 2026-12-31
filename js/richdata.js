@@ -1,6 +1,6 @@
 // 돈 찍는 집: 봇 집마다 기계와 막는 물건을 놓는 자리, 단계마다 달라지는 것, 새 장비
 import { ENTS, PROPS } from './data.js';
-import { doors } from './world.js';
+import { doors, T } from './world.js';
 const Q = Math.PI / 2, P = Math.PI;
 
 // ---------- 새 설치물 ----------  sec 지키는 장비, pwr 전기가 있어야 돈다
@@ -45,4 +45,9 @@ export const outOf = (i, d = 1) => { const D = doors[i], r = PROPS.find(p => p.i
 // 첫 문에서 옆으로 몇 m 떨어진 벽에 다는가. 간판, 창문, 다른 문을 피해 정했다
 const SIDE = { shop1: 1.75, shop2: 1.75, a1: 1.7, a2: 1.7, a3: 1.7, a4: 1.7, a5: 1.7, a6: 1.7, w1: 1.9, w2: 1.9, office: 1.8, fac: 2, man: 1.9 };
 export const METER = {};
-for (const p of PROPS) { const i = doors.findIndex(d => d.p === p.id); if (i < 0) continue; const [, , a, b] = outOf(i), D = doors[i], s = SIDE[p.id] ?? 1.5; METER[p.id] = { x: D.x + a * .2 + b * s, z: D.z + b * .2 - a * s, y: 1.35, yw: Math.atan2(a, b), n: [a, b], i }; }
+for (const p of PROPS) {
+  const i = doors.findIndex(d => d.p === p.id);
+  if (i < 0) continue;
+  const [, , a, b] = outOf(i), D = doors[i], s = SIDE[p.id] ?? 1.5, inside = D.b.id === 'apt', face = inside ? .1 : T;
+  METER[p.id] = { x: D.x + a * face + b * s, z: D.z + b * face - a * s, y: inside ? 1.38 : 1.35, yw: Math.atan2(a, b), n: [a, b], i };
+}

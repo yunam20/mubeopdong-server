@@ -12,10 +12,12 @@ import './fiscal.js';
 import './precinct.js';
 import './economy.js';
 import './shifts.js';
+import './grid.js';
 import './neighbors.js';
 import './banking.js';
 import { AREAS, PLAZA, GANGS, money, josa, zone, lvOf } from './data.js';
-import { World, ACT, DONE, HOOK, rnd, pick, r2, inRect } from './sim.js';
+import { BJOB } from './ai.js';
+import { World, ACT, DONE, HOOK, officerSight, canHold, rnd, pick, r2, inRect } from './sim.js';
 import { ask, DEAL } from './deal.js'; import { ping } from './play3.js'; import { members, bossOf, zonesOf } from './gang.js'; import { mayorOf, policyUntil } from './gov.js'; import { humans } from './contract.js';
 import { on, city, offer, onceL, grant, mayHit, setL, getL, idleB, people, upL, freeL, dropTip } from './links.js'; import { WHO } from './linkctx.js';
 
@@ -240,12 +242,37 @@ const RUN = 180;
 on('esc', (w, { c, how }) => {
   if (c.zb || !w.chars.has(c.id)) return; void how; setL(c, 'ae', r2(w.t + RUN)); if (!c.bot) w.note(c, '3분 동안은 경비원도 잡으러 옵니다. 감방 고참이 청부업자를 부를지도 모릅니다.', 'bad');
   for (const g of people(w)) if (g !== c && g.j === 'guard') { if (!offer(w, g, { k: 'ae', x: c.x, z: c.z, n: '탈옥범', t: `${c.n} 님이 탈옥했습니다`, s: '3분 안에 붙잡아 경찰에 넘기면 수당이 나옵니다', sec: 60 })) w.note(g, `${c.n} 님이 탈옥했습니다. 붙잡아 경찰에 넘기면 수당이 나옵니다.`, 'big'); }
-  if (!c.bot) w.later(6, () => { const b = [...w.chars.values()].filter(b => b.j === 'guard' && idleB(b) && !b.gjq && zone(b.z) === zone(c.z) && w.dist(b, c) < 45).sort((a, b) => w.dist(a, c) - w.dist(b, c))[0]; if (!b || !(getL(c, 'ae') > w.t)) return; b.ai.job = 'visit'; b.ai.path = null; b.st = null; b.em = ''; b.ai.vis = { t: c.id, u: w.t + 30, run: 1, on: () => { w.say(b, '거기 서!', 'yell'); b.ai.job = 'wait'; if (!b.pg && held(w, b, c)) w.progress(b, 'lkgrab', .9, c.id, '붙잡는 중'); } }; });
+  const spot = { x: c.x, z: c.z };
+  if (!c.bot) w.later(6, () => {
+    if (w.chars.get(c.id) !== c || !upL(c) || !(getL(c, 'ae') > w.t)) return;
+    const b = [...w.chars.values()].filter(b => b.j === 'guard' && idleB(b) && !b.gjq && !b.pg && !b.vh && zone(b.z) === zone(spot.z) && w.dist(b, spot) < 45)
+      .sort((a, b) => w.dist(a, spot) - w.dist(b, spot))[0];
+    if (!b) return;
+    b.ai.job = 'findEscapee'; b.ai.path = b.ai.on = null; b.st = null; b.em = '';
+    b.ai.escape = { t: c.id, u: w.t + 30, ...spot };
+  });
   if (!c.bot || humans(w, c).length) w.later(20, () => { if (w.chars.has(c.id) && getL(c, 'ae') > w.t && upL(c)) HOOK.posthit?.(w, { id: 0, n: '감방 고참' }, c, 300, '감방에서 진 빚을 떼먹고 달아났습니다'); });
 });
-const held = (w, g, t) => upL(g) && upL(t) && getL(t, 'ae') > w.t && zone(g.z) === zone(t.z) && w.dist(g, t) < 2.8 && w.sees(g, t) && !t.vh;
+const held = HOOK.canGrab = (w, g, t) => g.j === 'guard' && upL(g) && upL(t) && !g.vh && !t.vh && getL(t, 'ae') > w.t && canHold(w, g, t, 2.8);
+BJOB.findEscapee = (B, w, g) => {
+  const a = B.escape, t = a && w.chars.get(a.t);
+  if (!upL(t) || t.goneT || !(getL(t, 'ae') > w.t) || a.u <= w.t || g.j !== 'guard' || g.gjq || g.vh) {
+    B.job = B.path = B.on = B.escape = null;
+    return;
+  }
+  const seen = officerSight(w, g, t, 25);
+  if (seen && held(w, g, t)) {
+    B.job = B.path = B.on = B.escape = null;
+    B.face(t); w.say(g, '거기 서!', 'yell');
+    w.progress(g, 'lkgrab', .9, t.id, '붙잡는 중');
+    return;
+  }
+  if (seen) a.seen = w.t;
+  const lead = t._radio;
+  B.sweep(a, seen ? t : lead && lead.at > (a.seen || a.u - 36) ? lead : null);
+};
 function catchE(w, g, t) { w.snd('cuff', t.x, t.z); setL(t, 'ae', null); w.say(g, '경찰 불러요, 잡았습니다!', 'yell'); w.jail(t, g); for (const c of people(w)) dropTip(c, 'ae'); }
-ACT.lkgrab = (w, g, id) => { const t = w.chars.get(id); if (g.j !== 'guard' || !t || g.pg || g.vh || !held(w, g, t)) return; w.progress(g, 'lkgrab', t.hp < 45 || t.dn > w.t ? .5 : 1, id, '붙잡는 중'); };
+ACT.lkgrab = (w, g, id) => { const t = w.chars.get(id); if (g.pg || !held(w, g, t)) return; w.progress(g, 'lkgrab', t.hp < 45 || t.dn > w.t ? .5 : 1, id, '붙잡는 중'); };
 DONE.lkgrab = (w, g, id) => { const t = w.chars.get(id); if (!t || g.j !== 'guard') return; if (!held(w, g, t)) return w.note(g, '놓쳤습니다.', 'bad'); catchE(w, g, t); };
 WHO.push((c, { w, me, act }, add) => { if (me.j === 'guard' && c.lnk?.ae > w.t) add('E', '탈옥범 붙잡기', () => act('lkgrab', c.id)); });
 on('jail', (w, { c }) => { if (getL(c, 'ae')) setL(c, 'ae', null); });

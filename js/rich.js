@@ -7,7 +7,7 @@ import { blockAt, street, milestone } from './reputation.js';
 import { doors } from './world.js';
 import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect, propAt, nearEnt, touchEnt, nearDoor, spend, dims, haul, homeMate as mate } from './sim.js'; import { newb } from './newb.js';
 import { ping, gain, track } from './play3.js';
-import { BJOB } from './ai.js';
+import { BJOB, onAssignment } from './ai.js';
 import { up } from './play6.js'; import { SCRAP, isMach } from './play7.js';
 import { members } from './gang.js';
 import { guard, squad, dismiss, HOSTILE } from './guard.js';
@@ -33,7 +33,7 @@ export function things(w, p) {
   for (const e of w.ents.values()) { const E = ENTS[e.k]; if (!E.pr && !E.sec && !E.build && !E.rack || E.sec && e.d.zp > w.t || !inRect(r, e.x, e.z, e.k === 'cctv' ? 1.2 : 0)) continue; q.n++; if (E.pr) { q.pr.push(e); q.cash += e.d.c || 0; q.pow += E.pr * (E.pr > 3 ? 1.6 : 1); } else if (E.rack) { q.rack = e; q.cash += e.d.c || 0; } else if (e.k === 'cctv' || e.k === 'trap') q[e.k].push(e); else if (E.sec) q[e.k] = e; else { if (e.k === 'kdoor') q.kd.push(e); if (['kdoor', 'plate', 'port', 'big', 'fence', 'ply', 'blast'].includes(e.k) && !e.d.f) q.wall++; } }
   return q;
 }
-export const powered = (w, p, T) => !!T.genr || !!w.rp?.[p]?.hd?.gen || !(w.dark > w.t) && !(w.rp?.[p]?.pw > w.t);
+export const powered = (w, p, T) => !!T.genr || !!w.rp?.[p]?.hd?.gen || (!(w.dark > w.t) || w.lnk?.grid?.backup > w.t) && !(w.rp?.[p]?.pw > w.t);
 export const worth = (w, p, T = things(w, p)) => Math.round(T.cash + T.pr.reduce((s, e) => s + ENTS[e.k].price * .12, 0));
 export function weak(w, p, T = things(w, p)) { // 약한 곳: [이름, 설명]. 앞에 있을수록 급하다
   const l = [], g = gradeOf(w, DR[p][0]), dv = T.kd.length + T.cctv.length + (T.horn ? 1 : 0) + (T.turr ? 1 : 0); if (!T.cash && !T.pr.length) return l;
@@ -71,7 +71,9 @@ const DEFW = /폭행|살인|총기|손괴/; { const o = World.prototype.crime; W
 
 // ---------- 훔친 돈 ----------  벗어나서 30초를 버텨야 내 돈이 된다. 쓰러지면 떨어뜨린다
 const bundle = c => c.j === 'thief' ? 500 : 350; export const carryMax = c => c.bot ? 1800 : CARRY;
-const give = (w, c, p, v) => { c.sg = { v: Math.round((c.sg?.v || 0) + v), p, t: Math.max(c.sg?.t || 0, ESC) }; const S = RP(w, p).s; if (S) S.v += v; };
+const give = (w, c, p, v) => { c.sg = { v: Math.round((c.sg?.v || 0) + v), p, t: Math.max(c.sg?.t || 0, ESC) }; const S = RP(w, p).s; if (S) S.v += v;
+  if (w.dark > w.t && v > 0 && !mate(w, c, p)) HOOK.crimeScene?.(w, c, { p, n: PROP[p].n, x: c.x, z: c.z, r: PROP[p].r, dr: DR[p], took: ['cash'], glv: c.glv });
+};
 HOOK.grab = (w, c, e) => { const p = propAt(e.x, e.z)?.id; if (!p || !(e.d.c > 0) || !begin(w, c, p, 'take')) return 0; const v = Math.min(e.d.c, bundle(c) + 100, carryMax(c) - (c.sg?.v || 0)); if (v <= 0) return 0; e.d.c -= v; give(w, c, p, v); w.snd('grabm', e.x, e.z); w.crime(c, '절도', 90); tell(w, p, 'take'); return v; }; // 봇은 한 번에 한 뭉치
 ACT.sack = (w, c, id) => {
   const e = nearEnt(w, c, id, 3.4), p = e && propAt(e.x, e.z)?.id; if (!p || c.pg || w.gov(c) || !(e.d.c > 0) || !w.canTake(c, e)) return; if (mate(w, c, p)) return w.note(c, '우리 편 돈입니다. 주인만 꺼낼 수 있습니다.', 'bad'); if ((c.sg?.v || 0) >= CARRY) return w.note(c, `${money(CARRY)}까지만 들 수 있습니다. 이제 달아나세요.`, 'bad'); if (!begin(w, c, p, 'take')) return;
@@ -126,22 +128,45 @@ HOOK.scatter = (w, e, v) => { const p = propAt(e.x, e.z)?.id; if (!p) return; w.
 const learn = (w, e, c) => { if (e.o === c.id || e.d.kn?.includes(c.id)) return; e.d.kn = [...e.d.kn || [], c.id]; w.dirty = true; };
 function codes(w) { const M = [...w.chars.values()].filter(c => !c.bot && !zone(c.z)); if (!M.length && !w._kn) return; w._kn = 0; for (const e of w.ents.values()) { if (e.k !== 'kdoor') continue; if (e.d.op > w.t && M.length) for (const c of M) if (D2(e, c.x, c.z) < 1 && Math.abs(c.y - e.y) < 1.2 && c.ko <= 0 && propAt(e.x, e.z)) learn(w, e, c); if (!e.d.kn) continue; const p = propAt(e.x, e.z), S = p && w.rp?.[p.id]?.s, l = e.d.kn.filter(i => { const c = w.chars.get(i); return c && p && (S?.by.includes(i) && !S.out.includes(i) || !zone(c.z) && inRect(p.r, c.x, c.z)); }); if (l.length !== e.d.kn.length) { if (l.length) e.d.kn = l; else delete e.d.kn; w.dirty = true; } else w._kn = 1; if (e.d.kn) w._kn = 1; } }
 // 두꺼비집
-export const atBox = (c, p, r = 2.5) => { const M = METER[p]; return !!M && !zone(c.z) && Math.hypot(c.x - M.x - M.n[0] * .4, c.z - M.z - M.n[1] * .4) < r; };
+export function atBox(c, p, r = 2.5, w) {
+  const M = realProp(p) && METER[p];
+  if (!M || zone(c.z) || !(Math.abs(c.y) < 1.6)) return false;
+  const [nx, nz] = M.n, x = c.x - M.x, z = c.z - M.z;
+  return x * nx + z * nz > -.12 && Math.hypot(x - nx * .4, z - nz * .4) < r &&
+    (!w || w.clear(c.x, c.y + 1.25, c.z, M.x + nx * .22, M.y, M.z + nz * .22, 'spot', .08));
+}
+const meterJob = (w, c, q) => {
+  const p = typeof q === 'string' ? q : q?.p;
+  return atBox(c, p, 2.5, w) && (typeof q === 'string' || q.o === w.pr[p].o) && own(w, p) ? p : null;
+};
+const canCut = (w, c, p) => p && !w.gov(c) && !mate(w, c, p) && !(w.rp?.[p]?.pw > w.t || w.rp?.[p]?.pc > w.t);
 ACT.cutp = (w, c, p) => {
-  if (!PROP[p] || !atBox(c, p) || c.pg) return; const R = RP(w, p), o = own(w, p); if (!o) return w.note(c, '빈집입니다.'); if (mate(w, c, p) || w.gov(c)) { if (!(R.pw > w.t)) return w.note(c, '전기가 잘 들어오고 있습니다.'); return w.progress(c, 'fixp', 1.4, p, '차단기 올리는 중'); }
-  if (R.pw > w.t) return w.note(c, '이미 내려가 있습니다.'); if (R.pc > w.t) return w.note(c, `방금 올린 차단기라 지켜보고 있습니다. ${Math.ceil(R.pc - w.t)}초 뒤에 다시 하세요.`, 'bad'); const bx = w.pr[p].bx; w.progress(c, 'cutp', bx ? 9 : 2.6, p, bx ? '두꺼비집 자물쇠 끊는 중' : '차단기 내리는 중'); if (c.pg?.k === 'cutp' && !begin(w, c, p, 'cut')) c.pg = null; else w.snd('key', METER[p].x, METER[p].z);
+  if (!atBox(c, p, 2.5, w) || c.pg) return; const R = RP(w, p), o = own(w, p); if (!o) return w.note(c, '빈집입니다.'); if (mate(w, c, p) || w.gov(c)) { if (!(R.pw > w.t)) return w.note(c, '전기가 잘 들어오고 있습니다.'); return w.progress(c, 'fixp', 1.4, { p, o: o.id }, '차단기 올리는 중'); }
+  if (R.pw > w.t) return w.note(c, '이미 내려가 있습니다.'); if (R.pc > w.t) return w.note(c, `방금 올린 차단기라 지켜보고 있습니다. ${Math.ceil(R.pc - w.t)}초 뒤에 다시 하세요.`, 'bad'); const bx = w.pr[p].bx; w.progress(c, 'cutp', bx ? 9 : 2.6, { p, o: o.id, bx: !!bx }, bx ? '두꺼비집 자물쇠 끊는 중' : '차단기 내리는 중'); if (c.pg?.k === 'cutp' && !begin(w, c, p, 'cut')) c.pg = null; else w.snd('key', METER[p].x, METER[p].z);
 };
 export function cut(w, c, p) {
-  const R = RP(w, p), T = things(w, p), M = METER[p]; R.pw = r2(w.t + PWT); R.pc = r2(w.t + PWT + 100); w._pwU = Math.max(w._pwU || 0, R.pw); w.snd('metalslam', M.x, M.z); w.emit('zap', { x: r2(M.x), y: M.y, z: r2(M.z) }); const on = powered(w, p, T); if (!on) for (const e of T.kd) { e.d.op = R.pw; w.dirty = true; }
-  if (c && !c.bot) w.note(c, on ? '프린터만 멈췄습니다. 안에 비상 전원이 있습니다.' : `전기가 끊겼습니다. ${PWT}초 동안 키패드 문이 열리고 경보기와 포탑이 멈춥니다.`, on ? 'bad' : 'good'); if (!(R.s?.kn && w.t - R.s.t0 < 1)) for (const m of told(w, p)) w.note(m, `${PROP[p].n} 전기가 나갔습니다. ${on ? '비상 발전기가 돌고 있습니다.' : '문 옆 두꺼비집을 올리세요.'}`, 'bad');
+  const R = RP(w, p), T = things(w, p), M = METER[p]; R.pw = r2(w.t + PWT); R.pc = r2(w.t + PWT + 100); w.snd('metalslam', M.x, M.z); w.emit('zap', { x: r2(M.x), y: M.y, z: r2(M.z) }); const on = powered(w, p, T); if (!on) for (const e of T.kd) { e.d.op = R.pw; w.dirty = true; }
+  if (c && !c.bot) w.note(c, on ? '프린터와 채굴기가 멈췄습니다. 안에 비상 전원이 있습니다.' : `전기가 끊겼습니다. ${PWT}초 동안 키패드 문이 열리고 경보기와 포탑이 멈춥니다.`, on ? 'bad' : 'good'); if (!(R.s?.kn && w.t - R.s.t0 < 1)) for (const m of told(w, p)) w.note(m, `${PROP[p].n} 전기가 나갔습니다. ${on ? '비상 발전기가 돌고 있습니다.' : '문 옆 두꺼비집을 올리세요.'}`, 'bad');
+  if (R.s?.kn && (T.horn || T.cctv.length) && (on || !(w.dark > w.t))) HOOK.streetCall?.(w, { x: M.x + M.n[0] * .9, z: M.z + M.n[1] * .9 });
   const g = squad(w, 'rh_' + p).find(g => !g.ai?.foe), o = own(w, p), to = [M.x + M.n[0] * .9, M.z + M.n[1] * .9]; if (g) { g._pt = g.pat; g.pat = [to]; g.ai.wait = 0; g.ai.path = null; w.later(1.2, () => w.chars.has(g.id) && w.say(g, pick(['불이 왜 나가', '두꺼비집 좀 보고 올게', '또 정전이야?']))); } else if (o?.bot === 1 && up(o) && inRect(PROP[p].r, o.x, o.z) && !o.ai?.foe) { o.st = null; o.em = ''; o.y = 0; o.ai.job = 'fixp'; o.ai.fp = p; o.ai.path = null; o.ai.wait = 0; w.say(o, pick(['어? 불이 나갔네', '누가 차단기 내렸어?'])); }
 }
 const restore = (w, p, c) => { const R = RP(w, p); if (!(R.pw > w.t)) return; R.pw = 0; for (const e of things(w, p).kd) if (e.d.op > w.t + 6) { e.d.op = 0; w.dirty = true; } w.snd('beepok', METER[p].x, METER[p].z); if (c) w.note(c, '전기가 다시 들어왔습니다.', 'good'); };
-DONE.cutp = (w, c, p) => cut(w, c, p); DONE.fixp = (w, c, p) => restore(w, p, c); HOOK.nopow = (w, e) => { if (!(w._pwU > w.t)) return false; const p = propAt(e.x, e.z)?.id; return !!p && w.rp[p]?.pw > w.t; };
-BJOB.fixp = (B, w, c) => { const M = METER[B.fp]; if (!(RP(w, B.fp).pw > w.t)) { B.job = null; B.wait = 1; return; } if (atBox(c, B.fp, 1.9)) { restore(w, B.fp); w.say(c, pick(['누가 장난친 거야', '됐다. 들어왔네'])); B.job = null; B.wait = 1; return; } if (!B.path && !B.go(M.x + M.n[0] * .9, M.z + M.n[1] * .9, null, 1)) B.job = null; };
+DONE.cutp = (w, c, q) => {
+  const p = meterJob(w, c, q), s = p && w.rp?.[p]?.s;
+  if (canCut(w, c, p) && s?.by.includes(c.id) && !s.out.includes(c.id) && !(w.pr[p].bx && q.bx === false)) cut(w, c, p);
+};
+DONE.fixp = (w, c, q) => {
+  const p = meterJob(w, c, q);
+  if (p && (mate(w, c, p) || w.gov(c))) restore(w, p, c);
+};
+HOOK.nopow = (w, e) => {
+  const p = propAt(e.x, e.z)?.id;
+  return w.rp?.[p]?.pw > w.t || w.pr[p]?.shed > w.t;
+};
+BJOB.fixp = (B, w, c) => { const M = METER[B.fp]; if (!(RP(w, B.fp).pw > w.t)) { B.job = null; B.wait = 1; return; } if (atBox(c, B.fp, 1.9, w)) { restore(w, B.fp); w.say(c, pick(['누가 장난친 거야', '됐다. 들어왔네'])); B.job = null; B.wait = 1; return; } if (!B.path && !B.go(M.x + M.n[0] * .9, M.z + M.n[1] * .9, null, 1)) B.job = null; };
 // 계량기 읽기: 기계가 몇 대나 도는지, 돈이 얼마나 쌓였을지 어림한다
-ACT.mread = (w, c, p) => { if (!PROP[p] || !atBox(c, p) || c.pg || !w.pr[p].o) return; w.progress(c, 'mread', 1.6, p, '계량기 읽는 중'); };
-DONE.mread = (w, c, p) => { const T = things(w, p), k = pick([.8, .9, 1, 1.12, 1.25]), v = Math.round(T.cash * k / 100) * 100, g = gradeOf(w, DR[p][0]); c.scn = { ...c.scn, [p]: { t: r2(w.t), n: T.pr.length, pw: r2(T.pow), v, g, ge: T.genr || RP(w, p).hd?.gen ? 1 : 0, gd: squad(w, 'rh_' + p).length } }; ping(w, c, 'paper'); w.note(c, T.pr.length ? `${PROP[p].n}: 기계 ${T.pr.length}대, 돈은 ${money(v)}쯤. ${LKN[g]}${T.genr || RP(w, p).hd?.gen ? ', 비상 전원 있음' : ''}. 지도에 적어 뒀습니다.` : `${PROP[p].n}: 바늘이 거의 안 움직입니다. 돌리는 기계가 없습니다.`, 'big'); };
+ACT.mread = (w, c, p) => { if (!atBox(c, p, 2.5, w) || c.pg || !w.pr[p].o) return; w.progress(c, 'mread', 1.6, { p, o: w.pr[p].o }, '계량기 읽는 중'); };
+DONE.mread = (w, c, q) => { const p = typeof q === 'string' ? q : meterJob(w, c, q); if (!realProp(p)) return; const T = things(w, p), k = pick([.8, .9, 1, 1.12, 1.25]), v = Math.round(T.cash * k / 100) * 100, g = gradeOf(w, DR[p][0]); c.scn = { ...c.scn, [p]: { t: r2(w.t), n: T.pr.length, pw: r2(T.pow), v, g, ge: T.genr || RP(w, p).hd?.gen ? 1 : 0, gd: squad(w, 'rh_' + p).length } }; ping(w, c, 'paper'); w.note(c, T.pr.length ? `${PROP[p].n}: 기계 ${T.pr.length}대, 돈은 ${money(v)}쯤. ${LKN[g]}${T.genr || RP(w, p).hd?.gen ? ', 비상 전원 있음' : ''}. 지도에 적어 뒀습니다.` : `${PROP[p].n}: 바늘이 거의 안 움직입니다. 돌리는 기계가 없습니다.`, 'big'); };
 // 문 두드리기: 안에 사람이 있는지 알 수 있고, 운이 좋으면 열어 준다
 const YES = { a4: ['네~ 야시장에서 오셨어요?', '어 들어와요 들어와'], a5: ['...네. 접속했어요', '택배예요?'], a6: ['오 누구세요? 구경하실래요?', '안녕하세요! 프린터 보러 오셨어요?'], a2: ['누구... 어?'], h3: ['점검이에요? 잠깐만요'] }, NO = { a2: ['안 사요', '문 잠갔어요. 가세요'], a4: ['지금 장사 준비 중이에요'], a5: ['자리 비움'], a6: ['엄마가 열어 주지 말래요'], w2: ['꺼져', '형님 주무신다. 조용히 해'], h1: ['여기가 어딘 줄 알고', '약속 했어?'], h3: ['관계자 외 출입금지입니다', '무슨 일이시죠? 문은 못 엽니다'], h4: ['쉿... 뱀 깬다', '볼일 없으면 가라'] };
 { const o = ACT.knock; ACT.knock = (w, c, i) => {
@@ -304,7 +329,7 @@ const seenBy = (w, p) => [...w.chars.values()].some(c => !c.bot && up2(c) && !zo
 function live(w, p) { // 1초마다
   const L = LAY[p], o = own(w, p), R0 = w.rp?.[p]; if (o?.bot !== 1) { if (R0?.lv !== undefined) { strip(w, p); dismiss(w, 'rh_' + p); delete R0.lv; delete R0.hd; delete R0.fx; delete R0.nx; } return; } const R = RP(w, p); if (R.lv === undefined) settle(w, p); if (R.hdT && w.t > R.hdT) { R.hdT = 0; R.hd = {}; w.pr[p].lk = DLK[p]; }
   const T = things(w, p); if (T.rack) { const cap = CAPL[R.lv]; for (const e of T.pr) if (e.o === o.id && e.d.c) { if ((T.rack.d.c || 0) < cap) T.rack.d.c = Math.min(cap, r2((T.rack.d.c || 0) + e.d.c * .6)); e.d.c = 0; } R._full = T.rack.d.c >= cap * .97 ? (R._full || 0) + 1 : 0; }
-  if (R.s) return; if (R.fx) { if (w.t > R.fx) { if (o.ai && up2(o) && !o.ai.foe && !o.hir && o.ai.job !== 'fixh' && !(R._ft > 0)) { R._ft = w.t; o.st = null; o.em = ''; o.y = 0; o.ai.job = 'fixh'; o.ai.fp = p; o.ai.path = null; o.ai.wait = 0; } if (w.t > R.fx + 130 && !seenBy(w, p) && !build(w, p, 1)) done(w, p); } return; }
+  if (R.s) return; if (R.fx) { if (w.t > R.fx) { if (o.ai && up2(o) && !o.ai.foe && !o.hir && o.hp >= 68 && o.hu >= 24 && !onAssignment(o) && !o.ai.escort && !o.ai.company && !o.ai.raidP && !o.ai.job && !(R._ft && R._ft > w.t - 18)) { R._ft = w.t; o.st = null; o.em = ''; o.y = 0; o.ai.job = 'fixh'; o.ai.fp = p; o.ai.path = null; o.ai.wait = 0; } if (w.t > R.fx + 130 && !seenBy(w, p) && !build(w, p, 1)) done(w, p); } return; }
   { const H = house(w, p), M = L.m[R.lv].length, n = [...H.keys()].filter(i => i[0] === 'm').length; if (n < M || !T.rack) { if (n * 2 < M) { R.lv = Math.max(0, R.lv - 1); R.nx = r2(w.t + 200); } R.fx = r2(w.t + rnd(50, 100)); R._ft = 0; return; } } // 경찰이 가져갔거나 터진 기계를 다시 산다
   if (R.lv < L.max && w.t > R.nx && !(w.pr[p].w > w.t)) { if (seenBy(w, p)) { R.nx = r2(w.t + 12); return; } R.lv++; R.nx = r2(w.t + (GROW[R.lv] || 700) * rnd(.8, 1.25)); build(w, p, 99, 1); w.snd('place', ...cen(PROP[p].r)); if (Math.random() < .55) lines(w, p, BRAG[p], 'ad'); }
   // 선반이 꽉 차면 주인이 돈을 들고 은행에 간다
@@ -342,7 +367,7 @@ const free = b => b.bot === 1 && b.ai && up2(b) && !b.ai.job && !b.ai.foe && !b.
 const LAZY = new Set(['home', 'visit', 'watch', 'scout']), ready = b => free(b) || b.bot === 1 && b.ai && LAZY.has(b.ai.job) && up2(b) && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.pf && !b.brd && !zone(b.z);
 export const crewN = v => v < 700 ? 2 : v < 2600 ? 3 : v < 6500 ? 4 : 5;
 HOOK.canCut = (w, p) => { const R = w.rp?.[p] || {}, T = things(w, p); return !!METER[p] && !(R.pc > w.t) && !T.genr && (T.kd.length + T.cctv.length > 0 || !!T.horn || !!T.turr); };
-HOOK.cutBy = (w, c, p) => { if (begin(w, c, p, 'cut')) cut(w, c, p); }; HOOK.full = c => (c.sg?.v || 0) >= carryMax(c) - 20;
+HOOK.cutBy = (w, c, p) => { if (meterJob(w, c, p) && canCut(w, c, p) && begin(w, c, p, 'cut')) cut(w, c, p); }; HOOK.full = c => (c.sg?.v || 0) >= carryMax(c) - 20;
 HOOK.turrOf = (w, p, c) => { const e = things(w, p).turr; return e && e.d.on && e.d.am > 0 && D2(e, c.x, c.z) < 11 && w.clear(c.x, c.y + 1.4, c.z, e.x, e.y + .8, e.z, 'shot', .4, e.id) ? e : null; };
 HOOK.plan2 = (w, p, L) => { const T = things(w, p), g = gradeOf(w, DR[p][0]), k = { quiet: g < 3 ? 3 : 1, loud: T.wall < 3 ? 2.5 : 1, two: 2, trick: 1.4, cut: 4 }, s = L.reduce((a, q) => a + (k[q] || 1), 0); let r = rnd(s); for (const q of L) if ((r -= k[q] || 1) <= 0) return q; return L[0]; };
 // 처음 온 사람의 첫 손님: 총 없는 도둑 하나. 한 대 맞으면 훔친 것을 두고 달아난다. 주인이 쓰러져 있거나 멀리 있으면 기다린다
@@ -370,6 +395,6 @@ function racks(w) { // 사람 집: 같은 집 프린터의 돈이 선반으로 �
 }
 { const o = HOOK.tick; HOOK.tick = (w, dt) => {
   o(w, dt); if ((w.p22 = (w.p22 || 0) - dt) > 1e-6) return; w.p22 += .25; w.rp ||= {}; loot(w, .25); codes(w); for (const p of PROPS) if (w.pr[p.id].o && (w.rp[p.id] || w.chars.get(w.pr[p.id].o)?.bot === 0)) { const T0 = w._dv ||= {}; if (w.rp[p.id]?.s || (T0[p.id] = (T0[p.id] || 0) + 1) % 2) devices(w, p.id, w.rp[p.id]?.s ? .25 : .5); }
-  for (const p in w.rp) { const R = w.rp[p]; if (R.pw > w.t) for (const c of w.chars.values()) if (c.bot && c.sq === 'rh_' + p && atBox(c, p, 1.9)) { restore(w, p); w.say(c, pick(['누가 차단기를 내렸어', '됐다'])); } if (!(R.pw > w.t)) for (const g of w.chars.values()) if (g._pt && g.sq === 'rh_' + p) { g.pat = g._pt; g._pt = null; } }
+  for (const p in w.rp) { const R = w.rp[p]; if (R.pw > w.t) for (const c of w.chars.values()) if (c.bot && c.sq === 'rh_' + p && atBox(c, p, 1.9, w)) { restore(w, p); w.say(c, pick(['누가 차단기를 내렸어', '됐다'])); } if (!(R.pw > w.t)) for (const g of w.chars.values()) if (g._pt && g.sq === 'rh_' + p) { g.pat = g._pt; g._pt = null; } }
   if ((w.p23 = (w.p23 || 0) - .25) > 1e-6) return; w.p23 += 1; raids(w); racks(w); for (const p in LAY) live(w, p); posts(w); for (const c of w.chars.values()) if (c._sm && !c.ai?.raidP && c.ai?.job !== 'flee') { c._sm = 0; delete c.inv.smg; delete c.am.smg; if (c.w === 'smg') c.w = 'hand'; }
 }; }

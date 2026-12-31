@@ -1,3 +1,4 @@
+import { mealTrip } from './residentday.js';
 import { statement } from './justice.js';
 // 사람처럼 반응하는 주민: 떨어진 돈을 줍고, 눈앞의 무기에 놀라고, 본 것을 경찰에 신고한다. 은행, 경찰서, 시청에서는 무기를 못 꺼낸다
 import { WEAPONS, GJ, zone } from './data.js';
@@ -18,7 +19,9 @@ export const danger = k => { const g = Object.hasOwn(WEAPONS, k) && WEAPONS[k]; 
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), up = c => c.ko <= 0 && !(c.ja > 0), person = c => !c.bot && up(c) && !c.pf && !c.hin && !c.brd && !c.zb && !(c.gh > 0);
 const SOFT = new Set(['guide', 'tend', 'come', 'watch', 'loot', 'grab', 'visit', 'wait', 'rrun', 'pgo', 'pduck', 'phand', 'plook', 'psee', 'nook']), MINE = new Set(['guide', 'tend', 'grab', 'call', 'rhands', 'rstare', 'rwarn', 'rrun', 'pgo', 'pduck', 'phand', 'plook', 'pgrd', 'psee', 'pfix', 'nook']);
 export const able = b => b.bot === 1 && b.ai?.c === b && up(b) && !b.pf && !b.zb && !b.tmp && !b.hir && !b.hdb && !b.pg && !b.vh && !b.rd && !b.ai.foe && !b.ai.raidP && !b.sg && !b.ai.own && !(b.wt > 0) && b.em !== 'lie' && (!b.ai.job || SOFT.has(b.ai.job));
-export const mate = (w, b, p) => !!(b.gg && b.gg === p.gg) || b.hir?.[0] === p.id || (HOOK.trust?.(w, p, b) || 0) > 70; export const set = (B, j, x) => { B.path = null; B.on = null; B.job = j; B.wait = 0; B.c.st = null; B.c.em = ''; Object.assign(B, x); }, done = (B, t = 1) => { B.job = null; B.wait = t; B.c.em = ''; };
+export const mate = (w, b, p) => !!(b.gg && b.gg === p.gg) || b.hir?.[0] === p.id || (HOOK.trust?.(w, p, b) || 0) > 70 &&
+  !(HOOK.fear?.(w, p, b) > 32 || HOOK.avoids?.(w, p, b));
+export const set = (B, j, x) => { B.path = null; B.on = null; B.job = j; B.wait = 0; B.c.st = null; B.c.em = ''; Object.assign(B, x); }, done = (B, t = 1) => { B.job = null; B.wait = t; B.c.em = ''; };
 const talk = (w, b, L, ch) => { if (w.t - (w._rtT ?? -9) < .9) return; w._rtT = w.t; w.say(b, pick(L), ch); };
 export function away(w, B, p, d = 13) { // 그 사람에게서 먼 쪽으로, 되도록 안 보이는 데로 달아난다
   const c = B.c, a0 = Math.atan2(c.x - p.x, c.z - p.z); let best = null, bv = -9; for (let i = 0; i < 9; i++) { const a = a0 + (i - 4) * .33, q = openAt(w, c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, 4, .4); if (!q) continue; const v = Math.hypot(q[0] - p.x, q[1] - p.z) / d + (w.clear(p.x, 1.6, p.z, q[0], 1.4, q[1], 'wall', .4) ? 0 : .7) - Math.abs(i - 4) * .06 + rnd(.2); if (v > bv) { bv = v; best = q; } }
@@ -32,7 +35,7 @@ function coins(w) {
   let L = null; for (const e of w.ents.values()) {
     if (e.k !== 'cash' || e.d.q || zone(e.z) > 1 || e._no > 2 || !(e.d.v > 0)) continue; const P = L ||= [...w.chars.values()].filter(c => !c.bot);
     if (e._rg === undefined) e._rg = w.t + (P.some(c => Math.hypot(c.x - e.x, c.z - e.z) < 4.5 && zone(c.z) === zone(e.z)) || e._pk ? 12 : rnd(1.2, 3)); if (w.t < e._rg || P.some(c => c.hlp?.d?.includes(e.id))) continue;
-    let n = 0, b = null, bd = 99; for (const c of w.chars.values()) { if (c.bot !== 1) continue; if (c.ai?.job === 'grab' && c.ai.ge === e.id) { n++; continue; } const r = GREED[c.j] || 0, d = Math.hypot(c.x - e.x, c.z - e.z); if (d < r && d < bd && w.t > (c._gT || 0) && zone(c.z) === zone(e.z) && Math.abs(c.y - e.y) < 1.2 && able(c) && w.clear(c.x, c.y + 1.5, c.z, e.x, e.y + .25, e.z, 'wall', .5)) { bd = d; b = c; } }
+    let n = 0, b = null, bd = 99; for (const c of w.chars.values()) { if (c.bot !== 1 || mealTrip(c)) continue; if (c.ai?.job === 'grab' && c.ai.ge === e.id) { n++; continue; } const r = GREED[c.j] || 0, d = Math.hypot(c.x - e.x, c.z - e.z); if (d < r && d < bd && w.t > (c._gT || 0) && zone(c.z) === zone(e.z) && Math.abs(c.y - e.y) < 1.2 && able(c) && w.clear(c.x, c.y + 1.5, c.z, e.x, e.y + .25, e.z, 'wall', .5)) { bd = d; b = c; } }
     if (!b || n > 1) continue; const B = b.ai; set(B, 'grab', { ge: e.id, gu: w.t + 9 }); b._gT = w.t + rnd(5, 12);
     if (!B.go(e.x, e.z, () => {
       if (B.job !== 'grab' || B.ge !== e.id) return;
@@ -50,14 +53,31 @@ BJOB.grab = (B, w, c) => { if (!w.ents.has(B.ge)) { done(B); if (Math.random() <
 
 // ---------- 신고 ----------  경찰이나 경비가 직접 보면 바로 수배. 주민만 봤으면 물러나서 전화를 걸고, 끊기 전에 막으면 수배되지 않는다
 const TEL = new Set(['citizen', 'medic', 'cook', 'miner', 'scient', 'boxer', 'gundealer', 'mayor', 'gnome']), LAW = c => !GJ(c.j) && !['thief', 'hitman', 'addict', 'pirate', 'ninja', 'hobo', 'hoboking'].includes(c.j);
+HOOK.exposedCaller = (w, b, o) => {
+  if (zone(o.z) !== zone(b.z) || D(b, o) >= (danger(o.w) ? 10 : 5) || !w.sees(o, b)) return false;
+  for (const f of w.chars.values()) {
+    if (f === o || f === b || !activeOfficer(w, f) || f.hid || f.gz || f.pg || f.hc || zone(f.z) !== zone(b.z)) continue;
+    if (D(f, b) < 9 && Math.abs(f.y - b.y) < 2 && w.sees(f, b)) return false;
+  }
+  return true;
+};
 export function call(w, b, o, why, sec, lv) {
   const C = w._cal ||= {}, q = C[o.id];
   if (q && w.chars.get(q.b)?.ai?.cq === q) {
-    if (q.b === b.id && lv > q.lv) Object.assign(q, { lv, ...statement(o, why), sec, x: o.x, z: o.z });
+    if (q.b === b.id && lv > q.lv) Object.assign(q, { lv, ...statement(o, why), sec, t: w.t, x: o.x, z: o.z });
     return 0;
   }
   if (!able(b)) return 0;
-  const B = b.ai, n = C[o.id] = { b: b.id, o: o.id, ...statement(o, why), sec, lv, s: 0, u: w.t + 4.5, x: o.x, z: o.z }; set(B, 'call', { cq: n }); away(w, B, o, 9); talk(w, b, why === '살인' ? ['악! 사람이 쓰러졌어요!', '사람이 쓰러졌어! 경찰 불러!'] : ['어머, 저 사람 봐!', '저, 저거 신고해야 돼', '봤어. 내가 다 봤어', '경찰 부를 거야!'], 'yell'); if (!o.bot) { w.note(o, `${b.n} 님이 보고 경찰에 전화하러 갑니다. 전화를 마치기 전에 막으면 신고가 안 들어갑니다.`, 'bad'); ping(w, o, 'notice'); } return 1;
+  const B = b.ai, shy = HOOK.fear?.(w, o, b) > 45;
+  const n = C[o.id] = { b: b.id, o: o.id, ...statement(o, why), sec, lv, s: 0, t: w.t, u: w.t + 4.5, x: o.x, z: o.z, shy };
+  set(B, 'call', { cq: n });
+  away(w, B, o, 9);
+  if (!shy) talk(w, b, why === '살인' ? ['악! 사람이 쓰러졌어요!', '사람이 쓰러졌어! 경찰 불러!'] : ['어머, 저 사람 봐!', '저, 저거 신고해야 돼', '봤어. 내가 다 봤어', '경찰 부를 거야!'], 'yell');
+  if (!o.bot) {
+    w.note(o, (shy ? '근처 주민이' : b.n + ' 님이') + ' 보고 경찰에 전화하러 갑니다. 전화를 마치기 전에 막으면 신고가 안 들어갑니다.', 'bad');
+    ping(w, o, 'notice');
+  }
+  return 1;
 }
 const hang = (w, B, how) => {
   const q = B.cq;
@@ -105,7 +125,21 @@ HOOK.seeDrill = (w, b, crew, staff) => {
 };
 BJOB.call = (B, w, c) => {
   const q = B.cq, o = q && w.chars.get(q.o); if (!q || !o || o.ja > 0 || o.ko > 0 || (q.bank != null ? o.goneT || w.bkr?.start !== q.bank || w.bkr.al || !w.bkr.cr.includes(o.id) || w.bkr.out.includes(o.id) : o.wt > 0 && stars(o) >= q.lv)) { hang(w, B); return done(B); }
-  if (!q.s) { if (B.path && w.t < q.u) return; q.s = 1; q.u = w.t + 4; B.path = null; c.em = 'phone'; B.face(o); talk(w, c, ['여보세요, 경찰이죠? 여기요', '여기 지금 난리 났어요. 빨리요', '경찰이죠? 제가 방금 봤는데요']); w.snd('radio', c.x, c.z); return; }
+  if (!q.s) {
+    if (B.path && w.t < q.u) return;
+    if (q.shy && q.bank == null && HOOK.exposedCaller(w, c, o)) {
+      q.pause ??= w.t + 2.5;
+      if (w.t < q.pause) return;
+    }
+    q.s = 1;
+    q.u = w.t + 4;
+    B.path = null;
+    c.em = 'phone';
+    B.face(q);
+    if (!q.shy) talk(w, c, ['여보세요, 경찰이죠? 여기요', '여기 지금 난리 났어요. 빨리요', '경찰이죠? 제가 방금 봤는데요']);
+    w.snd('radio', c.x, c.z);
+    return;
+  }
   if (w.t < q.u) return; hang(w, B); done(B, 5); if (q.bank != null) return HOOK.bankReport?.(w, q.bank, 'resident'); if (o.hid && !o.wt) return; fileReport(w, o, q); send(w, q, o, c.n);
 };
 const fileReport = (w, c, q) => HOOK.fileReport ? HOOK.fileReport(w, c, q) : w.crime(c, q.why, q.sec, 1, q.lv);
@@ -121,16 +155,22 @@ export function send(w, q, o, by) {
   return n + (HOOK.streetCall?.(w, q, o) || 0);
 }
 export const attackVictim = (w, c, why) => (why === '살인' || why === '폭행') && c.hyT === w.t && w.chars.get(c.hya);
+export function crimeInSight(w, b, c, v, radius) {
+  if (b.goneT || b.dn > w.t || b.fz > w.t || b.stg > w.t || c.hid || c.gz || zone(b.z) !== zone(c.z)) return false;
+  if (v && b !== v && !w.sees(b, v)) return false;
+  if (b === v && b.id === c._hv && w.t - c._hvT < 2 || b.bot && !(c.fl & 8) && D(b, c) < 5) return w.sees(b, c);
+  return !!inView(w, b, c, radius, b.bot ? .1 : .2, false);
+}
 HOOK.witness = (w, c, why, sec, lv) => { // 경찰이 못 본 범죄: 주민은 전화하러 가고, 본 사람에게는 신고할지 묻는다
   if (!up(c) || c.hid || zone(c.z) > 1) return;
   const v = attackVictim(w, c, why);
-  const saw = b => !v || b === v || w.sees(b, v);
-  if (!c.bot) for (const q of w.chars.values()) if (q !== c && person(q) && !w.gov(q) && zone(q.z) === zone(c.z) && D(q, c) < 18 && saw(q) && (q.id === c._hv && w.t - c._hvT < 2 || inView(w, q, c, 18, .2, !v))) offer(w, q, c, why, sec, lv);
+  if (!c.bot) for (const q of w.chars.values()) if (q !== c && person(q) && !w.gov(q) && D(q, c) < 18 && crimeInSight(w, q, c, v, 18)) offer(w, q, c, why, sec, lv);
   const q = w._cal?.[c.id], caller = q && w.chars.get(q.b);
   const radius = why === '살인' ? 16 : 11;
+  const identified = (b, d) => d < radius && crimeInSight(w, b, c, v, radius);
   const active = q && caller?.ai?.cq === q && up(caller) && caller.ai.job === 'call';
   if (active && lv <= q.lv) return;
-  if (active && D(caller, c) < radius && w.sees(caller, c) && saw(caller)) return call(w, caller, c, why, sec, lv);
+  if (active && identified(caller, D(caller, c))) return call(w, caller, c, why, sec, lv);
   if (q && !active) {
     if (caller?.ai?.cq === q) hang(w, caller.ai);
     else delete w._cal[c.id];
@@ -139,7 +179,7 @@ HOOK.witness = (w, c, why, sec, lv) => { // 경찰이 못 본 범죄: 주민은 
   let b = null, bd = radius;
   for (const o of w.chars.values()) if (o !== c && o !== v && o.bot === 1 && TEL.has(o.j) && !mate(w, o, c) && zone(o.z) === zone(c.z)) {
     const d = D(o, c);
-    if (d < bd && able(o) && w.sees(o, c) && saw(o)) { bd = d; b = o; }
+    if (d < bd && able(o) && identified(o, d)) { bd = d; b = o; }
   }
   if (b) {
     if (active) { hang(w, caller.ai); caller.ai.path = null; }

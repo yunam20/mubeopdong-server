@@ -1,6 +1,6 @@
 import { SPOTS, zone } from './data.js';
 import { ACT, DONE, HOOK, r2, touchEnt } from './sim.js';
-import { BJOB } from './ai.js';
+import { BJOB, jobBrain } from './ai.js';
 import { ready, quiet, present } from './company.js';
 import { on, setL } from './links.js';
 import { shipments, stockType, depotStock, freightLimit, packPlan, isCargo, foodCart, isCart, freshMeals, cartOrder } from './economydata.js';
@@ -101,6 +101,27 @@ function destination(B, w, c, q) {
 const available = (B, w, c) => ready(w, c) && !w.gov(c) && !B.company && !B.escort && !B.response && !B.hitB && !c.hy && !c.pcl && !c.wk && !c.gig && !c.q && !c.tg && !c.bagv && !c.cv && !c.bgs && !c.tk && !c.ck && !c.tfg && !w.laws.curfew && !zone(c.z) && quiet(w, c);
 const regular = new Set(['citizen', 'hobo', 'hoboking', 'guard', 'miner', 'boxer', 'scient', 'thief', 'gangster']);
 export function installFreight({ replace, check, pack, finish }) {
+  on('resumeJobs', w => {
+    for (const q of shipments(w)) {
+      const c = w.chars.get(q.by || q.driver);
+      if (!c?.bot || q.u <= w.t || !present(w, c) || !receiver(w, q)) continue;
+      const packing = c.pg?.k === 'freightPack' && c.pg.a?.id === q.id && c.pg.a?.at === q.at;
+      if (c.pg && !packing) continue;
+      const B = jobBrain(w, c), u = Math.min(q.driverUntil ?? q.u, q.u);
+      if (!B || u <= w.t) continue;
+      let goal;
+      if (q.by) {
+        if (!reached(w, c, q) && !(goal = destination(B, w, c, q))) continue;
+      } else if (!w.atSpot(c, 'conv', 4.6)) {
+        const { x, z } = pickup, path = B.route(x, z, {});
+        if (packing || !path?.length || path.some(p => p.ent) || !w.atSpot({ ...c, ...path.at(-1) }, 'conv', 4.6)) continue;
+        goal = { x, z, path };
+      }
+      B.job = 'freight';
+      B.freight = { id: q.id, at: q.at, u };
+      if (goal) B.leg(goal.x, goal.z, null, 0, {}, goal.path);
+    }
+  });
   HOOK.freightPlan = (B, w, c) => {
     if (!w.lnk?.supply?.length || B.job || B.path || B.nextFreight > w.t || B.own || B.dig !== undefined || c._reply || !regular.has(c.j) || c.hu < 35 || c.hp < 60 || busy(w) || !available(B, w, c)) return false;
     if (shipments(w).some(q => q.by === c.id || q.driver === c.id)) return false;
@@ -114,9 +135,10 @@ export function installFreight({ replace, check, pack, finish }) {
       if ([...w.chars.values()].some(h => !h.bot && !h.goneT && isCargo(h, q) && h.tip.priority > w.t)) continue;
       const { x, z } = pickup, path = B.route(x, z, {});
       if (!path?.length || path.some(p => p.ent) || !w.atSpot({ ...c, ...path.at(-1) }, 'conv', 4.6)) return false;
-      if (!replace(w, q, { ...q, driver: c.id })) return false;
+      const u = r2(Math.min(q.u - 17, w.t + (q.need ? 24 : 16) + d / 2));
+      if (!replace(w, q, { ...q, driver: c.id, driverUntil: u })) return false;
       B.job = 'freight';
-      B.freight = { id: q.id, at: q.at, u: Math.min(q.u - 17, w.t + (q.need ? 24 : 16) + d / 2) };
+      B.freight = { id: q.id, at: q.at, u };
       B.leg(x, z, null, 0, {}, path);
       return true;
     }
@@ -135,8 +157,9 @@ export function installFreight({ replace, check, pack, finish }) {
       return;
     }
     const dest = destination(B, w, c, q);
-    if (!dest || !replace(w, q, { ...q, by: c.id, driver: 0 })) return stop(B);
-    B.freight.u = Math.min(q.u, w.t + 45);
+    const u = r2(Math.min(q.u, w.t + 45));
+    if (!dest || !replace(w, q, { ...q, by: c.id, driver: 0, driverUntil: u })) return stop(B);
+    B.freight.u = u;
     B.leg(dest.x, dest.z, null, 0, {}, dest.path);
   };
 }

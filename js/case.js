@@ -23,7 +23,7 @@ const hs = (s, k) => { let v = 2166136261; for (const q of s + k) { v ^= q.charC
 export const trait = (n, k) => k === 'smoke' ? [0, 1, 1, 2, 2][hs(n, k) % 5] : k === 'hand' ? +(hs(n, k) % 5 < 2) : hs(n, k) % F[k][1].length;
 export const DIRT = { cook: '밀가루', miner: '돌가루', medic: '소독약 가루', gundealer: '총기름', hobo: '생선 비린내', hoboking: '생선 비린내', boxer: '송진 가루', scient: '형광 가루', gnome: '잔디', pirate: '바닷소금', thief: '락픽 쇳가루', gangster: '화약 가루', mobboss: '시가 재', hitman: '총기름', guard: '구두약', citizen: '커피 가루', ninja: '숯가루', addict: '곰팡이' };
 export const clueDo = k => F[k][3].startsWith(F[k][2]) ? F[k][3] : `${F[k][2]} ${F[k][3]}`;
-export const caseName = q => `${q.n} ${q.k === 'burg' && /^(shop|w)\d/.test(q.p) ? '절도' : KIND[q.k][0]}`;
+export const caseName = q => q.outage ? `${q.n} 정전 신고` : `${q.n} ${q.k === 'burg' && /^(shop|w)\d/.test(q.p) ? '절도' : KIND[q.k][0]}`;
 export const factText = (k, v) => k === 'dirt' ? v : F[k][1][v];
 ENTS.clue = { n: '흔적', s: [.55, .5, .55], hp: 9999, loose: 1, mdl: 1 };
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), upd = (w, q) => { w.cs = w.cs.map(o => o.i === q.i ? { ...q } : o); }, get = (w, i) => (w.cs || []).find(q => q.i === i), sec = (w, i) => (w._cs ||= {})[i], tod = ck => { const h = Math.floor(ck), p = h < 6 ? '새벽' : h < 12 ? '오전' : h < 18 ? '오후' : '밤'; return `${p} ${h % 12 || 12}시쯤`; };
@@ -35,7 +35,9 @@ const record = v => v && typeof v === 'object' && !Array.isArray(v);
 const validFact = (k, v) => k === 'dirt' ? v === '흙' || Object.values(DIRT).includes(v) : Number.isInteger(v) && v >= 0 && v < F[k][1].length;
 function validCase(q) {
   if (!record(q) || !caseId(q.i) || typeof q.k !== 'string' || !Object.hasOwn(KIND, q.k) || ![0, 1, 2].includes(q.s) || ![q.x, q.z, q.u].every(Number.isFinite) ||
-      typeof q.n !== 'string' || !Array.isArray(q.took) || !Array.isArray(q.sp) || !q.sp.length || q.sp.length > 6) return false;
+      typeof q.n !== 'string' || !Array.isArray(q.took) || !Array.isArray(q.sp) || q.sp.length > 6) return false;
+  if (q.outage) return q.outage === 1 && q.s === 2 && q.k === 'burg' && !q.sp.length && !q.took.length && !q.acc && !q.w && !q.nc && record(q.f) && !Object.keys(q.f).length;
+  if (!q.sp.length) return false;
   const facts = f => record(f) && Object.keys(f).every(k => KIND[q.k][1].includes(k) && validFact(k, f[k]));
   return facts(q.f) && q.sp.every(s => caseId(s?.id) && typeof s.n === 'string' && typeof s.j === 'string' && facts(s.f)) && new Set(q.sp.map(s => s.id)).size === q.sp.length;
 }
@@ -103,11 +105,23 @@ export function loadCaseWorld(w, s, people = []) {
   w.load({ ...s, cs });
   HOOK.loadIsle?.(w, s);
   restoreCityClock(w, s.cityClock);
+  HOOK.sig?.(w, 'resumeJobs');
   w._ci = caseId(file.i) ? file.i : 0;
   w._cs = {};
   for (const q of cs) resumeCase(w, q, file, away);
   for (const e of w.ents.values()) if (e.k === 'clue' && !w._cs[e.d?.c]?.ents?.includes(e.id)) w.kill(e);
   return w;
+}
+
+export function outageReport(w, p, d) {
+  w.cs ||= [];
+  if (w.cs.length >= 4 || w.cs.some(q => q.p === p && (!q.s || q.outage))) return;
+  const i = w._ci = Math.max(w._ci || 0, ...w.cs.map(q => q.i), 0) + 1;
+  const q = { i, k: 'burg', outage: 1, s: 2, p, n: PROP[p].n, x: d.x, z: d.z, at: tod(w.ck), wx: w.wx === 'rain' ? '비' : w.wx === 'fog' ? '안개' : '맑음',
+    u: r2(w.t + 90), took: [], sp: [], f: {}, way: '미확인', nc: 0, w: '' };
+  (w._cs ||= {})[i] = { ents: [] };
+  w.cs = [...w.cs, q];
+  for (const c of w.chars.values()) if (!c.bot && w.cop(c)) w.note(c, `${caseName(q)} · 침입이나 도난은 확인되지 않았습니다.`);
 }
 
 export function makeCase(w, cul, o) { // o: k 종류, n 곳, p 집, x, z, r 방, dr 문들, took, seen, glv
@@ -153,7 +167,13 @@ function tracePosition(w, o, p) {
 }
 function place(w, o, k, a) { if (o.p && HOMES[o.p]) { const d = doors[pick(HOMES[o.p].dr)], r = PROP[o.p].r; if (k === 'print' || k === 'hand') { const v = inRect(r, d.x, d.z + .5) || inRect(r, d.x, d.z - .5) ? [.75, 0] : [0, .75], s = Math.random() < .5 ? 1 : -1, p = openAt(w, d.x + v[0] * s * 1.3, d.z + v[1] * s * 1.3, 1.6, .3); if (p) return p; } if (k === 'foot') { const p = openAt(w, d.x + rnd(-2, 2), d.z + rnd(-2, 2), 3, .35); if (p) return p; } for (let n = 0; n < 30; n++) { const x = rnd(r[0] + .7, r[2] - .7), z = rnd(r[1] + .7, r[3] - .7), c = { x, y: 0, z }; w.push(c, w.around(x, z), .3, 1.8); if (D2(c, x, z) < .03) return [x, z]; } return [d.x, d.z]; } for (let n = 0; n < 20; n++) { const g = a * 1.9 + rnd(1), p = openAt(w, o.x + Math.sin(g) * rnd(1.2, 5), o.z + Math.cos(g) * rnd(1.2, 5), 2, .35); if (p && ![...w.ents.values()].some(e => e.k === 'clue' && D2(e, p[0], p[1]) < 1.1)) return p; } return [o.x + rnd(-2, 2), o.z + rnd(-2, 2)]; }
 function close(w, q, s, quiet) { const S = sec(w, q.i); if (S) for (const id of S.ents) { const e = w.ents.get(id); if (e) w.kill(e); } if (S) S.ents = []; q.s = s; q.u = r2(w.t + 45); if (s === 1) q.by = S?.n; if (!quiet) upd(w, q); }
-HOOK.crimeScene = (w, c, o) => { if (w.gov(c) || (w.cs || []).some(q => !q.s && q.p === o.p)) return; const sl = (o.took || []).length; makeCase(w, c, { ...o, k: 'burg', quiet: sl < 3 }); };
+HOOK.crimeScene = (w, c, o) => {
+  if (w.gov(c)) return;
+  const n = o.took?.length || 0, e = w.evt;
+  if (e?.k === 'dark' && n && o.p && !(e.loss || []).includes(o.p)) e.loss = [...(e.loss || []), o.p];
+  if ((w.cs || []).some(q => !q.s && q.p === o.p)) return;
+  makeCase(w, c, { ...o, k: 'burg', quiet: n < 3 });
+};
 
 // ---------- 흔적 모으기와 지우기 ----------
 function chargeCase(w, f, q) {

@@ -58,8 +58,10 @@ HOOK.topple = (w, v, by, how) => {
 { const o = World.prototype.crime; World.prototype.crime = function (c, why, ...r) { const h = this._hh; if (c && why === '살인' && h && h[0] === c.id && this.t - h[1] < .02 && h[3]) return; if (c && why === '폭행' && mad(this) && this.chars.get(c.hya)?.j === 'mayor' && !seenBy(this, c, 1)) return; return o.call(this, c, why, ...r); }; } // 폭정 중의 암살은 주민이 신고하지 않는다
 
 // ---------- 불만이 쌓이는 동안 ----------
-const GRIPE = { tax: ['월급에서 떼는 게 더 많아요', '세금 실화냐', '이러다 양말도 세금 내겠네'], jump: ['점프도 못 하게 하네', '계단은 어떻게 내려가라고', '무릎이 기억을 잃겠어요'], run: ['늦었는데 걸어가래요', '뛰지도 못하면 도둑은 어떻게 잡아'], dance: ['춤도 허락받고 춰야 됩니까', '흥이 죄는 아니잖아요'], curfew: ['집에만 있으니 병나겠어', '밖에 나가면 잡아간대요'], '': ['시장 바꿉시다', '저 사람 누가 뽑았어', '이건 좀 아니지 않나', '시장실에 신발 던지러 갈 사람?'] };
-const MOB = ['시장은 물러나라!', '물러나라! 물러나라!', '세금 돌려내!', '법을 없애라!', '우리가 호구냐!', '얼굴 좀 보자!', '못 살겠다 바꿔 보자!'];
+const GRIPE = { tax: ['월급날에도 지갑이 가벼워요', '세금 좀 낮춰 주면 안 돼요?', '이러다 양말도 세금 내겠네'], jump: ['점프도 못 하게 하네', '계단은 어떻게 내려가라고', '무릎이 기억을 잃겠어요'], run: ['늦었는데 걸어가래요', '뛰지도 못하면 도둑은 어떻게 잡아'], dance: ['춤도 허락받고 춰야 됩니까', '흥이 죄는 아니잖아요'], curfew: ['밤에 산책도 못 하겠네', '통행금지 전에 서둘러야겠어요'], '': ['시장 바꿉시다', '저 사람 누가 뽑았어', '이건 좀 아니지 않나', '시장님 얼굴 한번 보고 얘기하고 싶네요'] };
+const MOB = ['시장은 물러나라!', '물러나라! 물러나라!', '우리 얘기 좀 들어라!', '시장은 해명하라!', '시민들 말 좀 들어라!', '얼굴 좀 보자!', '못 살겠다 바꿔 보자!'];
+const CHANT = { curfew: '통행금지 풀어라!', jump: '뛰어오르는 게 죄냐!', run: '뛰지도 못하게 하냐!', dance: '춤출 자유를 돌려줘!' };
+const chants = w => MOB.concat(w.tax > 20 ? ['세금을 내려라!'] : [], Object.keys(CHANT).filter(k => w.laws[k]).map(k => CHANT[k]));
 BJOB.mob = (B, w, c) => { // 시청 앞에 모여 소리친다
   if (tyr(w) < TY.mob - 15 && !plot(w) || !mayorOf(w) || c.hu < 30 || w.t >= B.mobUntil) {
     B.mobRest = w.t + 125 - local(c).nerve * 9;
@@ -68,7 +70,7 @@ BJOB.mob = (B, w, c) => { // 시청 앞에 모여 소리친다
     return;
   }
   if (B.path) return; const i = B.mi || 0, X = -20 + (i % 4 - 1.5) * 1.7, Z = -9.2 + Math.floor(i / 4) * 1.5, h = B.mp ||= openAt(w, X, Z, 2.5, .4) || [X, Z];
-  if (Math.hypot(c.x - h[0], c.z - h[1]) > 1.2) { c.em = ''; B.go(h[0], h[1], () => { B.look = 0; }, 1) || (B.mp = null); return; } B.look = rnd(-.25, .25); if (Math.random() < .035) w.say(c, pick(MOB), 'yell'); if (Math.random() < .05) c.em = c.em === 'cheer' ? '' : 'cheer';
+  if (Math.hypot(c.x - h[0], c.z - h[1]) > 1.2) { c.em = ''; B.go(h[0], h[1], () => { B.look = 0; }, 1) || (B.mp = null); return; } B.look = rnd(-.25, .25); if (Math.random() < .035) w.say(c, pick(chants(w)), 'yell'); if (Math.random() < .05) c.em = c.em === 'cheer' ? '' : 'cheer';
 };
 function crowd(w) { const L = all(w), n = L.filter(b => b.ai?.job === 'mob').length, H = w.gv.ht ? 8 : 5; if (n >= H) return; const I = new Set(L.filter(b => b.ai?.job === 'mob').map(b => b.ai.mi)), b = pick(L.filter(b => b.bot === 1 && b.ai && up(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.ai.company && !b._reply && !b.pg && !b.bgs && b.hu >= 40 && !(b.ai.mobRest > w.t) && !b.hir && !(b.wt > 0) && !w.gov(b) && !b.st && !['gundealer', 'medic', 'cook', 'addict', 'hitman'].includes(b.j) && !zone(b.z))); if (!b) return; let i = 0; while (I.has(i)) i++; b.ai.job = 'mob'; b.ai.mobUntil = w.t + 120 + local(b).nerve * 16 + b.id % 7 * 4; b.ai.mi = i; b.ai.mp = null; b.ai.path = null; b.em = ''; }
 export const vote2 = (w, b) => ouster(w, b, Math.min(.9, .18 + tyr(w) * .006)); HOOK.ouster = vote2; // 봇 한 명이 내쫓기에 찬성할 확률

@@ -2,7 +2,7 @@
 // 본 사람: 노숙자와 사람은 쫓기는 사람을 정말로 본 자리만 안다(c._dsn, 방장만). 찾는 사람(경찰, 청부업자, 신문 보고 온 도둑)이 돈을 주고 묻는다. 쫓기는 사람은 돈을 주고 입을 막거나 엉뚱한 데를 대게 한다
 // c.lnk: dw 요즘 90초 안에 본 [쫓기는 사람 id], dh 노숙자 입을 막음 { u 언제까지, m: n 모른 척 | l 엉뚱한 데, x, z, n }, de 탈옥한 뒤 쫓기는 때까지, dc 내가 본 사건 { i, h 돈을 받음 }(범인은 방장만 안다), dk 내 사건을 본 사람 { i, w }
 // w.lnk.dn 신문에 난 돈 많은 사람 { i, n, u }
-import { attackVictim } from './react.js'; import './casino.js'; import './news.js'; import './hobocamp.js'; // 감쌀 것들을 먼저 읽는다. 늦게 읽히면 감싼 것이 덮인다
+import { attackVictim, crimeInSight } from './react.js'; import './casino.js'; import './news.js'; import './hobocamp.js'; // 감쌀 것들을 먼저 읽는다. 늦게 읽히면 감싼 것이 덮인다
 import { JOBS, GJ, PROP, PROPS, WEAPONS, zone, money, josa } from './data.js';
 import { ACT, HOOK, rnd, pick, r2, nearChar, spend, inRect } from './sim.js';
 import { ping } from './play3.js'; import { ask, DEAL } from './deal.js'; import { openTalk, inView } from './gigs.js';
@@ -122,8 +122,8 @@ function caseSight(c, b, w, scene) {
   if (!k) return x;
   const point = v || c, spot = { k, t: w.t, x: point.x, z: point.z };
   for (const b of w.chars.values()) {
-    if (b === c || b.zb || !upL(b) || w.gov(b) || w.dist(b, c) >= 16 || v && b !== v && !w.sees(b, v)) continue;
-    if (b.bot ? b.bot === 1 && w.sees(b, c) : inView(w, b, c, 18, .1, !v)) {
+    if (b === c || b.zb || !upL(b) || w.gov(b) || w.dist(b, c) >= 16 || b.bot && b.bot !== 1) continue;
+    if (crimeInSight(w, b, c, v, b.bot ? 16 : 18)) {
       const list = (c._dws ||= {})[b.id] ||= [];
       const same = list.findIndex(d => d.k === k && D(d, point.x, point.z) < .5);
       if (same >= 0) list.splice(same, 1);

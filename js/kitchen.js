@@ -6,7 +6,7 @@ import { ping, gain, PROF } from './play3.js';
 import { DEAL, ask } from './deal.js';
 import { npc } from './play6.js';
 import { openAt } from './play4.js';
-import { BJOB, POI } from './ai.js';
+import { BJOB, POI, onAssignment } from './ai.js';
 import { Walker, GIGS, K as STEP, next, fail, persuade } from './gigs.js';
 import { countFish, takeFish } from './fish.js';
 import { admit, ILLS } from './medic.js';
@@ -73,8 +73,40 @@ const learn = (w, c, q) => { if (!person(c)) return; const a = skillK(c), S = c.
 const NAMES = ['박 씨', '트럭 기사', '야간 경비', '학생', '빨간 목도리', '안경 쓴 남자', '우산 든 여자', '배달하던 청년', '택시 기사', '꽃집 주인', '용접공', '모자 쓴 아저씨', '세탁소 주인', '양복 입은 남자', '키 큰 여자', '수염 난 남자', '이불 장수', '전당포 직원', '열쇠 수리공', '새벽 청소부'], TAGS = ['citizen', 'miner', 'gangster', 'thief', 'citizen', 'hobo', 'medic', 'boxer', 'gundealer', 'guard'];
 // 단골: 이름, 옷, 늘 먹는 것, 굽기, 하는 말
 export const REG = [['김 반장', 'miner', 1, 2, '타기 직전까지 구워 줘요'], ['미용실 최 씨', 'citizen', 2, 0, '면은 눌어붙지 않게요'], ['낚시하는 오 씨', 'hobo', 3, 0, '국물 있는 걸로'], ['경비 서는 한 씨', 'gangster', 0, 1, '겉만 익혀 주세요'], ['버스 기사 윤 씨', 'citizen', 1, 1, '속이 촉촉한 게 좋아요'], ['중고차 남 사장', 'thief', 0, 2, '딱딱해야 씹는 맛이지'], ['야간반 송 씨', 'citizen', 3, 0, '빨리 되는 거요'], ['인쇄소 민 씨', 'miner', 2, 0, '조금 매콤하게요']];
-const SAY = { norm: ['{o}요', '{o} 주세요', '{o} 부탁해요'], hungry: ['{o}! 배고파 죽겠어요', '{o}, 아무렇게나 빨리요', '아침부터 굶었어요. {o}'], picky: ['{o}. 제대로 익혀 주세요', '{o}요. 지난번 집은 엉망이었어요', '{o}. 탄 건 안 먹습니다'], dash: ['{o}요. 돈은 먹고 낼게요', '{o} 주세요. 계산은 이따가요', '{o}. 지갑은 차에 있어요'], claim: ['{o} 줘 보세요. 깨끗하죠?', '{o}. 여기 위생은 괜찮아요?'], drunk: ['{o}... 아니 맞나, {o}', '어이, {o}'], crit: ['{o}요. 천천히 하셔도 돼요. 좀 적을게요'], want: ['{o}. 빨리. 얼굴 보지 말고'], reg: ['늘 먹던 거요', '오늘도 늘 먹던 걸로요'], reg0: ['{o}요. {w}'] };
-const EATS = { good: ['와, 맛있다', '여기 잘하네', '또 올게요', '불맛이 나네요', '간이 딱 맞네', '이 집 소문낼게요', '내일도 열어요?', '오랜만에 제대로 먹네', '국물까지 다 먹었어요', '이 값이면 싸다', '배부르다. 잘 먹었어요', '우리 동네에 이런 데가 있었네'], ok: ['먹을 만하네요', '배는 차네', '그럭저럭', '나쁘진 않네요', '다음엔 다른 거 먹어 볼게요', '조금만 더 익혔으면'], bad: ['음... 이게 뭐지', '돈이 아깝다', '좀 탔는데요', '물 좀 주세요', '이걸 돈 받고 팔아요?'], raw: ['속이 차가운데요?', '이거 덜 익었잖아요'], back: ['이건 못 먹겠어요. 다시 해 주세요', '제가 말한 대로 해 주세요. 다시요'], late: ['됐어요, 다른 데 갈래요', '배고파서 먼저 갑니다', '언제 나와요? 그냥 갈게요'] };
+const SAY = { norm: ['{o}요', '{o} 주세요', '{o} 부탁해요'], hungry: ['{o}! 배고파 죽겠어요', '{o}, 아무렇게나 빨리요', '아침부터 굶었어요. {o}'], picky: ['{o}. 꼭 부탁드릴게요', '{o}요. 이번엔 기대해 볼게요', '{o}. 탄 건 안 먹습니다'], dash: ['{o}요. 돈은 먹고 낼게요', '{o} 주세요. 계산은 이따가요', '{o}. 지갑은 차에 있어요'], claim: ['{o} 줘 보세요. 깨끗하죠?', '{o}. 여기 위생은 괜찮아요?'], drunk: ['{o}... 아니 맞나, {o}', '어이, {o}'], crit: ['{o}요. 천천히 하셔도 돼요. 좀 적을게요'], want: ['{o}. 빨리. 얼굴 보지 말고'], reg: ['늘 먹던 거요', '오늘도 늘 먹던 걸로요'], reg0: ['{o}요. {w}', '{o} 주세요. {w}', '오늘은 {o} 부탁해요. {w}', '{o} 부탁드려요. {w}'] };
+const TASTE = [
+  ['고기 참 부드럽네요', '고기 굽는 냄새부터 좋더라니', '한 점 더 먹고 싶은 맛이에요'],
+  ['빵이랑 고기가 잘 어울려요', '햄버거는 두 손으로 먹어야 제맛이죠', '한 입에 다 안 들어가겠는데요'],
+  ['볶음면에 양념이 잘 뱄어요', '면이 안 불어서 좋네요', '면발이 쫄깃하네요'],
+  ['라면 국물이 딱 제 입맛이에요', '면발이 탱탱하네요', '국물부터 한 숟갈. 아, 좋다'],
+  ['살이 촉촉하네요', '생선 잘 구우시네요', '생선 냄새가 참 고소해요'],
+  ['매운탕 국물이 시원하네요', '생선 맛이 국물에 쏙 배었어요', '여기 밥 말아 먹으면 딱이겠어요'],
+  ['버섯 향이 진하네요', '버섯이 꽤 쫄깃하네요', '볶자마자 맡은 그 향이 나네요'],
+];
+const EATS = { good: ['와, 맛있다', '여기 잘하네', '또 올게요', '간이 딱 맞네요', '다음엔 친구랑 올게요'], ok: ['먹을 만하네요', '그럭저럭 괜찮네요', '다음엔 다른 거 먹어 볼게요'], bad: ['음… 이건 제 입맛에 안 맞네요', '이 값이면 좀 아깝네요', '물 좀 주세요', '이걸 돈 받고 팔아요?'], raw: ['속이 차가운데요?', '이거 덜 익었잖아요'], back: ['이건 못 먹겠어요. 다시 해 주세요', '제가 말한 대로 해 주세요. 다시요'], late: ['됐어요, 다른 데 갈래요', '배고파서 먼저 갑니다', '언제 나와요? 그냥 갈게요'] };
+function comment(h, words) {
+  const said = h.said ||= [], left = words.filter(m => !said.includes(m));
+  const m = pick(left.length ? left : words.length === 1 ? words : words.filter(v => v !== said.at(-1)));
+  said.push(m);
+  if (said.length > 10) said.shift();
+  return m;
+}
+function orderWords(h, o, T) {
+  const dish = DISH[o.d].n + (o.q > 1 ? ` ${['', '', '두 개', '세 개', '네 개', '다섯 개', '여섯 개'][o.q]}` : '');
+  const words = o.hd ? SAY.reg : T.ty === 'reg' ? SAY.reg0 : SAY[T.ty] || SAY.norm;
+  const extra = o.hd || T.ty === 'reg' || !o.w ? '' : o.w === 1 ? '겉만 살짝 익혀 주세요' : '바싹 구워 주세요';
+  const polite = dish + (josa(dish, '이').endsWith('이') ? '이요' : '요');
+  return comment(h, words.map(m => {
+    const order = m.replaceAll('{o}요', polite).replaceAll('{o}', dish).replace('{w}', T.R >= 0 ? REG[T.R][4] : '');
+    return extra ? order + (/[!?]$/.test(order) ? ' ' : '. ') + extra : order;
+  }));
+}
+function tasting(o, q) {
+  if (o.raw) return EATS.raw;
+  if (q <= .85) return q > .55 ? EATS.ok : EATS.bad;
+  const words = TASTE[o.sd] || [], familiar = o.hd ? ['역시 기억해 주셨네요', '이 맛이죠. 또 올게요'] : [];
+  return [...words, ...familiar, ...EATS.good];
+}
 const nameO = o => `${DISH[o.d].n}${o.q > 1 ? ` ${['', '하나', '둘', '셋', '넷', '다섯', '여섯'][o.q]}` : ''}`;
 export const labelO = o => o.hd ? '늘 먹던 거' : `${o.w ? WANT[o.w] + ' ' : ''}${DISH[o.d].n}`, needO = o => o.q - (o.gv || 0);
 const PAT = { norm: 38, hungry: 26, picky: 50, dash: 36, claim: 38, drunk: 44, crit: 60, want: 34, reg: 46 };
@@ -112,7 +144,7 @@ export function come(w, k, x = {}) { // 손님 하나가 걸어온다. 자리가
 }
 function seat(w, k, o, c) { // 줄에 서서 주문한다
   const T = H(w, k).ty[o.i] || (H(w, k).ty[o.i] = { ty: 'norm', R: -1, d: o.d }), S = SITE[k]; o.s = 'wait'; o.t = r2(w.t); o.u = r2(w.t + (PAT[T.ty] || 38) + 5 * o.q + (o.tb ? 14 : 0) + (T.ex || 0)); if (o.tb) { c.st = null; c.em = 'sit'; } c.ai.face(S);
-  w.say(c, pick(T.ty === 'reg' && !o.hd ? SAY.reg0 : SAY[T.ty] || SAY.norm).replaceAll('{o}', labelO({ ...o, hd: 0 }) + (o.q > 1 ? ` ${['', '', '두 개', '세 개', '네 개', '다섯 개', '여섯 개'][o.q]}` : '')).replace('{w}', T.R >= 0 ? REG[T.R][4] : '')); w.snd('paper', S.x, S.z); if (T.ty === 'want') T.at = w.t;
+  w.say(c, orderWords(H(w, k), o, T)); w.snd('paper', S.x, S.z); if (T.ty === 'want') T.at = w.t;
 }
 function late(w, k, o, c) { const K = KC(w, k); rep(K, o.hd ? -4 : -2.5); if (K.sh) K.sh.bad++; if (c) { w.say(c, pick(EATS.late)); dismiss(w, c); } drop(w, k, o.i); }
 
@@ -129,8 +161,8 @@ function meal(w, k, o) { // 손님이 받았다
   learn(w, chef, q); rep(K, (q - .62) * 5 - (o.raw ? 3 : 0) + (wrong ? -1 : 0)); dirty(K, .7); if (K.sh) { K.sh.n++; K.sh.q = r2(K.sh.q + q); } if (person(chef)) gain(w, chef, 2);
   if (T.R >= 0 && chef?.cks && !wrong && q > .6) { const g = { ...chef.cks.g }; g[T.R] = Math.min(99, (g[T.R] || 0) + 1); chef.cks = { ...chef.cks, g }; if (g[T.R] === 2) w.note(chef, `${josa(o.n, '이')} 단골이 됐습니다. 다음부터는 "늘 먹던 거"라고만 합니다: ${WANT[REG[T.R][3]] ? WANT[REG[T.R][3]] + ' ' : ''}${DISH[REG[T.R][2]].n}`, 'big'); }
   o.m = m; o.s = 'eat'; o.e = r2(w.t + rnd(3.4, 5.4)); T.q = q; if (!o.tb) { const p = openAt(w, S.q[o.sl][0] + rnd(-1.6, 1.6), S.q[o.sl][1] + S.o * rnd(1.3, 2.2), 1.6, .35); if (p) f.ai?.go(p[0], p[1], () => { f.em = 'eat'; }); o.sl = -1; }
-  w.snd('eat', f.x, f.z); if (o.pd || T.ty !== 'dash' && T.ty !== 'claim') { if (!o.pd) pay(w, k, o, m); else if (tip >= 1) pay(w, k, o, Math.round(tip)); o.pd = 1; } w.say(f, wrong ? '늘 먹던 건 이게 아닌데...' : pick(o.raw ? EATS.raw : q > .85 ? EATS.good : q > .55 ? EATS.ok : EATS.bad));
-  if (T.R >= 0 && q > .85 && Math.random() < .12) w.later(1.5, () => rumor(w, k, f)); const X = h.fx[o.i]; if (X || o.raw && Math.random() < .6) w.later(rnd(2.6, 4), () => sick(w, k, f, X, chef)); delete h.fx[o.i];
+  w.snd('eat', f.x, f.z); if (o.pd || T.ty !== 'dash' && T.ty !== 'claim') { if (!o.pd) pay(w, k, o, m); else if (tip >= 1) pay(w, k, o, Math.round(tip)); o.pd = 1; } w.say(f, wrong ? '늘 먹던 건 이게 아닌데...' : comment(h, tasting(o, q)));
+  if (T.R >= 0 && q > .85 && Math.random() < .12) w.later(1.5, () => { if (!wrong && !o.raw && w.chars.get(f.id) === f && KC(w, k).od.includes(o) && o.s === 'eat') w.say(f, comment(h, REG_CHAT)); }); const X = h.fx[o.i]; if (X || o.raw && Math.random() < .6) w.later(rnd(2.6, 4), () => sick(w, k, f, X, chef)); delete h.fx[o.i];
 }
 function pay(w, k, o, m) { // 한 일만큼 나눈다: 내 가게에서는 불 본 사람 35%, 나른 사람 20%, 나머지 주인
   const K = KC(w, k), own = w.chars.get(K.o), chef = w.chars.get(o.by), car = w.chars.get(o.cb); if (SITE[k].own) return cash(w, k, chef || lead(w, k), Math.max(1, Math.round(m * OWNK))); let s = m; const cut = (c, v) => { if (!c || c === own || c.zb) return; const n = Math.round(m * v); s -= n; cash(w, k, c, n); }; cut(chef, .35); if (car !== chef) cut(car, .2); cash(w, k, own || chef, s);
@@ -138,7 +170,7 @@ function pay(w, k, o, m) { // 한 일만큼 나눈다: 내 가게에서는 불 �
 function sick(w, k, f, X, chef) { // 배탈: 덜 익었거나 약이 들었거나 독버섯
   if (!w.chars.has(f.id)) return; const K = KC(w, k); spew(w, f); rep(K, -5); K.cp = Math.min(9, K.cp + 1); note(w, k, `${f.n} 님이 배탈이 났습니다.${X?.mu ? ' 버섯이 이상합니다.' : ''}`, 'bad'); if (X?.by) { const b = w.chars.get(X.by); if (b) w.note(b, `${f.n} 님이 먹고 토했습니다.`, 'good'); } if (Math.random() < .4) { const p = admit(w, { id: 0 }, ILLS.find(i => i.id === 'food')); if (p) { p.n = f.n; w.later(2, () => { if (w.chars.has(f.id)) w.removeChar(f); }); } }
 }
-const RUM = ['은행 뒤 골목에 요즘 못 보던 차가 섭니다', '밤에 지하에서 술 끓이는 냄새가 난대요', '시장님이 돈을 어디다 쓰는지 다들 궁금해해요', '현금 수송차가 곧 지나간다던데요', '부두에 큰 놈이 올라온대요', '경찰이 오늘은 번화가 쪽만 돌아요']; const rumor = (w, k, f) => { if (w.chars.has(f.id)) w.say(f, pick(RUM)); };
+const REG_CHAT = ['아, 오늘은 여기 오길 잘했어요', '집에서 따라 하면 이 맛이 안 나요', '다음엔 포장도 돼요?', '이건 어떻게 만드시는 거예요?', '여긴 혼자 와도 편해서 좋아요'];
 function ate(w, k, o, f) { // 다 먹었다
   const K = KC(w, k), T = H(w, k).ty[o.i] || { ty: 'norm' }, h = H(w, k); f.em = ''; if (T.ty === 'dash' && !o.pd) { drop(w, k, o.i); f._ckm = o.m; f._ckb = o.by; f.ai.md = 'run'; f.ai.pts = POI.filter(p => outside(p[0], p[1])).concat(SITE[k].far); f.ai.rT = w.t + 26; f.tgt = lead(w, k)?.id || 0; K.run = { c: f.id, n: f.n, m: o.m, u: r2(w.t + 26) }; w.say(f, pick(['잘 먹었습니다!', '다음에 낼게요!']), 'yell'); w.snd('whistle', f.x, f.z); return note(w, k, `${josa(f.n, '이')} 돈을 안 내고 달아납니다! ${money(o.m)}`, 'bad'); }
   if (T.ty === 'claim' && !o.pd && !K.ev) return claim(w, k, o, f); if (!o.pd) { o.pd = 1; pay(w, k, o, o.m); } if (T.ty === 'crit') critic(w, k, T.q); const bag = T.bag; drop(w, k, o.i); f.ai.away(); if (bag) h.bag = f.id; if (h.sell > w.t || !cnt(K.hs) || !(w.ck < 5.5 || w.ck > 19 || T.ty === 'drunk') || Math.random() > .4) return; h.sell = w.t + 14; const b = KEYS_B.find(b => K.hs[b] > 0), v = Math.round(valB(w, b) * 1.12); K.hs = { ...K.hs, [b]: K.hs[b] - 1 }; cash(w, k, w.chars.get(K.o), v); note(w, k, `${f.n} 님에게 카운터 밑에서 밀주 한 병을 팔았습니다. +${money(v)}`, 'good');
@@ -172,11 +204,21 @@ ACT.cktake = (w, c, i, sure) => { // 꺼내서 바로 낸다
   if (rawK(p) && !sure && !(w.t - (b.w ?? -9) < 2.5)) { b.w = r2(w.t); ping(w, c, 'bad'); return w.note(c, '아직 덜 익었습니다. 그래도 꺼내려면 한 번 더.', 'bad'); } K.b[i] = 0; const h = H(w, k); if (h.x[b.n]) { p.x = 1; delete h.x[b.n]; }
   if (burntK(p)) { dirty(K, 2); w.snd('flush', S.x, S.z); if (K.sh) K.sh.bad++; w.emit('ckfx', { k: 'burn', st: k, i }); return w.note(c, `${josa(DISH[p.d].n, '이')} 새까맣게 탔습니다. 버렸습니다.`, 'bad'); } w.emit('ckfx', { k: 'out', st: k, i, g: r2(judge(p, 0, p.lv)) }); serve(w, k, p, c);
 };
+function dinerAt(w, c, k) {
+  const S = SITE[k], B = c?.ai;
+  return B?.job === 'ckq' && B.ck?.k === k && town(c) && up(c) && !c.goneT && !B.foe && !c.vh && !c.rd && c.hu < 95 &&
+    Math.abs(c.y - S.y) < 1.4 && D(c, S.x, S.z) <= 3.2 && w.clear(c.x, c.y + 1.4, c.z, S.x, S.y + S.top + .25, S.z);
+}
+function dinerReady(w, k, o) {
+  if (!o.bt) return true;
+  const c = w.chars.get(o.c);
+  return dinerAt(w, c, k) && c.ai.ck.o === o.i && c.m >= o.pr && o.u >= w.t;
+}
 function serve(w, k, p, c) { // 맞는 주문표부터 채우고 남으면 옆에 둔다
-  const K = KC(w, k), L = K.od.filter(o => (o.s === 'wait') && needO(o) > 0 && (o.i === p.o || !o.hd && o.d === p.d)), s = o => (o.i === p.o ? 100 : 0) + judge(p, o.w, p.lv) * 8 - (o.u - w.t) * .05; L.sort((a, b) => s(b) - s(a)); for (const o of L) { if (p.q < 1) break; const n = Math.min(p.q, needO(o)); p.q -= n; give(w, k, o, p, n, c.id); }
+  const K = KC(w, k), L = K.od.filter(o => o.s === 'wait' && needO(o) > 0 && (o.i === p.o || !o.hd && o.d === p.d) && dinerReady(w, k, o)), s = o => (o.i === p.o ? 100 : 0) + judge(p, o.w, p.lv) * 8 - (o.u - w.t) * .05; L.sort((a, b) => s(b) - s(a)); for (const o of L) { if (p.q < 1) break; const n = Math.min(p.q, needO(o)); p.q -= n; give(w, k, o, p, n, c.id); }
   if (p.q > 0) { K.pl = [...K.pl, { ...p, o: 0 }].slice(-5); }
 }
-ACT.ckgive = (w, c, id, j) => { const k = c.ck?.k; if (!k || !hands(w, c, k)) return; const K = KC(w, k), o = K.od.find(o => o.i === id && o.s === 'wait'); j = Math.floor(num(j, -1, 9, -1)); if (!o) return; const i = j >= 0 ? j : K.pl.findIndex(p => o.hd || p.d === o.d), p = K.pl[i]; if (!p) return; const n = Math.min(p.q, needO(o)), L = [...K.pl]; L[i] = { ...p, q: p.q - n }; K.pl = L.filter(p => p.q > 0); give(w, k, o, p, n, c.id); }; // 남겨 둔 그릇으로 내기
+ACT.ckgive = (w, c, id, j) => { const k = c.ck?.k; if (!k || !hands(w, c, k)) return; const K = KC(w, k), o = K.od.find(o => o.i === id && o.s === 'wait'); j = Math.floor(num(j, -1, 9, -1)); if (!o || !dinerReady(w, k, o)) return; const i = j >= 0 ? j : K.pl.findIndex(p => o.hd || p.d === o.d), p = K.pl[i]; if (!p) return; const n = Math.min(p.q, needO(o)), L = [...K.pl]; L[i] = { ...p, q: p.q - n }; K.pl = L.filter(p => p.q > 0); give(w, k, o, p, n, c.id); }; // 남겨 둔 그릇으로 내기
 ACT.ckbite = (w, c) => { const k = c.ck?.k; if (!k || !hands(w, c, k)) return; const K = KC(w, k), p = K.pl[0]; if (!p) return w.note(c, '남은 음식이 없습니다. 한 그릇 더 해서 드세요.'); K.pl = (p.q > 1 ? [{ ...p, q: p.q - 1 }] : []).concat(K.pl.slice(1)); c.hu = Math.min(100, c.hu + DISH[p.d].hu * .7); w.snd('eat', c.x, c.z); w.note(c, `${josa(DISH[p.d].n, '을')} 집어 먹었습니다.`); if (rawK(p) && DISH[p.d].r) w.later(5, () => dose(w, c, { k: 'lax' })); }; // 요리사도 배가 고프다. 배만 찬다
 ACT.ckpre = (w, c, id) => { // 선불 받기
   const k = c.ck?.k, K = k && KC(w, k), o = K && K.od.find(o => o.i === id); if (!o || !hands(w, c, k) || o.s !== 'wait' || o.pd || o.pa || o.pl || o.bt || o.dl || o.fe) return; o.pa = 1; const f = w.chars.get(o.c), T = H(w, k).ty[o.i] || {}; o.by = c.id;
@@ -314,11 +356,31 @@ export function auto(w, k, c, er = .1, greedy = 0) {
 }
 function botShop(w) { // 봇 요리사가 빈 가게를 열었다 닫았다 한다
   const h = w._kch ||= {}; if (w.t < (h._b || 0)) return; h._b = w.t + 6; for (const k of ['mkt', 'park']) { const K = KC(w, k), b = w.chars.get(K.o); if (b?.bot) { if (w.t > K.bu || !up(b) || b.j !== 'cook' || b.ai?.foe) shut(w, k); continue; } }
-  const b = [...w.chars.values()].find(b => town(b) && b.j === 'cook' && b.ai && up(b) && !b.ai.job && !b.ai.foe && !mineK(w, b)); if (!b || Math.random() > .3 || w.t < (h._bn || 40)) return; const k = 'mkt', K = KC(w, k); if (K.o || K.cl > w.t) return; h._bn = w.t + 420; b.ai.job = 'ckb'; b.ai.ck = { k, u: w.t + 60 };
+  const b = [...w.chars.values()].find(b => town(b) && b.j === 'cook' && b.ai && up(b) && !b.ai.job && !b.ai.foe && !onAssignment(b) && b.hu >= 48 && b.hp >= 45 && !b.hir && !b.hy && !b.vh && !b.rd && !b.ai.escort && !mineK(w, b)); if (!b || Math.random() > .3 || w.t < (h._bn || 40)) return; const k = 'mkt', K = KC(w, k); if (K.o || K.cl > w.t) return; h._bn = w.t + 420; b.ai.job = 'ckb'; b.ai.on = b.ai.path = b.ai.opt = null; b.ai.ck = { k, u: w.t + 60 };
 }
 BJOB.ckb = (B, w, c) => { const q = B.ck, k = q?.k, S = SITE[k], K = S && KC(w, k); if (!S || K.o && K.o !== c.id || !K.o && w.t > q.u) { B.job = null; if (!K?.o) w._kch._bn = w.t + 25; return; } if (!K.o) { if (D(c, S.bk[0], S.bk[1]) < 1.1) { B.path = null; B.wait = 0; begin(w, k, c); const N = KC(w, k); N.n = `${c.n} 식당`.slice(0, 14); N.bu = r2(w.t + rnd(150, 260)); N.st = { meat: [30, 1e9], veg: [30, 1e9], nood: [30, 1e9] }; c.ck = { k, on: 1, got: 0, t: r2(w.t) }; c._cker = .16; } else if (!B.path) B.go(S.bk[0], S.bk[1], null, 0) || (B.job = null, w._kch._bn = w.t + 25); return; } if (!c.ck) { B.job = null; return; } B.path = null; c.fl = 0; if (!c.ck.on) c.ck = { ...c.ck, on: 1, t: r2(w.t) }; B.face(S); };
 { const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return true; if (c.zb || c.bot !== 1 || c.hu > 62 || w.t < (c._ckn || 0) || Math.random() > .5) return false; const k = Object.keys(SITE).find(k => openK(w, k) && KC(w, k).o !== c.id && crew(w, k, 1).length && D(c, SITE[k].x, SITE[k].z) < 48 && KC(w, k).od.length < 5); if (!k) return false; const S = SITE[k]; c._ckn = w.t + 60; B.job = 'ckq'; B.ck = { k, u: w.t + 40 }; return B.go(S.x + rnd(-1.2, 1.2), S.z + S.o * rnd(1.9, 2.5)) || (B.job = null, false); }; }
-BJOB.ckq = (B, w, c) => { const q = B.ck, K = w.kch?.[q?.k], S = SITE[q?.k]; if (!K || !openK(w, q.k)) { B.job = null; return; } const o = K.od.find(o => o.c === c.id); if (!q.o) { if (w.t > q.u) { B.job = null; return; } if (B.path) return; if (D(c, S.x, S.z) > 3.2 || H(w, q.k).ez && K.od.length > 2) { B.job = null; return; } const M = K.m.filter(([d, p]) => c.m >= p && canDo(w, q.k, d)), m = pick(M); if (!m) { B.job = null; return; } q.o = 1; K.od.push({ i: w.ni++, c: c.id, n: c.n, d: m[0], q: 1, w: 0, s: 'wait', sl: -1, tb: 0, u: r2(w.t + 50), t: r2(w.t), gv: 0, ql: 0, pr: m[1], bt: 1 }); w.say(c, `${DISH[m[0]].n} 하나요`); return; } if (!o) { B.job = null; B.wait = 3; return; } B.face(S); };
+BJOB.ckq = (B, w, c) => {
+  const q = B.ck, K = w.kch?.[q?.k], S = SITE[q?.k];
+  const leave = () => { B.job = B.ck = B.path = B.on = null; B.wait = 1; };
+  if (!K || !openK(w, q.k)) return leave();
+  if (q.o) {
+    const o = K.od.find(o => o.bt && o.i === q.o && o.c === c.id);
+    if (o && dinerReady(w, q.k, o)) return B.face(S);
+    if (o) drop(w, q.k, o.i);
+    leave();
+    B.wait = 3;
+    return;
+  }
+  if (w.t > q.u) return leave();
+  if (B.path) return;
+  if (!dinerAt(w, c, q.k) || H(w, q.k).ez && K.od.length > 2) return leave();
+  const M = K.m.filter(([d, p]) => c.m >= p && canDo(w, q.k, d)), m = pick(M);
+  if (!m) return leave();
+  q.o = w.ni++;
+  K.od.push({ i: q.o, c: c.id, n: c.n, d: m[0], q: 1, w: 0, s: 'wait', sl: -1, tb: 0, u: r2(w.t + 50), t: r2(w.t), gv: 0, ql: 0, pr: m[1], bt: 1 });
+  w.say(c, `${DISH[m[0]].n} 하나요`);
+};
 const botAte = (w, k, o) => { const c = w.chars.get(o.c), q = o.ql / o.q; learn(w, w.chars.get(o.by), q); rep(KC(w, k), (q - .62) * 4); drop(w, k, o.i); if (!c) return; const m = Math.min(c.m, Math.round(o.pr * (q > .5 ? 1 : .6))); c.m -= m; c.hu = Math.min(100, c.hu + 60); w.snd('eat', c.x, c.z); pay(w, k, o, m); w.say(c, pick(q > .85 ? EATS.good : q > .5 ? EATS.ok : EATS.bad)); if (o.raw) w.later(4, () => dose(w, c, { k: 'lax' })); };
 
 // ---------- 매 틱 ----------
@@ -329,7 +391,7 @@ function tickK(w, k, dt) {
   const K = w.kch[k], S = SITE[k], h = H(w, k), on = crew(w, k, 1), all = crew(w, k); if (!S.own && K.o) { const o = w.chars.get(K.o); if (!o) return shut(w, k); if (person(o)) { if (o.j !== 'cook') return shut(w, k, '직업을 바꿔 가게를 닫았습니다.'); h.aw = D(o, S.x, S.z) > 90 || !up(o) ? (h.aw || 0) + dt : 0; if (h.aw > 100) return shut(w, k, '오래 비워 둬서 자리를 뺏겼습니다.'); if (w.t > K.rt) { K.rt = r2(w.t + 180); if (o.m < RENT2) return shut(w, k, '자릿세를 못 내 가게를 닫았습니다.'); o.m -= RENT2; w.tr = Math.min(9000, w.tr + RENT2); w.note(o, `자릿세 -${money(RENT2)}`); } } }
   for (let i = 0; i < 3; i++) { const b = K.b[i]; if (!b) continue; const r = cookAt(b, w.t, lvK(w, k)), d = DISH[b.d]; if (b.f) { if (w.t - b.f > 5 && !b.sp) { b.sp = 1; for (const j of [i - 1, i + 1]) if (K.b[j] && !K.b[j].f) { settle(w, k, K.b[j]); K.b[j].f = r2(w.t); } } if (w.t - b.f > 13) { K.b[i] = 0; dirty(K, 30); rep(K, -5); w.snd('breakm', S.x, S.z); w.emit('ckfx', { k: 'boom', st: k, i }); note(w, k, '불을 못 꺼서 다 탔습니다. 손님들이 물러섭니다.', 'bad'); for (const o of [...K.od]) if (o.s === 'wait' && !o.pl && Math.random() < .5) late(w, k, o, w.chars.get(o.c)); } continue; }
     if (d.k !== 'pot' && Math.max(...r.a) >= FIRE && b.h > 0) { settle(w, k, b); b.f = r2(w.t); w.snd('flameup', S.x, S.z); note(w, k, '기름에 불이 붙었습니다! 뚜껑을 덮으세요.', 'bad'); continue; } if (d.k !== 'pan' && r.g >= 1) { settle(w, k, b); b.ql = r2(b.ql + (d.k === 'pot' ? .16 : .14)); if (d.k === 'pot') { b.g = .3; b.h = 0; dirty(K, 7); w.snd('gisteam', S.x, S.z); w.emit('ckfx', { k: 'over', st: k, i }); for (const c of on) w.note(c, '냄비가 넘쳐 불이 꺼졌습니다.', 'bad'); } else { b.g = .25; w.emit('ckfx', { k: 'stick', st: k, i }); for (const c of on) w.note(c, '눌어붙었습니다. 더 자주 볶으세요.', 'bad'); } } }
-  for (const o of [...K.od]) { const c = o.c && w.chars.get(o.c); if (o.c && !c) { drop(w, k, o.i); continue; } if (o.pl && D(c, S.x, S.z) > 22 || o.pl && !up(c)) { drop(w, k, o.i); continue; } if ((o.s === 'wait' || o.s === 'carry' || o.s === 'ready') && w.t > o.u) { if (o.fe) { K.fe = null; drop(w, k, o.i); note(w, k, '상차림을 제때 못 했습니다.', 'bad'); } else if (o.pl) { drop(w, k, o.i); w.note(c, '주문이 취소됐습니다.'); } else if (o.bt) { drop(w, k, o.i); w.say(c, '안 먹어요'); rep(K, -1); } else if (o.dl) { drop(w, k, o.i); note(w, k, `${o.n}: 너무 늦어서 배달이 취소됐습니다.`, 'bad'); } else late(w, k, o, c); } }
+  for (const o of [...K.od]) { const c = o.c && w.chars.get(o.c); if (o.c && !c || o.bt && w.t <= o.u && !dinerReady(w, k, o)) { drop(w, k, o.i); continue; } if (o.pl && D(c, S.x, S.z) > 22 || o.pl && !up(c)) { drop(w, k, o.i); continue; } if ((o.s === 'wait' || o.s === 'carry' || o.s === 'ready') && w.t > o.u) { if (o.fe) { K.fe = null; drop(w, k, o.i); note(w, k, '상차림을 제때 못 했습니다.', 'bad'); } else if (o.pl) { drop(w, k, o.i); w.note(c, '주문이 취소됐습니다.'); } else if (o.bt) { drop(w, k, o.i); w.say(c, '안 먹어요'); rep(K, -1); } else if (o.dl) { drop(w, k, o.i); note(w, k, `${o.n}: 너무 늦어서 배달이 취소됐습니다.`, 'bad'); } else late(w, k, o, c); } }
   if (K.pl.length && K.pl.some(p => w.t - p.t > 80)) K.pl = K.pl.filter(p => w.t - p.t <= 80); if (K.inb.length && K.inb[0][2] < w.t) { const [s, n] = K.inb[0]; K.inb = K.inb.slice(1); stockIn(w, K, s, n); w.snd('place', S.x, S.z); note(w, k, `재료가 왔습니다: ${ING[s].n} ${n}`, 'good'); }
   if (K.run && w.t > K.run.u) { const n = K.run.n; K.bad = [...new Set([...K.bad, n])].slice(-5); K.run = null; note(w, k, `${josa(n, '을')} 놓쳤습니다. 이름을 벽에 적어 뒀습니다.`, 'bad'); } if (K.run && h.pal > w.t) { const f = w.chars.get(K.run.c); h.pal = 0; if (f?._ckm) w.later(3, () => { if (w.chars.has(f.id) && f._ckm) { note(w, k, '아까 그 노숙자가 막아 줬습니다.', 'good'); caught(w, f, lead(w, k) || f); } }); }
   if (K.ev && w.t > K.ev.u) { K.ev = null; const f = h.on; h.on = null; f?.(null, -1); } if (K.ins && w.t > K.ins.u) judged(w, k); if (h.bag) { const f = w.chars.get(h.bag); if (!f || !K.ev && D(f, S.x, S.z) > 4) { h.bag = 0; if (f) bagLeft(w, k, f); } }

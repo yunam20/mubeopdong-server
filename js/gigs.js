@@ -5,6 +5,7 @@ import { ACT, DONE, HOOK, EYE, rnd, pick, r2, num, spend, propAt, inRect, outsid
 import { ping, gain } from './play3.js';
 import { skill } from './play7.js';
 import { friends, identifies } from './locals.js';
+import { remember } from './company.js';
 import { openAt } from './play4.js'; import { findPath, doors, clearWalk } from './world.js'; import { doorSpot } from './doorway.js';
 import { Brain, BJOB, POI, UPOI } from './ai.js';
 import { npc, finish, clear, list, up, rest, REST, evenPay, canWorkAt } from './play6.js';
@@ -120,6 +121,7 @@ const thing = (w, c, x, z, S) => { const p = near1(w, x, z, 2.2, .32, D2(c, x, z
 const swap = (w, _, e, S) => { if (S.m2 === undefined) return; w.snd('swap', e.x, e.z); _.ents = _.ents.filter(i => i !== e.id); w.kill(e); if (S.m2) { const o = w.spawn('gob', e.x, e.y, e.z, e.yw + .4, 0, { ...e.d, m: S.m2, sc: S.sc2 || S.sc || 1 }); _.ents.push(o.id); for (const k in _.pr) if (_.pr[k] === e.id) _.pr[k] = o.id; } }; // m2: 일이 끝난 뒤의 모습. 0 이면 집어 간 것
 const mark = (w, c, q) => { c.wk = { m: Math.round(c.gig.m), u: r2(w.t + 9999), ...q, x: r2(q.x), z: r2(q.z) }; };
 const drop = (w, c, _) => {
+  if (c.gig?.single && !c.wish) c.wo = 0;
   const f = w.chars.get(c.gig?.f);
   if (f?.ai?.gc === c.id) releaseClient(f.ai, f);
   if (c.pg?.k === 'gig') c.pg = null;
@@ -179,12 +181,29 @@ HOOK.requested = (w, c) => {
   if (why) { w.note(c, why + ' 다른 일감을 받습니다.'); return false; }
   return startGig(w, c, id);
 };
+const referrals = new WeakMap();
+HOOK.neighborJob = (w, c, f, id) => {
+  if (c.bot || c.j !== 'citizen' || c.wo || c.wish || c.wk || c.gig || c.pg || c.tg || c._kn || c.wcd > w.t || c.hb || c.hc || c.hin || c.bagv || c.pf || c.wt > 0 || c.pcl?.length || !up(c) || zone(c.z)) return;
+  if (!idle(f) || f.diary?.askedUntil > w.t || w.gov(f) || f.j !== 'citizen' || zone(f.z) || w.dist(c, f) > 6.5 || !w.sees(c, f)) return;
+  const options = (GIGS.citizen || []).filter(g => Array.isArray(g.who) && !g.wat && !g.own && !g.main && mild(g) && g.s[0]?.k === 'talk' && (g.lv || 1) <= jrank(c) && !requestWhy(w, c, g) && w.t - (c._gigT?.[g.id] ?? -1e9) > AGAIN);
+  if (!options.length) return;
+  if (!id) return options[(f.bi || f.id) % options.length];
+  if (!options.some(g => g.id === id)) return;
+  referrals.set(c, { f, id });
+  try { ACT.work(w, c, 1); } finally { referrals.delete(c); }
+  if (c.gig?.id !== id || c.gig.f !== f.id) return;
+  remember(f, { askedUntil: r2(w.t + AGAIN) });
+  c.gig.single = 1;
+  return true;
+};
 export function startGig(w, c, id) {
+  const from = referrals.get(c);
+  if (from) id = from.id;
   const L = GIGS[c.j]; if (!L) return false; const R = jrank(c), ok = L.filter(g => (id ? g.id === id : !g.main) && (g.lv || 1) <= R && (!g.when || g.when(w, c)) && (!c._kn || Array.isArray(g.who) && !g.wat)), ez = id || c.bot || c.jx?.[c.j] > 0 ? [] : ok.filter(mild), T = c._gigT ||= {}, l = (ez.length ? ez : ok).filter(g => g.id !== c._lg && w.t - (T[g.id] ?? -1e9) > AGAIN), G = pick(id || l.length ? id ? ok : l : ok.sort((a, b) => (T[a.id] ?? -1e9) - (T[b.id] ?? -1e9)).slice(0, 1)) || L.find(g => g.id === id); if (!G) return false; c._lg = G.id; T[G.id] = w.t; /* 방금 한 일감은 한동안 안 나온다 */
   const v = {}; for (const k in G.v || {}) v[k] = pick(G.v[k]); const S = [...(typeof G.s === 'function' ? G.s(v, w, c) : G.s)];
   c._g = { G, S, v, ents: [], npcs: [], cast: {}, pr: {}, pl: {}, nms: new Set, q: [], t0: w.t, p0: [c.x, c.z], j: c.j }; c.gig = { id: G.id, n: G.n, ...(G.main ? { main: 1 } : {}), i: -1, L: S.filter(s => !s.x).length, m: 0, msg: '', f: 0 };
   // 의뢰인: 가까이 있는 동네 사람이 먼저, 없으면 새 얼굴
-  if (G.who) { const b = c._kn || G.who === '-' || G.own ? null : pick([...w.chars.values()].filter(b => idle(b) && zone(b.z) === 0 && outside(b.x, b.z) && !w.gov(b) && b.j !== c.j && D2(b, c.x, c.z) < 62 && D2(b, c.x, c.z) > 6)); let p = b; if (b && Math.random() < .75) { meetClient(w, c, b); } else { const q = c._kn || spotAt(w, c, G.wat || 'poi', 10, 45); p = arrive(w, c, c._g, { who: Array.isArray(G.who) ? G.who : ['동네 아저씨'], look: G.look }, 'me', q[0], q[1]); c._g.own = 1; } c.gig.f = p.id; c.gig.fn = p.n; c._g.tp = tempOf(p); c.gig.fa = [r2(p.x), r2(p.z)]; }
+  if (G.who) { const b = from?.f || (c._kn || G.who === '-' || G.own ? null : pick([...w.chars.values()].filter(b => idle(b) && zone(b.z) === 0 && outside(b.x, b.z) && !w.gov(b) && b.j !== c.j && D2(b, c.x, c.z) < 62 && D2(b, c.x, c.z) > 6))); let p = b; if (b && (from || Math.random() < .75)) { meetClient(w, c, b); } else { const q = c._kn || spotAt(w, c, G.wat || 'poi', 10, 45); p = arrive(w, c, c._g, { who: Array.isArray(G.who) ? G.who : ['동네 아저씨'], look: G.look }, 'me', q[0], q[1]); c._g.own = 1; } c.gig.f = p.id; c.gig.fn = p.n; c._g.tp = tempOf(p); c.gig.fa = [r2(p.x), r2(p.z)]; }
   next(w, c); return true;
 }
 // 본업: J 로 받지 않고 그 자리에서 바로 시작한다. 쉬는 시간과 상관없다. o 는 어느 집, 어느 사건인지
@@ -344,6 +363,7 @@ const hasLeft = (w, c) => {
 };
 const resetGig = (w, c) => {
   const g = c.gig, f = w.chars.get(g.f);
+  if (g.single && !c.wish) c.wo = 0;
   if (f?.bot === 3 && f.zb === 7 && f.tgt === undefined && f.n === g.fn) w.removeChar(f);
   c._lg = g.id;
   if (c.pg?.k === 'gig') c.pg = null;

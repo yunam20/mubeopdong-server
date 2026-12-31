@@ -33,7 +33,7 @@ function receipt(w, c) {
   return cached.hash;
 }
 
-const timeFields = ['observedUntil', 'standDown', 'mealUntil', 'donateUntil', 'shareUntil', 'healthUntil', 'nextShift'];
+const timeFields = ['observedUntil', 'standDown', 'mealUntil', 'donateUntil', 'shareUntil', 'healthUntil', 'nextShift', 'giftUntil', 'repaidUntil', 'thanksUntil', 'reportedUntil', 'spottedUntil', 'runAfter', 'deliveryBreak'];
 function routine(w, c, d) {
   if (!d) return;
   const fields = {};
@@ -131,6 +131,7 @@ export function resumeTown(w, self) {
     victim._hb = [c.id, 0];
     remember(c, { charge: { id, t, k } });
   }
+  HOOK.sig?.(w, 'resumeJobs');
   if (own) HOOK.restoreMember(w, ...own);
 }
 

@@ -2,7 +2,7 @@
 // 길: 2번 방 포스터 뒤 땅굴(소리), 1번과 3번 방 환풍구(눈), 간수 허리의 열쇠(손). 밖에서는 친구가 뒷벽을 허물거나 줄톱을 넣어 준다
 // c.jd 는 모두에게 보이는 상태, _ 로 시작하는 것과 w._j 는 방장만 안다
 import { CELLS, DEN, ENTS, SPOTS, WEAPONS, money, zone } from './data.js';
-import { World, ACT, DONE, HOOK, BAIL, rnd, pick, r2, num, clean, inRect, spend, stars } from './sim.js';
+import { World, ACT, DONE, HOOK, canHold, BAIL, rnd, pick, r2, num, clean, inRect, spend, stars } from './sim.js';
 import { doors } from './world.js';
 import { Brain, BJOB } from './ai.js';
 import { npc } from './play6.js';
@@ -66,9 +66,42 @@ class Warden extends Brain {
     }
   }
   runner(j) { // 방 밖으로 나온 죄수를 쫓아가 도로 넣는다
-    const { w, c } = this; let t = null, bd = 13; for (const o of w.chars.values()) if (isP(o) && o.jd?.out && !zone(o.z)) { const d = w.dist(o, c); if (d < bd && (this.ch === o.id && w.t < this.chU || inView(w, c, o, 10, .1) || d < 5 && !(o.fl & 8) && w.sees(c, o))) { bd = d; t = o; } }
-    if (!t) { this.ch = 0; return 0; } if (this.ch !== t.id) { this.ch = t.id; lines(w, c, ['거기 서!', '죄수가 나왔다!']); w.snd('notice', c.x, c.z); siren(w, `죄수가 방에서 나왔습니다! ${t.n}`); } this.chU = w.t + 2.5; j.talk = j.look = null; if (bd < 1.35) { putBack(w, t, null); this.ch = 0; this.path = null; this.wait = 2; return 1; }
-    if (!this.path || Math.random() < .5) this.go(t.x, t.z, null, 1) || (this.wait = .5); return 1;
+    const { w, c } = this;
+    let t, bd = 13, sound;
+    for (const o of w.chars.values()) if (isP(o) && o.jd?.out && !o.goneT && !zone(o.z)) {
+      const d = w.dist(o, c);
+      if (d >= bd) continue;
+      if ((this.ch === o.id && w.t < this.chU || d < 5 && !(o.fl & 8)) ? w.sees(c, o) : inView(w, c, o, 10, .1, false)) {
+        bd = d; t = o;
+      } else if (d < 3.6 && o.fl & 2 && !(o.fl & 8)) sound = o;
+    }
+    if (!t) {
+      const prev = w.chars.get(this.ch);
+      if (prev && isP(prev) && prev.jd?.out && !prev.goneT && w.t < this.chU && this.lastRunner) {
+        if (!this.path) this.face(this.lastRunner);
+        return 1;
+      }
+      if (this.ch) this.path = this.on = this.lastRunner = null;
+      this.ch = 0;
+      if (sound) { this.face(sound); this.sf = w.t + .4; }
+      return 0;
+    }
+    if (this.ch !== t.id) {
+      this.ch = t.id; this.on = this.path = null;
+      lines(w, c, ['거기 서!', '죄수가 나왔다!']);
+      w.snd('notice', c.x, c.z); siren(w, `죄수가 방에서 나왔습니다! ${t.n}`);
+    }
+    this.chU = w.t + 2.5; j.talk = j.look = null;
+    if (canHold(w, c, t, 1.35, true)) {
+      putBack(w, t, null);
+      this.ch = 0; this.lastRunner = this.path = null; this.wait = 2;
+      return 1;
+    }
+    if (!this.path || !this.lastRunner || w.dist(this.lastRunner, t) > .8) {
+      this.lastRunner = { x: t.x, z: t.z };
+      this.go(t.x, t.z, null, 1) || (this.wait = .5);
+    }
+    return 1;
   }
 }
 // 소리: 가까울수록 크게 듣는다
@@ -196,7 +229,7 @@ ACT.jsrch = (w, c, k, i) => { const e = ['jtoi', 'jpress'].includes(k) && fx(w, 
 DONE.jsrch = (w, c, a) => { const [k, i] = String(a).split('|'), e = fx(w, k, +i); if (!atFixture(c, e, 2.9) || !nearJ(w, c)) return; e._sT = w.t + 5; const L = [...w.chars.values()].filter(t => t.ja > 0 && t.jd?.t === 2 && t.jd.h === k && t.jd.hc === +i); if (!L.length) return w.note(c, '아무것도 없습니다.'); for (const t of L) { t.jd = { ...t.jd, t: 0, h: '' }; w.note(t, '숨겨 둔 줄톱을 빼앗겼습니다.', 'bad'); } fee(w, c, 50 * L.length, '숨긴 줄톱을 찾았습니다.'); };
 ACT.jfix = (w, c, k, i) => { const e = ['jdug', 'jvent', 'jwall'].includes(k) && fx(w, k, i); if (!e || !nearJ(w, c) || c.pg || D2(c, e.x, e.z) > 3 || !(e.d.p || e.d.n)) return; w.progress(c, 'jfix', 2, `${k}|${i}`, k === 'jvent' ? '나사 조이는 중' : '구멍 막는 중'); w.snd(k === 'jvent' ? 'pick' : 'hammer', e.x, e.z); };
 DONE.jfix = (w, c, a) => { const [k, i] = String(a).split('|'), e = fx(w, k, +i), n = e && (e.d.p || e.d.n || 0); if (!n || !nearJ(w, c) || D2(c, e.x, e.z) > 3.3) return; const m = Math.round({ jdug: 5, jvent: 16, jwall: 25 }[k] * n); e.d.p = e.d.n = 0; e.d.u = 0; w.snd('hammer', e.x, e.z); fee(w, c, m, k === 'jvent' ? '환풍구를 다시 조였습니다.' : '구멍을 막았습니다.'); };
-ACT.jback = (w, c, id) => { const t = w.chars.get(id); if (t && isP(t) && t.jd?.out && w.cop(c) && up(c) && byPrisoner(w, c, t, 2.8)) putBack(w, t, c); };
+ACT.jback = (w, c, id) => { const t = w.chars.get(id); if (t && isP(t) && t.jd?.out && w.cop(c) && groundFloor(c) && groundFloor(t) && canHold(w, c, t, 2.8, true)) putBack(w, t, c); };
 // 이송: 형기 절반이 지난 죄수를 시청까지 걸어서 데려간다. 놓치면 달아나고, 도착하면 그 자리에서 풀려난다
 export const canMove = (w, t) => t.ja > 0 && t.j !== 'addict' && !t.jd?.tr && !t.jd?.out && t.jd && t.ja <= t.jd.s * .5 + .5 && t.ja > 6;
 ACT.jmove = (w, c, id) => { const t = w.chars.get(id); if (!t || !isP(t) || !nearJ(w, c) || !byPrisoner(w, c, t, 3.6) || c.jd?.go || !canMove(w, t) || t._mv) return; t._mv = 1; t.pg = null; t.tg = null; t._je = null; const i = cellOf(t.x, t.z); if (i >= 0) swing(w, CD[i], 9); swing(w, CORD, 12); c.jd = { go: t.id }; t.jd = { ...t.jd, tr: c.id, lf: r2(t.ja), k: 0, bt: t.bot && Math.random() < .4 ? r2(w.t + rnd(5, 11)) : 0 }; if (t.bot) { t.ja = 0; t.em = ''; t.st = null; t.ai.reset(); t.ai.job = 'jtr'; } w.note(c, `${t.n} 님을 시청 정문까지 데려가세요. 멀어지면 달아납니다.`, 'big'); w.note(t, `이송합니다. ${c.n} 님을 따라 시청까지 갑니다.`, 'big'); w.snd('cuff', t.x, t.z); };

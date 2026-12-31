@@ -1,5 +1,5 @@
 import { zone, money, GJ } from './data.js';
-import { HOOK, activeOfficer, inRect, r2 } from './sim.js';
+import { HOOK, activeOfficer, officerSight, inRect, r2 } from './sim.js';
 import { BJOB } from './ai.js';
 import { on, getL, setL } from './links.js';
 import { hit } from './stock.js';
@@ -83,7 +83,13 @@ BJOB.respond = (B, w, c) => {
     if (d > 24) continue;
     const threat = danger(o.w) && (o.hot > w.t || o.fT > w.t - 3);
     if (d > 7 && !threat && (!culprit(w, q.k, o.id) || q.side && o.z < p.z - 2.5)) continue;
-    if (!w.sees(c, o)) continue;
+    if (!officerSight(w, c, o)) {
+      if ((threat || d < 3.6 && o.fl & 2 && !(o.fl & 8)) && w.sees(c, o)) {
+        B.face(o); B.sf = w.t + .4;
+        return;
+      }
+      continue;
+    }
     finish(B);
     return B.copThink();
   }

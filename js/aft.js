@@ -6,7 +6,7 @@ import { ping, gain } from './play3.js';
 import { openAt } from './play4.js';
 import { BJOB } from './ai.js';
 import { HOMES } from './home.js';
-import { makeCase } from './case.js';
+import { outageReport } from './case.js';
 import { workPay } from './play6.js';
 
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), up = c => c && c.ko <= 0 && c.ja <= 0 && !c.brd, bots = w => [...w.chars.values()].filter(c => c.bot === 1);
@@ -23,18 +23,25 @@ const spread = (w, a, k, n, R) => { const [, , , L] = RUB[k]; for (let i = 0; i 
 export const areaOf = (x, z) => { if (zone(z)) return '지하'; let b = null, bd = 1e9; for (const a of [PLAZA, ...AREAS]) { const [x0, z0, x1, z1] = a.r, d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)); if (d < bd) { bd = d; b = a; } } return b.n + (bd > 6 ? ' 근처' : ''); };
 
 // ---------- 사건마다 남기는 것 ----------
-const robH = w => Object.entries(w._hm || {}).filter(([, S]) => S.g?.some(g => g.gone)).map(([p]) => p);
 export const AFTER = {
   boss(w, e) { const l = e.tr?.length ? e.tr : [[0, -30]], c = l[l.length - 1], a = add(w, 'rub', c[0], c[1], 540, { t: '거인이 부순 거리' }); spread(w, a, 'conc', 6, 9); for (const p of l.slice(-5, -1)) { const q = debrisAt(w, p[0], p[1], 5); if (q) { const m = pick(RUB.conc[3]); put(w, 'rub', q[0], q[1], { k: 'conc', m: m[0], sc: m[1] }, a); } } a.n = left(w, a.i).length; w.all(`거인이 지나간 자리에 잔해가 남았습니다. 치우는 사람에게 시청이 하나에 ${money(RUB.conc[1])}씩 줍니다.`, ''); },
   disco(w) { const a = add(w, 'rub', -3, 4, 420, { t: '잔치 뒤 쓰레기' }); spread(w, a, 'trash', 9, 11); }, lowg(w) { const a = add(w, 'rub', -3, 4, 420, { t: '떠다니다 떨어진 물건' }); spread(w, a, 'lost', 7, 26); },
   rain(w) { add(w, 'infl', -3, 4, 300, { p: 1.15 }); w.all('돈이 갑자기 늘어서 5분 동안 가게 값이 15% 올랐습니다.', ''); },
   meteor(w, e) { const a = add(w, 'crat', e.x, e.z, 620, { t: '운석 구덩이', nx: r2(w.t + 40) }); let R = 1.15; for (; R > .45; R -= .1) { let ok = 1; for (let i = 0; i < 12 && ok; i++) { const X = e.x + Math.sin(i * .524) * 2.6 * R, Z = e.z + Math.cos(i * .524) * 2.6 * R; if (!outside(X, Z)) ok = 0; } if (ok) break; } put(w, 'crat', e.x, e.z, { r: r2(R) }, a); w.all(`${areaOf(e.x, e.z)}에 구덩이가 생겼습니다. 10분 동안 별 조각이 나옵니다.`, ''); },
   zombie(w) { const l = bots(w).filter(c => up(c) && !zone(c.z) && c.j !== 'medic' && !w.gov(c)).sort(() => Math.random() - .5).slice(0, 3); for (const c of l) c.inf = r2(w.t + 300); add(w, 'inf', 0, 0, 300, { k2: l.length }); w.all('좀비에게 물린 사람들이 앓고 있습니다. 가까이 있으면 옮습니다. 의사는 한 사람에 $90을 받고 고쳐 줍니다.', 'bad'); },
-  dark(w, e) { const R = robH(w).filter(p => !(e.r0 || []).includes(p)), T = bots(w).filter(c => c.j === 'thief' || c.j === 'hobo' || c.j === 'gangster').sort((a, b) => (b.j === 'thief') - (a.j === 'thief')); let n = 0; const L = [...R, ...Object.keys(HOMES).filter(p => !R.includes(p) && w.chars.get(w.pr[p]?.o)?.bot === 1).sort(() => Math.random() - .5)].slice(0, 2); L.forEach((p, i) => { const c = T[i % Math.max(1, T.length)], d = doors[HOMES[p].dr?.[0]]; if (!c || !d || w.pr[p]?.o === c.id) return; n++; makeCase(w, c, { k: 'burg', p, n: PROP[p].n, x: d.x, z: d.z, took: ['cash'], quiet: 1 }); }); if (n) w.all(`불이 들어왔습니다. 정전 동안 집 ${n}채가 털렸습니다. 경찰이 조사를 시작합니다.`, 'bad'); },
+  dark(w, e) {
+    if (e.loss?.length) return w.all(`정전 동안 집 ${e.loss.length}채가 털렸습니다.`, 'bad');
+    const p = Object.keys(HOMES).find(p => {
+      const o = w.chars.get(w.pr[p]?.o);
+      return o?.bot === 1 && up(o) && !o.zb && !o.tmp && doors[HOMES[p].dr?.[0]] &&
+        !w.rp?.[p]?.hd?.gen && !(w.cs || []).some(q => q.p === p && !q.s);
+    });
+    if (p) outageReport(w, p, doors[HOMES[p].dr[0]]);
+  },
   truck(w, e) { if (!e.rob) return; const a = add(w, 'chk', 31.5, 11, 260, { t: '경찰 검문' }); [[31.5, 13.5], [31.5, 8.5]].forEach(([x, z]) => put(w, 'rub', x, z, { k: 'bar', m: 'blast', sc: 1 }, a)); const c = w.chars.get(e.rob); if (c && !c.bot) HOOK.posthit?.(w, { id: 0, n: '은행' }, c, 400); w.all('현금 수송차가 털려서 경찰이 동쪽길에서 검문을 합니다. 장물을 든 사람은 돌아가세요.', 'bad'); },
   duckr(w) { for (let k = 0; k < 20; k++) { const p = openAt(w, rnd(-80, 80), rnd(-80, 38), 5, .4); if (!p || Math.hypot(...p) < 22) continue; const a = add(w, 'duck', p[0], p[1], 600, {}); a.x = a.z = 0; a.ar = areaOf(...p); put(w, 'gduck', p[0], p[1], { m: 'i_duck', sc: 1.3 }, a); w.all(`오리들 사이에 황금 오리가 하나 있었답니다. ${a.ar} 어딘가에서 봤다는 사람이 있습니다. 찾으면 ${money(600)}!`, 'ev'); return; } },
 };
-const START2 = { dark(w, e) { e.r0 = robH(w); for (const b of bots(w)) if (b.j === 'thief' && b.ai && !b.ai.job) b.ai.wait = 0; } };
+const START2 = { dark(w) { for (const b of bots(w)) if (b.j === 'thief' && b.ai && !b.ai.job) b.ai.wait = 0; } };
 
 // ---------- 줍기와 치우기 ----------
 ACT.rub = (w, c, id) => { const e = w.ents.get(id); if (e?.k !== 'rub' || !RUB[e.d.k] || c.pg || c.bot && !up(c) || D2(c, e.x, e.z) > 2.6 || !w.canTake(c, e)) return; w.progress(c, 'rub', RUB[e.d.k][2], id, '치우는 중'); w.snd(e.d.k === 'conc' ? 'im_stone' : 'pick', e.x, e.z); };

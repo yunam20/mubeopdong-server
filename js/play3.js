@@ -171,7 +171,7 @@ ACT.sellcoin = (w, c) => { const n = c.coin || 0; if (n < .001) return; const v 
 function market(w, dt) {
   if ((w.stT = (w.stT ?? 6) - dt) > 0) return; w.stT = 8; const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
   STOCKS.forEach(([, b, v], i) => { if (i < 5) return; let p = w.sp[i] * Math.exp(g() * v + Math.log(b / w.sp[i]) * .018); if (Math.random() < .012) p *= Math.random() < .5 ? .62 : 1.5; w.sp[i] = r2(Math.min(b * 12, Math.max(b * .08, p))); const h = w.sh[i] ||= []; h.push(w.sp[i]); if (h.length > 36) h.shift(); });
-  for (const e of w.ents.values()) if (ENTS[e.k].coin && !(w.dark > w.t)) { const o = w.chars.get(e.o); if (o) o.coin = Math.round(((o.coin || 0) + ENTS[e.k].coin * 8 / 60 * (o.j === 'scient' ? 1.5 : 1)) * 1e4) / 1e4; }
+  for (const e of w.ents.values()) if (ENTS[e.k].coin && !(w.dark > w.t) && !HOOK.nopow?.(w, e)) { const o = w.chars.get(e.o); if (o) o.coin = Math.round(((o.coin || 0) + ENTS[e.k].coin * 8 / 60 * (o.j === 'scient' ? 1.5 : 1)) * 1e4) / 1e4; }
 }
 HOOK.payday = (w, c) => {
   if (c.bot) return; gain(w, c, 12); if (c.bk > 0) { const i = Math.floor(Math.min(40, c.bk * .001) * (1 + pkv(c, 'rate'))); if (i > 0) { c.bk += i; w.note(c, `은행 이자 ${money(i)}`, 'good'); } } HOOK.payday2?.(w, c);

@@ -1,6 +1,6 @@
 // 교도소 섬(규칙) 7: 거물 빼내기. 공중전화로 의뢰를 받아, 섬에 갇힌 사람 하나를 데리고 나와 동네의 연락책에게 넘긴다
 // w.vip = { k 누구, by 받은 사람, pt 같이하는 사람들, s 'prep' 섬에 있음 | 'out' 담 밖 | 'hand' 동네, u 끝나는 때, p { note 쪽지, boat 0 없음 1 부두 2 나감 3 섬으로 오는 중, bm 사공 }, c 방, id, a 믿음, f 따라가는 사람, x 들킨 횟수, so 독방, w 알아보는 말, sp 연락책 자리 }
-import { World, ACT, DONE, HOOK, rnd, pick, r2, spend } from './sim.js';
+import { World, ACT, DONE, HOOK, canHold, rnd, pick, r2, spend } from './sim.js';
 import { ENTS, isz, zone, money, josa } from './data.js';
 import { npc } from './play6.js';
 import { openTalk, inView } from './gigs.js';
@@ -164,8 +164,10 @@ HOOK.vsave = (w, c) => { const v = w.vip, q = body(w); if (!v || v.k !== 'forge'
 HOOK.vblow = (w, c) => { const v = w.vip; if (!v || v.f !== c.id) return; if (v.s === 'prep' && !v.tr) { v.f = 0; v.wt = 0; tell(w, `${josa(V$(w).n, '이')} 놀라서 자리로 돌아갔습니다.`, 'bad'); } };
 gateQ.out = (w, c) => { const v = w.vip, q = body(w), g = role(w, 4); return v && v.f === c.id && c.ifk?.ok && !v.tr && q && g && w.dist(q, g) < 9 && reg(q) !== 'cliff' ? { ks: ['h'], end: g => { v.tr = 1; v.s = 'out'; Z(w).al = r2(w.t + ESC); w.say(g, '병원 이송. 통과.', 'say'); gateOpen(w, 16); tell(w, `정문을 지났습니다. ${ESC}초 뒤면 가짜인 것이 드러납니다. 부두 끝에서 불빛을 보내세요.`); } } : null; };
 // 사람 교도관이 거물이나 들킨 가짜 교도관을 붙잡는다
-ACT.vnab = (w, c, id) => { const t = w.chars.get(id), v = w.vip; if (!t || !up(c) || c.pg || c.ib || w.dist(c, t) > 2.8 || !w.sees(c, t)) return; if (!(c.ig && isz(c.z) && (t._vp && v && (v.f || v.wt || v.s === 'out') && !t.ib || t.ifk?.bl))) return; w.progress(c, 'vnb', .8, id, '붙잡는 중'); w.snd('iwhis', c.x, c.z); };
-DONE.vnb = (w, c, id) => { const t = w.chars.get(id), v = w.vip; if (!t || !c.ig || w.dist(c, t) > 3.4) return; if (t.ifk) { HOOK.vunm?.(w, t); return reward(w, c, 150, `가짜 교도관 ${josa(t.n, '을')} 붙잡았습니다.`); } if (!t._vp || !v) return; const x = v.x, pf = v.pf; caught(w, v, t, null); if (!w.vip || v.x !== x) reward(w, c, 300, `달아나던 ${josa(t.n, '을')} 붙잡았습니다.`); else if (pf !== v.pf) w.note(c, '이송 서류를 내밉니다. 진짜처럼 보입니다.'); };
+const canNab = HOOK.canNab = (w, c, t, r = 3.4) => c.ig && isz(c.z) && !c.ib && canHold(w, c, t, r, true) && !t.ib &&
+  (t._vp && w.vip && (w.vip.f || w.vip.wt || w.vip.s === 'out') || t.ifk?.bl);
+ACT.vnab = (w, c, id) => { if (c.pg || !canNab(w, c, w.chars.get(id), 2.8)) return; w.progress(c, 'vnb', .8, id, '붙잡는 중'); w.snd('iwhis', c.x, c.z); };
+DONE.vnb = (w, c, id) => { const t = w.chars.get(id), v = w.vip; if (!canNab(w, c, t)) return; if (t.ifk) { HOOK.vunm?.(w, t); return reward(w, c, 150, `가짜 교도관 ${josa(t.n, '을')} 붙잡았습니다.`); } if (!t._vp || !v) return; const x = v.x, pf = v.pf; caught(w, v, t, null); if (!w.vip || v.x !== x) reward(w, c, 300, `달아나던 ${josa(t.n, '을')} 붙잡았습니다.`); else if (pf !== v.pf) w.note(c, '이송 서류를 내밉니다. 진짜처럼 보입니다.'); };
 const reward = (w, c, n, m) => { const k = Math.min(n, Math.floor(w.tr)); if (k > 0) { w.tr -= k; c.m += k; ping(w, c, 'cash'); } ok(w, c, `${m}${k > 0 ? ` 수당 ${money(k)}` : ''}`); };
 X.clue = w => { const v = w.vip; return v && v.s === 'prep' && (v.p.note || w.t > v.u - LIMT + 90) ? [`밖에서 ${v.c + 1}번 방 ${josa(V$(w).n, '을')} 노린다는 말이 있습니다.`] : []; };
 { const o = World.prototype.jail; World.prototype.jail = function (c, by, ...r) { if (!c._vp) return o.call(this, c, by, ...r); const v = this.vip; if (!v || v.id !== c.id) return this.removeChar(c); if (v.k === 'forge' && !v.pf) { v.pf = 1; Z(this).im = this.t + 8; this.unwant(c); if (by) this.say(by, '서류는 멀쩡하네. 가 보세요.', 'say'); return tell(this, '백 선생이 가짜 서류를 내밀었습니다. 두 번은 안 통합니다.', 'good'); } if (by && !by.bot) reward(this, by, 300, `${josa(c.n, '을')} 다시 붙잡았습니다.`); fail(this, `${josa(c.n, '이')} 경찰에 붙잡혔습니다.`); }; }

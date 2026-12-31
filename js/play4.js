@@ -41,7 +41,7 @@ export function nextEvent(w, choices) {
 export function startEvent(w, k, o = {}) { const E = EVENTS[k]; if (!E) return; if (w.evt) endEvent(w); const e = w.evt = { k, u: r2(w.t + E.t), ...o }; w.all(`${E.n}! ${E.d}.`, 'ev'); w.emit('ev', { k }); START[k](w, e); w.dirty = true; }
 const ducks = w => { for (const q of [...w.ents.values()]) if (q.k === 'dk') w.kill(q); }; // 안 주운 고무 오리는 5분 뒤에 치운다. 두면 비가 올 때마다 쉰 마리씩 쌓인다
 export function endEvent(w) {
-  const e = w.evt; if (!e) return; if (e.k === 'duckr') w.later(300, () => { if (w.evt?.k !== 'duckr') ducks(w); }); w.evt = null; w.evT = rnd(200, 320); if (e.k === 'zombie') { const l = [...w.chars.values()].filter(c => c.zb === 1); for (const c of l) { w.emit('poof', { x: r2(c.x), y: r2(c.y + .8), z: r2(c.z) }); w.removeChar(c); } w.all('해가 떴습니다. 좀비가 사라졌습니다.'); }
+  const e = w.evt; if (!e) return; if (e.k === 'dark' && w.dark === e.u) w.dark = 0; if (e.k === 'duckr') w.later(300, () => { if (w.evt?.k !== 'duckr') ducks(w); }); w.evt = null; w.evT = rnd(200, 320); if (e.k === 'zombie') { const l = [...w.chars.values()].filter(c => c.zb === 1); for (const c of l) { w.emit('poof', { x: r2(c.x), y: r2(c.y + .8), z: r2(c.z) }); w.removeChar(c); } w.all('해가 떴습니다. 좀비가 사라졌습니다.'); }
   if (e.k === 'boss') { const c = w.chars.get(e.id); if (c) { c.ai?.drop?.(0); w.all('거인이 김 속으로 사라졌습니다.'); w.emit('gi', { id: c.id, k: 'gone', x: r2(c.x), z: r2(c.z) }); w.removeChar(c); } } if (e.k === 'truck') HOOK.tkEnd(w, e);
 }
 const TICK = {
@@ -65,7 +65,9 @@ HOOK.stomp = (w, c) => { w.emit('stomp', { x: r2(c.x), y: r2(c.y), z: r2(c.z) })
 
 // ---------- 전력 차단기 ----------
 ACT.sw = (w, c) => { if (!w.atSpot(c, 'switch', 3) || c.pg) return; if (w.dark > w.t) return w.note(c, '이미 내려가 있습니다.'); if (w.t < (w.swT || 0)) return w.note(c, `자물쇠가 걸려 있습니다. ${Math.ceil((w.swT - w.t) / 60)}분 뒤에 풀립니다.`, 'bad'); w.progress(c, 'sw', 4, 0, '차단기 내리는 중'); w.snd('hatch', c.x, c.z); };
-DONE.sw = (w, c) => { w.swT = w.t + 420; if (!w.evt || w.evt.k === 'dark') startEvent(w, 'dark', { by: c.id }); else { w.dark = r2(w.t + 60); w.emit('blk', {}); w.all(`정전! ${EVENTS.dark.d}.`, 'ev'); } w.crime(c, '전력 시설 파괴', 90); gain(w, c, 20); };
+DONE.sw = (w, c) => {
+  if (!w.atSpot(c, 'switch', 3) || w.dark > w.t || w.swT > w.t) return w.note(c, '차단기를 내릴 수 없습니다.', 'bad');
+  w.swT = w.t + 420; if (!w.evt) startEvent(w, 'dark', { by: c.id }); else { w.dark = r2(w.t + 60); w.emit('blk', {}); w.all(`정전! ${EVENTS.dark.d}.`, 'ev'); } w.crime(c, '전력 시설 파괴', 90); HOOK.streetCall?.(w, { x: c.x, z: c.z }, c.wt > 0); gain(w, c, 20); };
 
 // ---------- 달까지 ----------
 const Q = c => c.mq ||= { p: 0, s: {}, go: 0, fl: 0, mo: 0 }, step = (w, c, k) => { const q = Q(c); if (q.s[k]) return false; c.mq = { ...q, s: { ...q.s, [k]: 1 } }; ping(w, c, 'win'); gain(w, c, 150); const n = MOONQ.filter(m => m.k !== 'go' && !c.mq.s[m.k]); w.note(c, `달 탐사: ${MOONQ.find(m => m.k === k).n} 완료. ${n.length ? `남은 준비 ${n.length}가지` : '이제 발사 콘솔로 가세요!'}`, 'big'); return true; };

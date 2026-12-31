@@ -1,5 +1,5 @@
 // 교도소 섬(규칙) 6: 제 발로 섬에 들어가기. 경찰서에서 자수하거나, 훔친 명령서와 옷으로 교도관인 척한다. 까닭이 있는 사람만 된다
-import { World, ACT, DONE, HOOK, rnd, pick, r2 } from './sim.js';
+import { World, ACT, DONE, HOOK, canHold, rnd, pick, r2 } from './sim.js';
 import { isz, zone, josa } from './data.js';
 import { doors } from './world.js';
 import { openTalk, inView } from './gigs.js';
@@ -60,7 +60,7 @@ ACT.ichk = (w, c, id) => { const t = w.chars.get(id); if (!c.ig || !up(c) || c.i
 
 // 쫓기: 가까운 교도관 둘이 그 사람에게 달려온다. 붙잡은 교도관을 돌려준다
 export function hunt(w, t, n = 2) {
-  const L = [...w.chars.values()].filter(g => g.lk === 'pguard' && g.bot === 3 && responsive(w, g) && g.ai && !g.ai.ch && !g.ai.f).sort((a, b) => w.dist(a, t) - w.dist(b, t)).slice(0, n); for (const g of L) { if (w.dist(g, t) < 1.5 && w.sees(g, t)) return g; if (g.ai.sn) { g.ai.spot = () => [t.x, t.z]; continue; } g.ai.ord = { p: [t.x, t.z, undefined, '', 1], u: w.t + 1.2 }; } return null;
+  const L = [...w.chars.values()].filter(g => g.lk === 'pguard' && g.bot === 3 && responsive(w, g) && g.ai && !g.ai.ch && !g.ai.f).sort((a, b) => w.dist(a, t) - w.dist(b, t)).slice(0, n); for (const g of L) { if (canHold(w, g, t, 1.5, true)) return g; if (g.ai.sn) { g.ai.spot = () => [t.x, t.z]; continue; } g.ai.ord = { p: [t.x, t.z, undefined, '', 1], u: w.t + 1.2 }; } return null;
 }
 export const eyes = (w, c, R) => [...w.chars.values()].filter(g => (g.lk === 'pguard' || g.lk === 'pdebt' || g.lk === 'pwarden') && g.bot === 3 && responsive(w, g) && w.dist(g, c) < R && inView(w, g, c, R, .2)); // 지금 이쪽을 보고 있는 교도관
 { const o = World.prototype.canKey; World.prototype.canKey = function (c, d) { return isz(d.z) && c._vp ? false : isz(d.z) && !!c.ifk?.ok || o.call(this, c, d); }; } // 빼내는 거물은 열쇠가 없다

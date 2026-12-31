@@ -40,7 +40,17 @@ function wantB(w, b, k, r) { // 봇이 찾으면 사람 과학자에게 주문�
     if (q.od.filter(o => o.bw).length > 1 || q.od.some(o => o.b === b.id)) return 0; const v = Math.round(DEV[k].v * rnd(1.15, 1.35) / 10) * 10; q.od = [...q.od, { i: nid(w), k, no: '', v, u: r2(w.t + 260), b: b.id, n: b.n, bw: 1 }];
     tipQ(w, H, () => q.od.some(o => o.b === b.id) && { k: 'bsell', x: b.x, z: b.z, t: `${b.n} 님이 ${josa(DEV[k].n, '을')} 주문했습니다`, s: `${WHYB[r]}. ${money(v)}에 삽니다`, n: b.n, sec: 120, cool: 240 }); return 1;
   }
-  const S = sciB(w, b); w.later(r === 'war' ? 6 : 20, () => { if (!w.chars.has(b.id) || !upL(b) || (b.lbd || []).length || b.m < 100) return; if (S && w.chars.has(S.id)) { const m = Math.min(Math.floor(b.m), DEV[k].v); b.m -= m; S.m += m; } b.lbd = [{ i: nid(w), k, p: r2(rnd(.45, .75)), t: pick(TK) }]; b._lbU = w.t + 420; w.say(b, `과학자한테 ${DEV[k].n} 샀다`); w._blN = (w._blN || 0) + 1; }); return 1;
+  const S = sciB(w, b);
+  w.later(r === 'war' ? 6 : 20, () => {
+    if (!w.chars.has(b.id) || !upL(b) || (b.lbd || []).length || b.m < 100) return;
+    const sold = S && w.chars.get(S.id) === S;
+    if (sold) { const m = Math.min(Math.floor(b.m), DEV[k].v); b.m -= m; S.m += m; }
+    b.lbd = [{ i: nid(w), k, p: r2(rnd(.45, .75)), t: pick(TK) }];
+    b._lbU = w.t + 420;
+    if (sold && isSci(S) && !b.ai?.company && !b.ai?.foe && !b._reply && !HOOK.tense?.(w, b.x, b.z) && onceL(w, 'deviceTalk', 75)) w.say(b, '새로 산 거라 쓰는 법부터 익혀야겠네');
+    w._blN = (w._blN || 0) + 1;
+  });
+  return 1;
 }
 const hand = (w, s, c, k, m) => { // 과학자 s 가 c 에게 넘긴다
   const it = bag(s).filter(q => q.k === k).sort((a, b) => !!b.t - !!a.t || b.p - a.p)[0], no = t => { w.note(s, t, 'bad'); return 0; }; if (!it) return no(`${josa(DEV[k].n, '이')} 없습니다.`); if (bag(c).length >= capOf(c)) return no(`${c.n} 님은 장치를 더 못 듭니다.`); if (!(c.m >= m)) { w.note(c, `돈이 부족합니다. ${money(m)} 필요.`, 'bad'); return no(`${c.n} 님이 돈이 모자랍니다.`); }

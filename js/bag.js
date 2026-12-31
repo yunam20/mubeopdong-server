@@ -17,7 +17,7 @@ on('sec', w => {
   // 자루를 멘 사람을 봇 경찰이 본다
   for (const c of w.chars.values()) if (c.bagv && !(c.wt > 0) && upL(c) && !w.gov(c) && c.bot !== 1 && !(c._bgG > w.t) && zone(c.z) < 1) for (const b of w.chars.values()) if (b.bot === 1 && w.cop(b) && upL(b) && w.dist(b, c) < 15 && w.sees(b, c)) { found(w, b, c); break; }
 });
-function found(w, b, c) { w.say(b, pick(['거기 그 자루 뭡니까!', '그 자루 은행 거 아니야?', '자루 내려놔!']), 'yell'); w.crime(c, WHY, 120, 1, 2); }
+function found(w, b, c) { w.say(b, pick(['거기 그 자루 뭡니까!', '그 자루 어디서 났습니까?', '자루 내려놔!']), 'yell'); w.crime(c, WHY, 120, 1, 2); }
 ACT.bagq = (w, c, id) => { const t = w.chars.get(id); if (!t || !w.cop(c) || !upL(c) || !upL(t) || !t.bagv || t.wt > 0 || w.gov(t) || w.dist(t, c) > 5 || !w.sees(c, t)) return; found(w, c, t); w.note(c, '훔친 돈 자루입니다. 이제 체포하면 됩니다.', 'big'); };
 { const o = World.prototype.unwant; World.prototype.unwant = function (c) { if (c?.bagv && c.wt > 0) c._bgG = this.t + 30; return o.call(this, c); }; } // 뇌물이나 신분증으로 막 풀린 사람은 잠깐 봐준다
 { const o = ACT.take; ACT.take = (w, c, id) => { const e = w.ents.get(id), v = e && free(e) && w.gov(c) ? e.d.v : 0, x = o(w, c, id); if (v && !w.ents.has(id)) { back(w, v, `${c.n} 님이`); for (const p of people(w)) if (p.tip?.p === 'lnbag') p.tip = null; } return x; }; }
