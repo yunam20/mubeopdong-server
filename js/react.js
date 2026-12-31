@@ -1,6 +1,8 @@
 // 사람처럼 반응하는 주민: 떨어진 돈을 줍고, 눈앞의 무기에 놀라고, 본 것을 경찰에 신고한다. 은행, 경찰서, 시청에서는 무기를 못 꺼낸다
 import { WEAPONS, GJ, zone } from './data.js';
-import { World, ACT, DONE, HOOK, rnd, pick, r2, inRect, stars, EYE } from './sim.js';
+import { World, ACT, DONE, HOOK, rnd, pick, r2, inRect, stars, EYE, activeOfficer } from './sim.js';
+import { seesDrill } from './play5.js';
+import { ready } from './company.js';
 import { BJOB, Brain } from './ai.js';
 import { openAt } from './play4.js';
 import { ping, sys } from './play3.js';
@@ -56,11 +58,54 @@ export function call(w, b, o, why, sec, lv) {
   if (!able(b)) return 0;
   const B = b.ai, n = C[o.id] = { b: b.id, o: o.id, why, sec, lv, s: 0, u: w.t + 4.5, x: o.x, z: o.z }; set(B, 'call', { cq: n }); away(w, B, o, 9); talk(w, b, why === '살인' ? ['악! 사람 죽었어요!', '사람이 쓰러졌어! 경찰 불러!'] : ['어머, 저 사람 봐!', '저, 저거 신고해야 돼', '봤어. 내가 다 봤어', '경찰 부를 거야!'], 'yell'); if (!o.bot) { w.note(o, `${b.n} 님이 보고 경찰에 전화하러 갑니다. 전화를 마치기 전에 막으면 신고가 안 들어갑니다.`, 'bad'); ping(w, o, 'notice'); } return 1;
 }
-const hang = (w, B, how) => { const q = B.cq; if (!q) return; B.cq = null; if ((w._cal || {})[q.o] === q) delete w._cal[q.o]; if (B.c.em === 'phone') B.c.em = ''; if (B.job === 'call') B.job = null; const o = w.chars.get(q.o); if (how && o && !o.bot) w.note(o, `${B.c.n} 님의 신고를 막았습니다.`, 'good'); };
+const hang = (w, B, how) => {
+  const q = B.cq;
+  if (!q) return;
+  B.cq = null;
+  if (w._cal?.[q.o] === q) delete w._cal[q.o];
+  if (B.c.em === 'phone') B.c.em = '';
+  if (B.job === 'call') B.job = B.path = B.on = null;
+  const o = w.chars.get(q.o);
+  if (how && o && !o.bot) w.note(o, `${B.c.n} 님의 신고를 막았습니다.`, 'good');
+};
+HOOK.endBankCall = (w, start, id) => {
+  if (start == null) return;
+  for (const q of Object.values(w._cal || {})) if (q.bank === start && (id == null || q.o === id)) {
+    const B = w.chars.get(q.b)?.ai;
+    if (B?.cq === q) hang(w, B);
+    else delete w._cal[q.o];
+  }
+};
+HOOK.seeDrill = (w, b, crew, staff) => {
+  if (b.al || b.s !== 'drill') return;
+  let pending = false;
+  for (const o of crew) {
+    const q = w._cal?.[o.id];
+    if (!q || q.bank !== b.start) continue;
+    const caller = w.chars.get(q.b);
+    if (caller?.ai?.cq === q && caller.ai.job === 'call' && up(caller) && !caller.goneT) pending = true;
+    else HOOK.endBankCall(w, b.start, o.id);
+  }
+  let witness, suspect;
+  for (const c of w.chars.values()) {
+    if (zone(c.z) || c.wt > 0 || c.hir || c.hin || c.brd || c.gz || c.hid || b.cr.includes(c.id)) continue;
+    const guard = activeOfficer(w, c) || c.j === 'guard' && ready(w, c);
+    if (!guard && (witness || pending || staff || c._bankWitness === b.start || !TEL.has(c.j) || !ready(w, c) || !able(c) || c.ai.escort || c.st)) continue;
+    const o = crew.find(o => (guard || !mate(w, c, o)) && seesDrill(w, c, o));
+    if (!o) continue;
+    if (guard) return HOOK.bankReport?.(w, b.start, 'guard');
+    witness = c;
+    suspect = o;
+  }
+  if (witness && call(w, witness, suspect, '은행 강도', 300, 3)) {
+    witness._bankWitness = b.start;
+    witness.ai.cq.bank = b.start;
+  }
+};
 BJOB.call = (B, w, c) => {
-  const q = B.cq, o = q && w.chars.get(q.o); if (!q || !o || o.ja > 0 || o.ko > 0 || o.wt > 0 && stars(o) >= q.lv) { hang(w, B); return done(B); }
+  const q = B.cq, o = q && w.chars.get(q.o); if (!q || !o || o.ja > 0 || o.ko > 0 || (q.bank != null ? o.goneT || w.bkr?.start !== q.bank || w.bkr.al || !w.bkr.cr.includes(o.id) || w.bkr.out.includes(o.id) : o.wt > 0 && stars(o) >= q.lv)) { hang(w, B); return done(B); }
   if (!q.s) { if (B.path && w.t < q.u) return; q.s = 1; q.u = w.t + 4; B.path = null; c.em = 'phone'; B.face(o); talk(w, c, ['여보세요, 경찰이죠? 여기요', '여기 지금 난리 났어요. 빨리요', '경찰이죠? 제가 방금 봤는데요']); w.snd('radio', c.x, c.z); return; }
-  if (w.t < q.u) return; hang(w, B); done(B, 5); if (o.hid && !o.wt) return; w.crime(o, q.why, q.sec, 1, q.lv); send(w, q, o, c.n);
+  if (w.t < q.u) return; hang(w, B); done(B, 5); if (q.bank != null) return HOOK.bankReport?.(w, q.bank, 'resident'); if (o.hid && !o.wt) return; w.crime(o, q.why, q.sec, 1, q.lv); send(w, q, o, c.n);
 };
 export function send(w, q, o, by) { // 가까운 봇 경찰 둘이 달려가고, 사람 경찰에게는 지도에 자리가 뜬다
   const L = [...w.chars.values()].filter(b => w.cop(b) && up(b) && zone(b.z) === zone(q.z)).sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z)); let n = 0;

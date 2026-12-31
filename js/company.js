@@ -23,6 +23,26 @@ export function followUp(w, c, h, kind, place = '') {
   remember(h, { check: check.slice(0, 4) });
 }
 
+const cared = new Set(['다친 걸 치료해 줌', '쓰러졌을 때 살려 줌', '감염을 고쳐 줌', '싸움에서 구해 줌']);
+export function shareMemory(w, h, f, why) {
+  const good = cared.has(why), bad = why === '갑자기 때림';
+  if (!(good || bad) || !present(w, h) || !present(w, f) || !local(f).friend) return;
+  if (good && (h._hrt?.[f.id] > w.t - 54 || f._hb?.includes(h.id))) return;
+  if (good) followUp(w, f, h, 'saved');
+  for (const b of w.chars.values()) {
+    if (!friends(f, b) || !present(w, b) || b.tmp || b.j === 'addict') continue;
+    if (!inView(w, b, f, 12, .05, false) || !inView(w, b, h, 12, .05, false)) continue;
+    const key = (good ? '+' : '-') + f.n;
+    const social = h.diary?.social;
+    if (social?.[key] > w.t) return;
+    const active = Object.entries(social || {}).filter(([, u]) => u > w.t);
+    remember(h, { social: { ...Object.fromEntries(active), [key]: w.t + (good ? 360 : 90) } });
+    HOOK.rel(w, h, b, good ? 6 : -8, good ? '친구를 도와줌' : '친구를 때림', bad ? 4 : 0);
+    followUp(w, b, h, good ? 'friendAid' : '');
+    return;
+  }
+}
+
 function reunion(w, c, h) {
   const list = h.diary.check, v = list.find(row => row.name === c.n);
   if (!v || w.t - v.at < 4) return;
@@ -77,7 +97,7 @@ export function observe(B) {
 export function alarm(w, c, d) {
   if (c.bot !== 1 || c.zb || c.tmp || !c.ai || c.j === 'addict') return;
   const p = local(c);
-  c.ai.worry = { x: d.x, z: d.z, t: w.t, until: w.t + 112 - p.nerve * 18, kind: d.lv === 2 ? '폭발' : d.lv === 3 ? '사고' : '총성' };
+  c.ai.worry = { x: d.x, z: d.z, t: w.t, until: w.t + 112 - p.nerve * 18, kind: d.kind || (d.lv === 2 ? '폭발' : d.lv === 3 ? '사고' : '총성') };
 }
 
 export function preference(w, c, s, n = 0) {

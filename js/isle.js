@@ -72,7 +72,7 @@ export function solo(w, c, why) { // 독방. 형기는 그대로 흐른다
 }
 export function shut(w, c, k) { if (!c.il || c.il.cl & k) return; set(c, { cl: c.il.cl | k }); } // 들킨 길은 이번 수감 동안 끝
 export function retake(w, c, why) { // 탈옥하다 잡혔다
-  const k = c.il.rt || 1;  for (const b of w.isl?.bx || []) if (b && (b.in === c.id || b.o === c.id)) w.isl.bx[w.isl.bx.indexOf(b)] = null; X.strip?.(w, c); c.bagv = 0; shut(w, c, k); set(c, { it: '', dm: 0, es: 0, un: 0, gr: 0, rt: 0, rj: 0, ...(k === 2 ? { pt: 0 } : {}) }); c.w = 'hand'; c.hp = Math.max(c.hp, 60); solo(w, c, why);
+  const k = c.il.rt || 1;  for (const b of w.isl?.bx || []) if (b && (b.in === c.id || b.o === c.id)) w.isl.bx[w.isl.bx.indexOf(b)] = null; X.strip?.(w, c); c.bagv = 0; c.bagSrc = null; shut(w, c, k); set(c, { it: '', dm: 0, es: 0, un: 0, gr: 0, rt: 0, rj: 0, ...(k === 2 ? { pt: 0 } : {}) }); c.w = 'hand'; c.hp = Math.max(c.hp, 60); solo(w, c, why);
 }
 export function letgo(w, c, how) { // 형기를 채웠거나 돈을 냈다
   const n = c.il; if (how !== 'sea') c._isq = null; c.il = null; c.ja = 0; c.pg = null; c.tg = null; c._t = null; for (const b of w.isl?.bx || []) if (b?.o === c.id && !b.in) w.isl.bx[w.isl.bx.indexOf(b)] = null; if (how === 'sea') return; w.emit('fade', { to: c.id, m: '석방' }); ok(w, c, n.wk || n.ct ? '형기를 마쳤습니다. 배를 타고 돌아갑니다.' : '형기를 다 채웠습니다. 배를 타고 돌아갑니다.'); X.home(w, c);

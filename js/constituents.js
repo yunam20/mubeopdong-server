@@ -1,0 +1,230 @@
+import { JOBS, josa, money } from './data.js';
+import { HOOK } from './sim.js';
+import { remember } from './company.js';
+import { friends } from './locals.js';
+
+const resident = c => c?.bot === 1 && !c.zb && !c.tmp && c.j !== 'mayor';
+const office = w => { const c = w.chars.get(w.gv.id); return c?.j === 'mayor' ? c : null; };
+const limit = (v, max) => Math.max(-max, Math.min(max, v));
+function record(w, b) {
+  const q = b.diary?.civic, g = w.gv;
+  return q && q.mayor === g.id && q.since === g.since ? q : { mayor: g.id, since: g.since };
+}
+function report(w, b, fields) {
+  if (resident(b) && office(w)) remember(b, { civic: { ...record(w, b), ...fields } });
+}
+
+const places = { bank: '은행', hall: '시청' };
+function scene(w, k, stage, after = 'alarm') {
+  if (!places[k]) return;
+  if (after === 'lost' && (k === 'bank' ? w.bkr?.al : w.ctr?.al)) return;
+  for (const b of w.chars.values()) {
+    const q = record(w, b).scene;
+    if (q?.k !== k || w.t - q.t > 480 || q.stage !== after) continue;
+    report(w, b, { scene: { k, stage, t: w.t } });
+  }
+}
+
+const memories = {
+  '다친 걸 치료해 줌': '다쳤을 때 치료해 줬거든요', '쓰러졌을 때 살려 줌': '쓰러진 절 살려 줬거든요',
+  '감염을 고쳐 줌': '아플 때 치료해 줬거든요', '싸움에서 구해 줌': '싸움에 휘말린 절 구해 줬거든요',
+  '병원에 구급약을 배달함': '그분이 배달한 구급약 덕에 병원비를 아꼈거든요',
+  '친구를 도와줌': '제 친구를 도와줬거든요', '훔쳐 간 물건을 찾아 줌': '도둑맞은 물건을 찾아 줬거든요',
+  '갑자기 때림': '절 다짜고짜 때렸거든요', '쓰러뜨림': '절 쓰러뜨린 적이 있거든요',
+  '친구를 때림': '제 친구를 때렸거든요', '집을 털었음': '저희 집을 털었거든요',
+  '주머니를 털어 감': '제 주머니를 털었거든요', '돈을 뜯어 감': '제 돈을 뜯어 갔거든요'
+};
+function contact(w, h, b, n, why) {
+  if (!h || h.bot || !resident(b) || !n || !why || w.chars.get(h.id) !== h || w.chars.get(b.id) !== b) return;
+  const reason = Object.hasOwn(memories, why) ? why : / 일을 (아주 잘해 줌|도와줌)$/.test(why) ? '의뢰' : '';
+  if (!reason) return;
+  const list = b.diary?.contacts || [], last = list.find(q => q.id === h.id);
+  if (n > 0 && (last?.v < 0 && w.t - last.t < 120 || h._hrt?.[b.id] > w.t - 54 || b._hb?.includes(h.id))) return;
+  const event = { id: h.id, t: Math.floor(w.t), v: limit(n / 22, .85), reason };
+  remember(b, { contacts: [event, ...list.filter(q => q.id !== h.id).slice(0, 3)] });
+}
+HOOK.listenResidents = on => {
+  const rel = HOOK.rel;
+  HOOK.rel = (w, h, b, n, why, ...args) => {
+    const result = rel?.(w, h, b, n, why, ...args);
+    contact(w, h, b, n, why);
+    return result;
+  };
+  on('visit', (w, { c, fee, base, aid }) => report(w, c, { visit: { fee, base, aid } }));
+  on('alert', (w, { k, by }) => {
+    if (!places[k]) return;
+    for (const b of w.chars.values()) {
+      if (!resident(b) || b.ko > 0 || b.ja > 0 || by?.includes(b.id) || HOOK.dangerAt?.(w, b.x, b.z) !== k) continue;
+      report(w, b, { scene: { k, stage: 'alarm', t: w.t }, guards: w.gv.on.guard });
+    }
+  });
+  on('rob', (w, q) => { if (q.v > 0) scene(w, q.k, q.returned >= q.v ? 'returned' : 'lost'); });
+  on('robfail', (w, q) => { if (!q.lost) scene(w, q.k, 'safe'); });
+  for (const k of ['recover', 'caught']) on(k, (w, q) => { for (const place of q.keys) scene(w, place, q.bag ? 'returned' : 'caught', 'lost'); });
+  on('reclaim', (w, q) => { if (!q.left) scene(w, q.k, 'returned', 'lost'); });
+  on('raid', (w, { o, v, by }) => {
+    if (v > 0 && !by?.includes(o)) report(w, w.chars.get(o), { scene: { k: 'home', stage: 'lost', t: w.t } });
+  });
+};
+
+const petitions = {
+  hosp: ['진료비를 좀 낮춰 주세요', '이제 병원비 걱정이 덜하겠어요'],
+  guard: ['시청이랑 은행에 경비를 늘려 주세요', '경비가 늘어서 한시름 놨어요'],
+  gear: ['경찰에게 방탄복을 주세요', '방탄복을 받았어요. 고맙습니다'],
+  isle: ['교도소 예산부터 복구해 주세요', '섬에 다시 예산이 들어가 다행이에요'],
+  dole: ['시민 지원금이 절실해요', '지원금 들어왔어요. 고맙습니다']
+};
+const wishList = {
+  tax: ['월급날 떼는 세금을 8%까지 낮춰 주세요', '지금처럼 세금을 적게 떼면 좋겠어요'],
+  dole: ['시민 지원금이 있으면 살림에 보탬이 될 텐데요', '시민 지원금은 남겨 두세요'],
+  hosp: ['아플 때 돈 걱정 없이 병원에 가고 싶어요', '병원비 지원은 계속해 주세요'],
+  cop: ['경찰 장비랑 경비에 더 써 주세요', '치안 예산은 줄이지 마세요'],
+  gun: ['거리에서 총을 꺼내도 잡혀가지 않게 해 주세요', '총기 금지법은 다시 만들지 마세요'],
+  print: ['돈 프린터를 합법으로 바꿔 주세요', '프린터는 계속 쓸 수 있게 해 주세요']
+};
+const security = (w, b) => w.cop(b) || b.j === 'guard';
+const brief = (w, b) => {
+  const g = w.gv, q = record(w, b), items = [];
+  const add = (value, p, text, ask = '') => items.push({ value, p, text, ask });
+  const a = q.visit;
+  if (a) {
+    const fee = a.fee ? money(a.fee) + ' 냈어요' : '안 냈어요';
+    const text = a.aid ? `구급약 덕에 병원비를 ${fee}` : `지난번에 병원비를 ${fee}`;
+    if (a.base < 40 && g.on.hosp) add(.65, 'hosp', text + '. 시에서 병원비를 대 줘서 좋았어요');
+    else if (a.base < 40) add(-.35, 'hosp', text + '. 이제는 시 지원이 끊겼네요', 'hosp');
+    else if (g.on.hosp) add(.45, 'hosp', text + '. 이제는 진료비가 내려 다행이에요');
+    else add(a.aid ? -.25 : -.65, 'hosp', text + (a.aid ? '. 구급약이 떨어지면 걱정이에요' : ''), 'hosp');
+  }
+  const e = q.scene;
+  if (e) {
+    const place = places[e.k];
+    if (e.k === 'home') add(-.8, 'cop', '우리 집에 도둑이 들었어요. 동네 순찰 좀 늘려 줬으면 해요');
+    else if (e.stage === 'safe') add(.6, 'cop', `${place} 근처에 있었는데 강도를 막아 내더라고요`);
+    else if (e.stage === 'returned') add(.35, 'cop', `${place} 앞에서 정말 놀랐어요. 사라졌던 돈은 다 찾았대요`);
+    else if (e.stage === 'caught') add(.55, 'cop', `그때 ${place} 앞에서 얼마나 놀랐는지 몰라요. 강도가 잡혀 다행이죠`);
+    else if (e.stage === 'lost' && g.on.guard > q.guards) add(.45, 'cop', `${place} 강도 사건 뒤로 경비가 늘어 다행이에요`);
+    else add(e.stage === 'lost' ? -.8 : -.4, 'cop', `${place} 근처에서 강도 경보를 들었어요`, g.on.guard < 2 ? 'guard' : '');
+  }
+  if (q.isle != null && security(w, b)) {
+    if (!q.isle) add(-.7, 'cop', g.iu >= 70 ? '교도소 예산이 줄었는데 폭동 위험도 높아요' : '교도소 예산을 줄이면 섬에서 난리가 날까 걱정돼요', 'isle');
+    else if (q.isle === 2) add(.4, 'cop', '교도소에 예산을 넉넉히 줘서 다행이에요');
+  }
+  if (q.extra) add(q.extra === w.lnk?.at?.tx ? -.55 : -.2, 'tax', `월급에서 비상세까지 ${q.extra}%p 더 떼 가더라고요`);
+  if (q.cut) add(-.65, q.cut === 'dole' ? 'dole' : 'cop', `금고가 비어 ${{ gear: '경찰 장비', pay: '경찰 수당', dole: '시민 지원금' }[q.cut]} 예산이 끊겼어요`);
+  if (q.gear) add(.45, 'cop', '근무할 때 쓸 방탄복을 지급받았어요');
+  if (q.dole) add(.45, 'dole', `시민 지원금 ${money(q.dole)} 받았어요. 살림에 보탬이 됐죠`);
+  if (q.pay) add(.45, 'cop', `경찰 월급에 ${money(q.pay)} 더 받았어요`);
+  if (w.cop(b) && !q.gear && !g.on.gear && b.ar < 30) add(-.2, 'cop', '순찰 나가는데 방탄복이 부실해요', 'gear');
+  if (!JOBS[b.j]?.pay && !q.dole && !g.on.dole && b.m < 150) add(-.2, 'dole', '월급도 없고 수중에 남은 돈도 별로 없어요', 'dole');
+  return items.sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
+};
+
+export function residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM }) {
+  const like = (b, p) => LIKE[p][b.j] ?? LIKE[p][''];
+  const reset = M => remember(M, { pledges: null, petition: null });
+  const history = (w, M) => {
+    const p = M?.diary?.pledges;
+    return p && p.since === w.gv.since && p.key === w.gv.pr ? p : null;
+  };
+  function hearing(w, M, people) {
+    const g = w.gv, a = w.lnk?.at;
+    if (M.id !== g.id) return;
+    if (g.pr && w.t - g.since >= 60) {
+      const p = history(w, M);
+      if (!p || w.t - p.at >= 59) remember(M, { pledges: { key: g.pr, since: g.since, at: Math.floor(w.t), checks: (p?.checks || 0) + 1, met: (p?.met || 0) + Number(kept(w)) } });
+    }
+    const list = people.filter(resident);
+    for (const b of list) {
+      const cop = w.cop(b), civilian = !w.gov(b);
+      const cut = g.ct.find(k => cop && (k === 'pay' || k === 'gear') || civilian && k === 'dole');
+      const extra = a?.tx && (a.rate == null || w.tax === a.rate) && JOBS[b.j].pay ? a.tx : 0;
+      const pay = cop && PAY[g.on.pay] || undefined, gear = cop && g.on.gear || undefined;
+      const dole = civilian && DOLE[g.on.dole] || undefined, isle = security(w, b) && g.on.isle !== 1 ? g.on.isle : undefined;
+      if (b.diary?.civic || extra || cut || pay || gear || dole || isle != null) report(w, b, { pay, gear, dole, cut, isle, ...(extra ? { extra } : {}) });
+    }
+    const last = M.diary?.petition;
+    if (last && last.since === g.since) {
+      if (!last.done && g.on[last.k] > last.level) {
+        remember(M, { petition: { ...last, done: true } });
+        const b = w.chars.get(last.b);
+        if (!M.bot && list.includes(b) && (last.k !== 'gear' || w.cop(b)) && (last.k !== 'dole' || !w.gov(b))) return `${b.n} “${petitions[last.k][1]}”`;
+      }
+      if (w.t - last.at < 180) return;
+    }
+    const groups = new Map();
+    for (const b of list) {
+      if (b.ko > 0 || b.wt > 0) continue;
+      const k = brief(w, b).find(q => q.ask && g.b[q.ask] === g.on[q.ask] && !policyUntil(w, q.ask))?.ask;
+      if (!k) continue;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(b);
+    }
+    if (!groups.size) return;
+    const [k, group] = [...groups].sort((a, b) => b[1].length - a[1].length)[0], b = group[0];
+    remember(M, { petition: { k, b: b.id, level: g.on[k], since: g.since, at: Math.floor(w.t) } });
+    if (M.bot) return k;
+    return `${b.n}${group.length > 1 ? ' 외 ' + (group.length - 1) + '명' : ''} “${petitions[k][0]}”`;
+  }
+
+  function review(w, b) {
+    const M = office(w), p = history(w, M), items = brief(w, b);
+    const priority = items[0]?.p || Object.keys(LIKE).sort((a, z) => like(b, z) - like(b, a))[0];
+    const delivery = p ? (2 * p.met / p.checks - 1) * limit(like(b, p.key) / 5 + (priority === p.key ? .2 : 0), .6) : 0;
+    const incumbent = limit(delivery + items.reduce((sum, o) => sum + o.value, 0), 1);
+    const contacts = (b.diary?.contacts || []).filter(x => w.t - x.t <= TERM + 60);
+    return { items, priority, incumbent, contacts };
+  }
+  function score(w, b, q, opinion) {
+    const bond = opinion.contacts.find(x => x.id === q.id);
+    const personal = bond?.v || (friends(b, w.chars.get(q.id)) ? .35 : 0);
+    const relevant = opinion.items.length && opinion.priority === q.p ? .35 : 0;
+    return limit(personal + relevant + (q.id === w.gv.id ? opinion.incumbent : 0), 1.5);
+  }
+
+  HOOK.publicOpinion = (w, b, h, message = '') => {
+    const M = office(w), g = w.gv, v = w.vote?.k === 'el' ? w.vote : null;
+    const check = () => {
+      if (!M) return v ? '아직 선거 중이에요. 당선된 뒤에 공약을 지키는지 볼 거예요' : '지금은 시장 자리가 비었어요';
+      if (!PROMISE[g.pr]) return `${M.n} 시장은 따로 내건 공약이 없어요`;
+      const p = history(w, M), label = josa(PROMISE[g.pr].n, '은');
+      const detail = p?.checks > 1 ? `. 월급날 ${p.checks}번 중 ${p.met}번 지켰어요` : '';
+      return `${M === b ? '제' : M.n + ' 시장'} 공약인 ${label} ${kept(w) ? '지키고 있어요' : '아직 못 지켰어요'}${detail}`;
+    };
+    if (/공약/.test(message)) return check();
+    if (b === M) {
+      if (/지지율/.test(message)) return `제 지지율은 ${g.ap}%예요. ${check()}`;
+      const q = M.diary?.petition;
+      if (q && !q.done) return `주민들이 “${petitions[q.k][0]}” 하고 부탁하셨어요. ${g.b[q.k] > g.on[q.k] ? '예산을 올려 뒀어요' : '금고 사정을 보고 있어요'}`;
+      return `제 지지율은 ${g.ap}%예요. ${check()}`;
+    }
+    if (!resident(b)) return '';
+    const { items, priority, contacts } = review(w, b);
+    const issue = items.find(q => q.ask), main = items[0];
+    const wish = issue ? `${issue.text}. ${g.b[issue.ask] > g.on[issue.ask] ? '다음 월급날엔 예산이 나오겠죠?' : petitions[issue.ask][0]}` : '';
+    const why = main?.text || `저는 ${josa(PROMISE[priority].n, '이')} 제일 중요해요`;
+    if (/지지율/.test(message)) return M ? `지지율은 ${g.ap}%예요. ${why}` : check();
+    if (/선거|투표|후보|찍/.test(message)) {
+      const candidate = v?.c.find(x => x.id === b.id);
+      if (candidate) return `제가 출마했어요. 공약은 ${PROMISE[candidate.p].n}입니다`;
+      if (v && w._gvb?.[b.id]) return '이번에 누구 찍을지는 비밀이에요';
+      const bond = contacts.find(x => v ? v.c.some(q => q.id === x.id) : x.id === h?.id);
+      if (bond && w.chars.has(bond.id)) return `${w.chars.get(bond.id).n} 님은 ${bond.v > 0 ? '믿음이 가요' : '좀 꺼려져요'}. ${memories[bond.reason] || '제가 부탁한 일을 해 줬거든요'}`;
+      const ally = v?.c.find(q => friends(b, w.chars.get(q.id)));
+      if (ally) return `제 친구 ${josa(ally.n, '이')} 나왔어요. 그래도 공약은 보고 찍어야죠`;
+      const match = v?.c.find(q => q.p === priority);
+      if (match) return `${match.n} 후보의 ${josa(PROMISE[priority].n, '이')} 눈에 띄어요. ${main?.text || '제게 꼭 필요한 공약이죠'}`;
+      return (v ? '후보들 공약을 보고 있어요. ' : '다음 선거 때도 기억할 거예요. ') + why;
+    }
+    if (/바라|바꾸|불만|정책|원하/.test(message)) return wish || wishList[priority][PROMISE[priority].ok(w) ? 1 : 0];
+    if (wish && h === M) return wish;
+    if (!main && M && g.pr && like(b, g.pr) > 1) return check();
+    return why;
+  };
+  function recall(w, b) {
+    if (!resident(b) || !office(w)) return 0;
+    const bond = b.diary?.contacts?.find(q => q.id === w.gv.id && q.t >= w.gv.since && w.t - q.t <= TERM + 60);
+    const experience = brief(w, b).reduce((sum, q) => sum + q.value, 0);
+    return -.08 * limit(experience + .7 * (bond?.v || 0), 1);
+  }
+  return { reset, hearing, review, score, recall };
+}

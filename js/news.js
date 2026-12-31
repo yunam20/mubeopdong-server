@@ -41,7 +41,8 @@ const R = [ // [알림 글, 기사 만들기]
 ];
 const FC = { zombie: '해가 지면 문단속을 잘하십시오. 묘한 신음이 들린다는 신고가 있습니다.', rain: '광장 위 공기가 이상하게 부자 냄새를 풍깁니다.', meteor: '천문대는 "뭔가 떨어진다"고만 했습니다. 곡괭이를 챙기십시오.', dark: '전력이 모자랍니다. 양초를 준비하고 문을 잠그십시오.', boss: '바닷가에서 사람 키만 한 발자국이 발견됐습니다.', truck: '현금 수송차가 곧 동네를 돕니다. 들어오기 50초 전에 서는 곳을 모두에게 알립니다. 경찰과 경비원은 호위를 맡을 수 있습니다.', disco: '광장에서 음악이 준비되고 있습니다. 춤추면 돈이 나온다고 합니다.', lowg: '몸이 가볍게 느껴질 수 있습니다. 모자를 붙잡으십시오.', duckr: '오리 떼가 남쪽에서 올라옵니다. 많이 올라옵니다.' };
 const push = (w, a) => { const L = w._nw ||= []; if (!a || L.some(q => q.t === a.t)) return; const c = a.p && named(w, a.p); L.push({ s: a.s + Math.random() * .5, t: a.t, b: a.b.trim(), ck: r2(w.ck), ...(c ? { p: { j: c.j, id: c.id, cl: c.cl || 0, ...(c.gg ? { gg: c.gg } : {}), ...(c.lk ? { lk: c.lk } : {}) }, pn: c.n } : {}) }); if (L.length > 14) L.sort((x, y) => y.s - x.s).length = 14; };
-{ const o = World.prototype.all; World.prototype.all = function (m, k, ...r) { o.call(this, m, k, ...r); if (typeof m === 'string') for (const [x, f] of R) { const q = x.exec(m); if (q) { push(this, f(this, q)); break; } } }; }
+{ const o = World.prototype.all; World.prototype.all = function (m, k, ...r) { o.call(this, m, k, ...r); if (r[0] === 'incident') return; if (typeof m === 'string') for (const [x, f] of R) { const q = x.exec(m); if (q) { push(this, f(this, q)); break; } } }; }
+HOOK.headline = (w, t, b, s = 5) => push(w, { s, t, b });
 HOOK.news = (w, t, big) => { if (typeof t === 'string' && t.length > 9) push(w, { s: big ? 6 : 3, t, b: say(w).trim() }); };
 { const o = HOOK.downed2; HOOK.downed2 = (w, v, by, ...r) => { if (v.zb === 2) w._gdm = { ...v.dm }; const z = v.zb; o?.(w, v, by, ...r); if (by && !by.bot && v.bot === 1 && !z) { const K = w._kc ||= {}; K[by.n] = (K[by.n] || 0) + 1; if (K[by.n] === 5) push(w, { s: 5, t: `${by.n}, 오늘만 다섯 명째`, b: `쓰러진 사람들은 병원 침대에서 서로 인사를 나눴다.${say(w, by, 'gun', 1)}`, p: by.n }); } }; }
 const st = w => w._ns ||= { ko: 0, ja: 0, cs: 0, by: {}, dn: {} };

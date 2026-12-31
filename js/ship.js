@@ -114,7 +114,24 @@ ACT.sbailw = (w, c) => { const S = SEA(w); if (c.pg || !up(c) || c.sgn || D2(c, 
 DONE.sbailw = (w, c) => { const S = SEA(w); if (S.w < 1 || D2(c, ...BUCKET) > 3) return; S.w = Math.max(0, S.w - 16); point(w, c, 1.2); w.emit('sbkt', { x: r2(c.x), z: r2(c.z) }); if (S.w >= 6) ACT.sbailw(w, c); };
 
 // ---------- 짐 건지기 ----------  c.shl { 배 종류: [몇 개, 값] }
-const giveS = (w, c, k, v) => { const l = { ...(c.shl || {}) }, q = l[k] || [0, 0]; l[k] = [q[0] + 1, q[1] + v]; c.shl = l; }, dropS = (w, c) => { if (!cntS(c.shl)) return; w.spawn('sbg', r2(c.x + rnd(-.4, .4)), r2(c.y + .3), r2(Math.min(52.9, c.z + rnd(-.4, .4))), r2(rnd(6)), 0, { l: c.shl, t: r2(w.t) }); c.shl = {}; };
+const giveS = (w, c, k, v) => { const l = { ...(c.shl || {}) }, q = l[k] || [0, 0]; l[k] = [q[0] + 1, q[1] + v]; c.shl = l; };
+const dropS = (w, c) => {
+  if (!cntS(c.shl)) return;
+  const dx = rnd(-.4, .4), dz = rnd(-.4, .4), yaw = rnd(6);
+  let at = c;
+  for (let i = 0; i <= 36; i++) {
+    const angle = yaw + i * 2.4, d = .5 + .035 * i;
+    const p = { x: r2(c.x + (i ? d * Math.sin(angle) : dx)), y: c.y, z: r2(c.z + (i ? d * Math.cos(angle) : dz)) };
+    if (zone(p.z) !== zone(c.z)) continue;
+    const blocks = w.around(p.x, p.z);
+    w.push(p, blocks, .55, .8);
+    if (p.hitw || w.ground(p.x, p.z, p.y, blocks) < p.y - .55 || !w.clear(c.x, c.y + 1.2, c.z, p.x, p.y + .5, p.z)) continue;
+    at = p;
+    break;
+  }
+  w.spawn('sbg', r2(at.x), r2(c.y + .3), r2(at.z), r2(yaw), 0, { l: c.shl, t: r2(w.t) });
+  c.shl = {};
+};
 export const flotOf = (w, id) => w.sea?.f.find(f => f.i === id), flotWhy = (w, c, f) => w.gov(c) ? '공무원은 떠내려온 짐을 가질 수 없습니다' : f.hk ? '누가 끌어당기고 있습니다' : f.b ? hands(c) ? '' : '두 손이 비어 있어야 합니다' : cntS(c.shl) >= BMAX ? `더 못 듭니다 (${BMAX}개). 먼저 파세요` : '';
 ACT.shook = (w, c, id) => { // 배 위에서 갈고리로
   const f = flotOf(w, id); if (!f || c.pg || !up(c) || c.sgn || !aboard(c)) return; const [x, , z] = flotAt(f, w.t); if (D2(c, x, z) > HOOKR) return w.note(c, '갈고리가 안 닿습니다. 더 가까이 떠올 때까지 기다리세요.', 'bad'); const y = flotWhy(w, c, f); if (y) return w.note(c, `${y}.`, 'bad'); const T = f.b ? 2.4 : 1.5; c.w = 'hand'; w.progress(c, 'shook', T + .1, id, f.b ? '무거운 짐 끌어올리는 중' : '갈고리로 끌어당기는 중'); f.hk = [c.id, r2(w.t + .3), T - .3, r2(x), r2(z), r2(c.x - Math.sin(c.yw) * .7), r2(c.y + .3), r2(c.z - Math.cos(c.yw) * .7)]; w.snd('t_hook', c.x, c.z);

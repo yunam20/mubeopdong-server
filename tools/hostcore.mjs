@@ -85,6 +85,14 @@ export class Host {
   shot() {
     const s = this.w.save();
     s.timers = [];
+    if (s.lnk?.ap || s.lnk?.at) {
+      s.lnk = { ...s.lnk };
+      delete s.lnk.ap;
+      if (s.lnk.at) {
+        const { k, m, u, tx, tu } = s.lnk.at;
+        s.lnk.at = { k, m, u, tx, tu };
+      }
+    }
     for (const c of s.ch) {
       for (const k of CUSTODY) delete c[k];
       delete c.diary; delete c._hb; delete c._ls; delete c._kt; delete c._rescueLeft; delete c._rgo;

@@ -216,7 +216,7 @@ const ALL = [ // [알림, 회사, 얼마나, 왜, 누구 때문에, 갈래]
   [/현금 수송차가 털렸습니다|^(.+) 님이 현금 수송차를 털/, 0, -.06, '현금 수송차가 털렸습니다', w => w.evt?.r0 || [], 'rob'], [/^현금 수송차가 돈을 지키고/, 0, .03, '현금 수송차가 무사히 갔습니다', 0, 'rob'],
   [/^(.+) 님이 로켓을 발사합니다/, 3, .1, '로켓을 쏩니다', (w, m) => byN(w, m[1]), 'moon'], [/깨어난 달을 다시 재웠/, 3, .1, '깨어난 달이 다시 잠들었습니다', 0, 'moon'], [/^달이 흔들립니다/, 3, -.08, '달이 깨어났습니다', 0, 'moon'], [/달에 깃발을 꽂았/, 3, .02, '달에 새 깃발이 꽂혔습니다', 0, 'moon'], [/물린 사람들이 앓고/, 4, .04, '좀비에게 물린 환자가 몰렸습니다', 0, 'ev'],
 ];
-{ const o = World.prototype.all; World.prototype.all = function (m, k) { o.call(this, m, k); if (!this._sk) return; for (const [r, i, f, t, by, src] of ALL) { const q = r.exec(m); if (q) { hit(this, i, f, t, { by: by && by(this, q) || [], src }); break; } } }; }
+{ const o = World.prototype.all; World.prototype.all = function (m, k, ...r) { o.call(this, m, k, ...r); if (!this._sk || r[0] === 'incident') return; for (const [r, i, f, t, by, src] of ALL) { const q = r.exec(m); if (q) { hit(this, i, f, t, { by: by && by(this, q) || [], src }); break; } } }; }
 const EV = { zombie: [4, .06, '좀비가 나타나 다친 사람이 늘었습니다'], dark: [1, -.05, '정전으로 도박장이 멈췄습니다'], rain: [0, -.03, '하늘에서 돈이 떨어져 예금이 줄었습니다'], boss: [2, -.05, '거인이 길을 막아 배달이 멈췄습니다'], meteor: [3, -.05, '운석이 떨어져 발사를 미뤘습니다'], disco: [1, .03, '잔치 손님이 도박장에도 들렀습니다'] };
 { const o = World.prototype.emit; World.prototype.emit = function (t, q) { o.call(this, t, q); if (t === 'ev' && this._sk && EV[q.k]) { const [i, k, m] = EV[q.k]; hit(this, i, k, m, { src: 'ev', cap: .08 }); } }; }
 const CR = { '택배 훔치기': [2, -.02, '택배를 도둑맞았습니다'], '수배자 치료': [4, -.05, '의사가 수배자를 숨겨 줬습니다'], '구조 방해': [4, -.015, '다친 사람을 못 구했습니다'] };

@@ -1,7 +1,8 @@
 // 봇이 먼저 말을 걸어 온다: 강도, 뇌물, 손님, 구걸, 경호, 청부, 신고, 습격, 선거
-import { AREAS, ENTS, GANGK, GJ, HIREP, JOBS, PROPS, PROP, WARES, WEAPONS, lvOf, money, josa, zone, jrank } from './data.js';
-import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, giveWare, touchChar, inRect, homeMate, jobStop } from './sim.js';
+import { AREAS, ENTS, GANGK, GJ, HIREP, JOBS, PROPS, PROP, WARES, WEAPONS, lvOf, money, josa, zone } from './data.js';
+import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, touchChar, inRect, homeMate, jobStop } from './sim.js';
 import { local, friends } from './locals.js';
+import { decline, request, saleIssue, salePaid } from './customers.js';
 import { attention, release, engaged, ready, remember, within, quiet, present } from './company.js';
 import { BJOB } from './ai.js';
 import { skill } from './play7.js';
@@ -27,7 +28,20 @@ BJOB.visit = (B, w, c) => {
   if (!B.go(t.x + rnd(-.8, .8), t.z + rnd(-.8, .8), null, V.run ? 1 : 0)) B.job = null;
 };
 BJOB.wait = (B, w, c) => { // 대답을 기다린다
-  const t = w.chars.get(B.vis?.t); if (!t || t.q?.f !== c.id) { B.job = null; B.wait = 2; return; } B.face(t); if (w.dist(t, c) > 4 && !B.path) B.go(t.x, t.z, null, 1);
+  const t = w.chars.get(B.vis?.t), q = B.vis?.order;
+  if (q) {
+    if (t?.tg?.f === c.id && t._t?.order === q) {
+      const error = saleIssue(w, t, c, q, t._t.offer);
+      if (!error) { B.path = null; B.face(t); return; }
+      t._t = t.tg = null;
+      w.note(t, error, 'bad');
+    }
+    if (t) decline(w, c, t);
+    B.job = B.vis = null;
+    B.wait = 2;
+    return;
+  }
+  if (!t || t.q?.f !== c.id) { B.job = null; B.wait = 2; return; } B.face(t); if (w.dist(t, c) > 4 && !B.path) B.go(t.x, t.z, null, 1);
   if (t.q.k === 'mug' && !B.scr && WEAPONS[t.w]?.gun && w.sees(t, c)) { B.scr = 1; if (Math.random() < .6) { t.q = null; w.say(c, pick(['어... 장난이었어요 ㅎㅎ', '총은 반칙이지', '아 사람 잘못 봤네'])); B.flee(); } }
 };
 
@@ -50,8 +64,20 @@ ACT.bribe = (w, c, id) => { // 쫓아오는 경찰에게 먼저 건넨다
 };
 // ---------- 손님 ----------
 DEAL.sell = {
-  yes(w, c, b, q) { const W = WARES[c.j]?.[q.it]; if (!W) return; if (!touchChar(w, c, b.id, 5.5)) return w.note(c, '손님에게 닿지 않아 판매를 취소했습니다.', 'bad'); const st = q.st && HOOK.gstake?.(w, c, q.it), cost = st ? 0 : W.cost * q.c; if (q.st && !st) return w.note(c, '총 상자가 가까이 있어야 내줄 수 있습니다.', 'bad'); if (c.m < cost) return w.note(c, `물건 떼 올 돈 ${josa(money(cost), '이')} 부족합니다.`, 'bad'); c.m += q.m - cost; ping(w, c, 'cash'); w.note(c, st ? `${josa(W.n, '을')} ${money(q.m)}에 팔았습니다.` : `${W.n}${q.c > 1 ? ` ${q.c}개` : ''} 팔고 ${money(q.m - cost)} 남겼습니다.`, 'good'); gain(w, c, 12); skill(w, c); giveWare(b, q.it); w.say(b, pick(['굿', '잘 쓸게요', '영수증 돼요?', '단골 할게요'])); b.ai.job = null; },
-  no(w, c, b, q, late) { w.say(b, late ? '바쁘신가 보네' : pick(['비싸게 구네', '다른 데 가야지', '장사 접으세요'])); },
+  yes(w, c, b, q, m = q.m, goodwill = 3) {
+    const error = saleIssue(w, c, b, q, m);
+    if (error) return w.note(c, error, 'bad');
+    const I = WARES[c.j][q.it];
+    if (q.st && !HOOK.gstake?.(w, c, q.it)) return w.note(c, '총 상자가 가까이 있어야 내줄 수 있습니다.', 'bad');
+    salePaid(w, c, b, q, m, goodwill);
+    ping(w, c, 'cash');
+    w.note(c, q.st ? `${josa(I.n, '을')} ${money(m)}에 팔았습니다.` : `${I.n}${q.c > 1 ? ` ${q.c}개` : ''} 팔고 ${money(m - I.cost * q.c)} 남겼습니다.`, 'good');
+    gain(w, c, 12); skill(w, c);
+    if (b.ai.job === 'wait') b.ai.job = null;
+    w.say(b, goodwill > 6 ? '깎아 주셔서 고마워요. 또 올게요' : I.food ? '잘 먹을게요' : '잘 쓸게요');
+    return true;
+  },
+  no(w, c, b, q, late) { decline(w, b, c); w.say(b, late ? '바쁘신가 보네' : '아, 그럼 다음에 올게요'); },
 };
 DEAL.beg = { yes(w, c, b, q) { if (!spend(w, c, q.m)) return; b.m += q.m; b.thx = [c.id, r2(w.t + rnd(60, 130))]; w.say(b, pick(['복 받으실 거예요', '이 은혜 안 잊음', '와 진짜 주네'])); gain(w, c, 10); }, no(w, c, b) { w.say(b, pick(['에이 치사해', '돈 많아 보이는데', '얼굴 기억했다'])); } };
 // ---------- 경호 ----------  b.hir = [누구, 언제까지]
@@ -97,7 +123,22 @@ const cashIn = (w, p) => { let v = 0; for (const e of w.ents.values()) if ((ENTS
 const shut = (w, c, p) => { const R = w.rp?.[p]; return !!R && (R.ban?.[c.id] > w.t || !!R.s && !R.s.by.includes(c.id)); }; // 방금 털었거나 남이 털고 있는 집은 알려 주지 않는다
 const tip = (w, c, l, f) => { const L = PROPS.filter(p => { const o = w.chars.get(w.pr[p.id].o); return o && o !== c && o.bot && !(c.gg && o.gg === c.gg) && (w.cop(c) || !shut(w, c, p.id)) && l(p, o); }); if (!L.length) return false; const p = pick(L), q = frontOf(w, p, c); c.tip = { x: q[0], z: q[1], p: p.id, u: r2(w.t + 170), ...f(p) }; ping(w, c, 'notice'); w.note(c, `${c.tip.t}. ${c.tip.s}`, 'big'); return true; };
 const START = {
-  sell(w, c, own = '') { const W = WARES[c.j], b = W && nearest(w, c, b => !WARES[b.j] && !w.cop(b) && !w.gov(b), own ? 90 : 48); if (!b || !own && inHome(w, c)) return false; const it = own || pick(Object.keys(W).filter(k => W[k].cost < Math.max(60, c.m) && !W[k].nb && (W[k].rk || 1) <= jrank(c))); if (!it) return false; const I = W[it], n = I.food ? 2 + Math.floor(rnd(4)) : it === 'pick' ? 1 + Math.floor(rnd(3)) : 1, m = Math.round((I.cost + (I.price - I.cost) * (own ? rnd(.6, 1) : rnd(.45, .95) * (I.cost > 400 ? .5 : 1))) * n / 5) * 5; return visit(w, b, c, () => { if (!ask(w, b, c, 'sell', 14, { it, c: n, m, t: `${b.n}: ${I.n}${n > 1 ? ` ${n}개` : ''}, ${money(m)}에 되나요?`, st: own ? 1 : 0, s: own ? '가게 상자에 있는 것을 내줍니다' : `떼 오는 값 ${money(I.cost * n)}, ${money(m - I.cost * n)} 남습니다`, a: '팔기', b: '안 팔기' })) return; w.say(b, pick([`${I.n} 있어요?`, `${I.n} 하나 급해요`, '물건 좀 봅시다'])); }, 1); },
+  sell(w, c, own = '') {
+    if (!own && inHome(w, c)) return false;
+    const order = request(w, c, own);
+    if (!order) return false;
+    const { it, b, m, known, count } = order, I = WARES[c.j][it], name = I.n + (count > 1 ? ` ${count}개` : '');
+    c._shopVisit = w.t + 24;
+    return visit(w, b, c, () => {
+      c._shopVisit = 0;
+      const q = { it, c: count, m, st: own ? 1 : 0 };
+      if (saleIssue(w, c, b, { ...q, f: b.id, u: w.t }) || !ask(w, b, c, 'sell', 14, {
+        ...q, t: `${b.n}: ${name}, ${money(m)}에 되나요?`,
+        s: own ? '가게 상자에 있는 것을 내줍니다' : `떼 오는 값 ${money(I.cost * count)}, ${money(m - I.cost * count)} 남습니다`, a: '팔기', b: '안 팔기'
+      })) { b.ai.job = null; return; }
+      w.say(b, count > 1 ? `또 왔어요. ${name} 포장해 주세요` : known ? `또 왔어요. ${I.n} 있죠?` : I.food && b.hu < 40 ? `배고픈데 ${I.n} 하나 주세요` : `${I.n} 있어요?`);
+    }, !w.laws.run);
+  },
   beg(w, c) { const b = nearest(w, c, b => b.j === 'hobo' || b.j === 'hoboking', 30); if (!b || c.m < 60) return false; const m = pick([5, 10, 20, 30]); return visit(w, b, c, () => { if (ask(w, b, c, 'beg', 12, { m, t: `${b.n}: 형 ${money(m)}만`, s: '주든 말든 마음대로', a: '주기', b: '무시하기' })) w.say(b, pick(['한 푼만요', '라면값만', '진짜 갚음'])); }); },
   mug(w, c) { if (c.m < 250 || w.gov(c) || inHome(w, c) || copNear(w, c) || w.t - (c.mgT ?? -999) < 420) return false; const b = nearest(w, c, b => (b.j === 'thief' || GJ(b.j)) && !(c.gg && b.gg === c.gg), 40); if (!b) return false; c.mgT = w.t; const m = Math.max(40, Math.min(1500, Math.round(c.m * rnd(.05, .11) / 10) * 10)); b.ai.scr = 0; return visit(w, b, c, () => { if (!ask(w, b, c, 'mug', 10, { m, t: `${b.n}: 가진 거 ${money(m)} 내놔`, s: '거절하면 덤벼듭니다. 총을 꺼내면 겁먹을 수도 있습니다', a: '주기', b: '거절' })) return; b.w = b.inv.pistol ? 'pistol' : b.inv.crowbar ? 'crowbar' : 'dagger'; b.inv[b.w] = b.inv[b.w] || 1; w.say(b, pick(['야 잠깐 서 봐', '조용히 하고 돈 꺼내', '강도다 손 들어']), 'yell'); }, 1); },
   hire(w, c) { const b = nearest(w, c, b => ['guard', 'boxer', 'ninja', 'pirate'].includes(b.j), 60) || nearest(w, c, b => b.j === 'citizen' || b.j === 'hobo', 30); if (!b || hired(w, c).length || c.m < 500 || c.hrN > w.t) return false; const p = HIREP[b.j]; return visit(w, b, c, () => { if (ask(w, b, c, 'hire', 13, { m: p, t: `${b.n}: 경호 안 필요하세요? 5분 ${money(p)}`, s: `${JOBS[b.j].n}입니다. 따라다니며 덤비는 사람을 막습니다`, a: '고용하기', b: '됐어요' })) w.say(b, pick(['요즘 동네 험해요', '혼자 다니면 위험함'])); }); },
@@ -209,14 +250,20 @@ HOOK.recognize = (w, a, b) => {
 
 // ---------- 선거와 통행금지 ----------
 function town(w) {
-  const M = [...w.chars.values()].find(c => c.j === 'mayor'); if (M) w.elT = 0; else if (!w.vote && (w.elT = (w.elT || 0) + 1) > 45) { w.elT = 0; const L = [...w.chars.values()].filter(b => idle(b) && !w.gov(b) && !(b.wt > 0)), Q = L.filter(b => ['citizen', 'hobo', 'medic', 'guard', 'miner'].includes(b.j)), b = pick(Q.length ? Q : L); if (b) { b.m += 100; ACT.run(w, b); } }
+  const M = [...w.chars.values()].find(c => c.j === 'mayor');
+  if (M) w.elT = 0;
+  else if (!w.vote && (w.elT = (w.elT || 0) + 1) > 45) {
+    const L = [...w.chars.values()].filter(b => idle(b) && !w.gov(b)), Q = L.filter(b => ['citizen', 'hobo', 'medic', 'guard', 'miner'].includes(b.j));
+    if (L.length) { const b = pick(Q.length ? Q : L); w.elT = 0; b.m += 100; ACT.run(w, b); }
+    else w.elT = 45;
+  }
   if (w.cfU) { if (w.t > w.cfU || !w.laws.curfew) { w.cfU = 0; w.laws.curfew = 0; w.all('통행금지가 풀렸습니다.', 'good'); } } else if ((w.cfT = (w.cfT ?? rnd(500, 800)) - 1) <= 0) { w.cfT = rnd(800, 1200); if (M?.bot && !w.laws.curfew && !w.evt && !w.hst && !w.bkr) { w.laws.curfew = 1; w.cfU = w.t + 70; w.all('통행금지! 70초 동안 건물 안에 계세요.', 'bad'); w.snd('siren', 0, 0); } }
 }
 { const o = HOOK.downed2; HOOK.downed2 = (w, v, by, ...r) => { // 시장이 쓰러지면 자리를 잃는다
   const x = o?.(w, v, by, ...r); if (v.j === 'mayor' && !v.zb && !v.pf) { if (HOOK.topple) { HOOK.topple(w, v, by, r[0]); return x; } for (const k of JOBS.mayor.gear || []) delete v.inv[k]; v.j = 'citizen'; v.lj = w.t; w.elT = 20; w.all(`${v.n} 시장이 쓰러져 자리에서 물러났습니다. 곧 새 시장을 뽑습니다.`, 'big'); } return x;
 }; }
 // ---------- 직업 뺏기 투표 ----------
-ACT.demote = (w, c, id) => { const t = w.chars.get(id); if (!t || t === c || t.zb || t.j === 'citizen' || t.j === 'hobo') return; if (w.vote) return w.note(c, '이미 투표가 진행 중입니다.', 'bad'); if (w.t - (c.dmT ?? -999) < 180) return w.note(c, `${Math.ceil(180 - (w.t - c.dmT))}초 뒤에 다시 열 수 있습니다.`, 'bad'); c.dmT = w.t; const p = t.wt > 0 ? .7 : t.j === 'mayor' && HOOK.ouster ? HOOK.ouster(w) : w.gov(t) ? .42 : .3; w.vote = { k: 'dem', c: t.id, n: t.n, j: t.j, by: c.n, u: r2(w.t + 15), y: 1, x: 0, v: [c.id], hid: 1 }; for (const b of w.chars.values()) if (b.bot === 1 && b !== t) { if (Math.random() < p) w.vote.y++; else w.vote.x++; } w.all(`${c.n} 님이 ${t.n} 님을 ${JOBS[t.j].n} 자리에서 내쫓자고 합니다. 투표하세요!`); };
+ACT.demote = (w, c, id) => { const t = w.chars.get(id); if (!t || t === c || t.zb || t.j === 'citizen' || t.j === 'hobo') return; if (w.vote) return w.note(c, '이미 투표가 진행 중입니다.', 'bad'); if (w.t - (c.dmT ?? -999) < 180) return w.note(c, `${Math.ceil(180 - (w.t - c.dmT))}초 뒤에 다시 열 수 있습니다.`, 'bad'); c.dmT = w.t; const p = b => t.wt > 0 ? .7 : t.j === 'mayor' && HOOK.ouster ? HOOK.ouster(w, b) : w.gov(t) ? .42 : .3; w.vote = { k: 'dem', c: t.id, n: t.n, j: t.j, by: c.n, u: r2(w.t + 15), y: 1, x: 0, v: [c.id], hid: 1 }; for (const b of w.chars.values()) if (b.bot === 1 && b !== t) { if (Math.random() < p(b)) w.vote.y++; else w.vote.x++; } w.all(`${c.n} 님이 ${t.n} 님을 ${JOBS[t.j].n} 자리에서 내쫓자고 합니다. 투표하세요!`); };
 HOOK.vend = (w, v) => { const t = w.chars.get(v.c); if (!t || t.j !== v.j) return; if (v.y <= v.x) return w.all(`${t.n} 님은 ${JOBS[v.j].n} 자리를 지켰습니다. 찬성 ${v.y}, 반대 ${v.x}`); for (const k of JOBS[t.j].gear || []) { delete t.inv[k]; delete t.am[k]; } t.j = 'citizen'; t.w = 'hand'; t.lj = w.t + 120; t.ai?.reset(); w.gear(t); w.all(`${t.n} 님이 ${JOBS[v.j].n} 자리에서 쫓겨났습니다. 찬성 ${v.y}, 반대 ${v.x}`, 'big'); };
 // 봇끼리 싸우다 빗나간 총알에는 지나가던 사람이 다치지 않는다
 { const o = HOOK.guard; HOOK.guard = (w, v, d, by, q) => !v.bot && by?.bot === 1 && !by.zb && by.ai && by.ai.foe !== v.id && !by.ai.raidP ? 0 : o ? o(w, v, d, by, q) : d; }

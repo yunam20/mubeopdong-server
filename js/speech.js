@@ -10,6 +10,7 @@ import { tempOf } from './talkdata.js';
 import { callCops } from './home.js';
 import { guide, stopGuide, isGuide, onTheWay, askDoctor } from './errand.js';
 import { away } from './react.js';
+import { buyHere, productIn } from './customers.js';
 
 const im = (n, a = '이요', b = '요') => n + (josa(n, '이').endsWith('이') ? a : b); // 받침에 맞춘 끝말
 const up = c => c.ko <= 0 && !(c.ja > 0), H = (a, x, z) => Math.hypot(a.x - x, a.z - z);
@@ -38,17 +39,36 @@ export const fits = (w, a, b, t) => { const s = t.join(' '), cp = w.cop(a) || w.
 
 // ---------- 요즘 있었던 일 ----------
 const news = (w, k, o) => { const L = w._nws ||= []; if (L.some(q => q.k === k && q.v === o.v && w.t - q.t < 60)) return; L.push({ k, t: w.t, n: 0, ...o }); if (L.length > 10) L.shift(); };
-{ const o = World.prototype.emit; World.prototype.emit = function (t, e) { if (t === 'ko') { const v = this.chars.get(e.id); if (v && !v.pf && !v.hin && !v.zb && !v.brd && v.j !== 'addict' && zone(v.z) < 2) news(this, 'ko', { v: v.n, by: e.bn === '누군가' ? '' : e.bn }); } return o.call(this, t, e); }; }
+{
+  const original = World.prototype.emit;
+  World.prototype.emit = function (t, e) {
+    if (t === 'ko') {
+      const v = this.chars.get(e.id), actor = this.chars.get(e.by);
+      if (v && !v.pf && !v.hin && !v.zb && !v.brd && v.j !== 'addict' && zone(v.z) < 2) {
+        let seen = false, known = false;
+        for (const b of this.chars.values()) {
+          if (b === v || b === actor || !present(this, b) || !inView(this, b, v, 15, .05, false)) continue;
+          seen = true;
+          if (actor && actor !== v && e.bn && e.bn !== '누군가' && !actor.hid && !actor.gz && inView(this, b, actor, 15, .05, false)) { known = true; break; }
+        }
+        if (seen) news(this, 'ko', { v: v.n, by: known ? e.bn : '' });
+      }
+    }
+    return original.call(this, t, e);
+  };
+}
 { const o = World.prototype.jail; World.prototype.jail = function (t, by, ...a) { const j = t?.ja > 0, r = o.call(this, t, by, ...a); if (t && !j && t.ja > 0 && !t.zb) news(this, 'jail', { v: t.n, by: by?.n || '' }); return r; }; }
 { const o = World.prototype.raidCall; if (o) World.prototype.raidCall = function (c, p, ...a) { const w = this, q = w.pr[p], s = w.chars.get(q?.o); if (s) news(w, 'raid', { v: s.n, by: '' }); return o.call(this, c, p, ...a); }; }
 const NEWS = {
-  ko: q => q.by ? [[`아까 ${q.v} 쓰러진 거 들었어?`, `${josa(q.by, '이')} 그랬다며`, '둘이 뭐 있었나 봐'], [`${q.by} 조심해. 아까 사람 쳤어`, '누구를?', q.v]] : [[`아까 ${q.v} 쓰러진 거 들었어?`, '누가 그랬는데?', '아무도 못 봤대']],
+  ko: q => q.by ? [[`아까 ${q.v} 쓰러진 거 들었어?`, `${josa(q.by, '이')} 그랬다며`, '둘이 뭐 있었나 봐'], [`${q.by} 조심해. 아까 사람 쳤어`, '누구를?', q.v]] : [[`아까 ${q.v} 쓰러진 거 들었어?`, '누가 그랬는데?', '누군지는 나도 몰라']],
   jail: q => [[`${q.v} 잡혀갔대`, '이번엔 뭘 했길래', '금방 나오겠지 뭐'], [`경찰서 앞 지나는데 ${q.v} 끌려가더라`, '언젠간 그럴 줄 알았다']],
   raid: q => [[`${q.v} 집에 누가 들이닥쳤대`, '문은 멀쩡하고?', '멀쩡하겠냐'], ['아까 문 부수는 소리 들었지?', `어. ${q.v} 집이래`, '우리 집 문도 좀 봐야겠다']],
   mayor: q => [[`이번 시장 ${im(q.v, '이라며', '라며')}`, '세금이나 안 올렸으면 좋겠다'], [`${q.v} 찍었어?`, '비밀이지', '찍었네']],
 };
 export function gossip(w, a, b) { // 최근 일이 있으면 그 얘기를 한다
   const M = [...w.chars.values()].find(c => c.j === 'mayor'); if (M && w._nwM !== M.n) { if (w._nwM !== undefined) news(w, 'mayor', { v: M.n }); w._nwM = M.n; }
+  const recent = HOOK.townGossip?.(w, a, b);
+  if (recent) return recent;
   const L = (w._nws || []).filter(q => q.n < 2 && w.t - q.t > 20 && w.t - q.t < 420 && ![a.n, b.n].includes(q.v) && ![a.n, b.n].includes(q.by)); if (!L.length || Math.random() > .45) return null; const q = L[L.length - 1]; q.n++; const T = NEWS[q.k](q); return ['', ...T[(q.n - 1) % T.length]];
 }
 
@@ -67,8 +87,8 @@ export const PL = [
   [/아파트|방 구|집 구/, '아파트', -2.4, 19], [/총포상|총|무기|상점\s*1/, '상점 1', -14.4, -3],
   [/광장/, '광장', -3, 1], [/지하철/, '지하철역', 21.8, 11.5],
   [/영화관|극장/, '영화관 계단', 18, -11.3], [/지하|광산|맨홀/, '맨홀', -1.4, 20.6],
-  [/상점\s*2/, '상점 2', -14.4, 5], [/핫도그|밥|먹을|라면|음식/, '핫도그 수레', -11, 6],
-  [/동물|펫샵/, '동물 가게', 63, -5.6]
+  [/상점\s*2/, '상점 2', -14.4, 5], [/핫도그|밥|먹을|음식/, '핫도그 수레', -11, 6],
+  [/동물|펫샵/, '동물 가게', 63, -5.6], [/배달\s*게시판|배달대|택배\s*게시판|게시판/, '배달 게시판', 2.6, -2.35]
 ];
 const DIR = (dx, dz) => { const a = Math.abs(dx), b = Math.abs(dz), x = dx > 0 ? '동쪽' : '서쪽', z = dz > 0 ? '남쪽' : '북쪽'; return a > b * 2.2 ? x : b > a * 2.2 ? z : `${z[0]}${x[0]}쪽`; };
 function way(w, c, B, p, again = false) {
@@ -100,7 +120,7 @@ const ASK = [
   [/집|방|아파트/, () => pick(['아파트가 제일 싸요. 문은 꼭 잠그고요', '키패드 문 다세요. 안 그러면 털려요'])],
   [/경찰|신고/, (w, c) => w.cop(c) ? '네, 접니다. 무슨 일이시죠?' : pick(['경찰서는 광장 바로 북쪽이에요', '급하면 공중전화로 신고해요'])],
 ];
-{ const o = HOOK.chat; HOOK.chat = (w, c, m) => { const q = w.qz; o?.(w, c, m); if (c.bot || q && !w.qz || !up(c) || c.brd || w.vote) return; hear(w, c, String(m)); }; }
+{ const o = HOOK.chat; HOOK.chat = (w, c, m) => { const q = w.qz; o?.(w, c, m); if (c.bot || q && !w.qz || !up(c) || c.brd || w.vote && /^(?:[0-9]+|찬성|반대|기권|투표|ㅇㅇ?|ㄴㄴ?|[yn])\s*[!.?]*$/i.test(m)) return; hear(w, c, String(m)); }; }
 const insult = ASK[0][0], sorry = ASK[1][0], thanks = ASK[2][0];
 const greeting = /안녕|ㅎㅇ|하이|hi\b|hello|반가|어이|저기요/i;
 const where = /어디|어딨|어딜|어딘|어케\s*가|어떻게\s*가|가는\s*길|가려면|위치|길\s*알|어느\s*쪽|어느쪽|몇\s*미터|얼마나\s*멀/;
@@ -115,7 +135,7 @@ const heal = /치료|감염|해독|진료|다쳤|다친|아파|아프|고쳐|힐
 const costQuestion = /얼마|비용|요금|치료비|진료비|가격|공짜|무료|돈.*(?:들|받|내|나가)|비싸/;
 const declineCare = /필요\s*없|하지\s*마|하지\s*않|[안못]\s*(?:해|하|받|아파|할|돼|되|고쳐|다쳤|해도|치료)|싫|거절|말아|주지\s*마|괜찮아졌|안\s*줘도|나중에|다음에/;
 const requestCare = /^(?:(?:저|나)(?:를|도|한테|한번)?\s*)?(?:(?:좀|제발|빨리|얼른)\s*)?(?:(?:감염|상처|몸)\s*)?(?:진료|치료|해독|힐|고쳐)(?:를|을|만)?\s*(?:좀\s*)?(?:(?:해\s*)?(?:줘|주세요|주라|주실래|줄래|주십시오)|해|부탁(?:해|드려|드립니다)?|받을게|받고\s*싶어)?[요!?.~ ㅠㅜ]*$/;
-const dangerous = new Set(['chase', 'seize', 'flee', 'call', 'raid', 'hit', 'burg', 'def', 'rwarn', 'rstare', 'rrun', 'rhands', 'pgo', 'pduck', 'pgrd', 'phand', 'pfix', 'mgo', 'mhlp', 'mhold', 'tend']);
+const dangerous = new Set(['respond', 'chase', 'seize', 'flee', 'call', 'raid', 'hit', 'burg', 'def', 'rwarn', 'rstare', 'rrun', 'rhands', 'pgo', 'pduck', 'pgrd', 'phand', 'pfix', 'mgo', 'mhlp', 'mhold', 'tend']);
 const listener = (w, c, h) => ready(w, c) && c.ai?.face && c.j !== 'addict' && !dangerous.has(c.ai.job) && (!c.ai.escort || isGuide(c.ai, h)) && !(c.ai.company?.other?.bot === 0 && c.ai.company.other !== h) && within(w, c, h, isGuide(c.ai, h) ? 9 : 6.5);
 const named = (w, m, h) => [...w.chars.values()].filter(o => o !== h && o.n?.length > 1 && m.includes(o.n)).sort((a, b) => b.n.length - a.n.length);
 const recall = (h, c) => h.diary?.talk?.find(row => row[0] === c.n);
@@ -160,9 +180,9 @@ HOOK.gesture = (w, h, k) => {
 
 HOOK.reunion = (w, c, h, v) => {
   if (!attention(c.ai, h, 3.2, local(c).social > 2)) return false;
-  const text = v.kind === 'aid' ? '지난번에 다친 데는 좀 어때요?' : v.kind === 'shown' ? `그날 ${v.place}에서 볼일은 잘 봤어요?` : `${v.place} 잘 찾았어요?`;
+  const text = v.kind === 'supplies' ? '병원에 구급약 가져다주셔서 고마워요. 저도 덕 좀 봤어요' : v.kind === 'friendAid' ? '지난번에 ' + local(c).friend + ' 도와주셔서 고마워요' : v.kind === 'saved' ? '그때 도와주신 거 아직 기억해요' : v.kind === 'aid' ? '지난번에 다친 데는 좀 어때요?' : v.kind === 'shown' ? `그날 ${v.place}에서 볼일은 잘 봤어요?` : `${v.place} 잘 찾았어요?`;
   freely(() => w.say(c, `${h.n} 님, ${text}`));
-  noteTalk(w, h, c, 'check', v.place);
+  noteTalk(w, h, c, ['saved', 'friendAid', 'supplies'].includes(v.kind) ? 'recall' : 'check', v.place);
   return true;
 };
 
@@ -170,7 +190,7 @@ function choose(w, h, raw) {
   const message = raw.trim().replace(/\s+/g, ' '), m = message.replace(/^@/, '');
   const match = named(w, m, h), at = match.find(o => m.startsWith(o.n));
   const rest = at ? m.slice(at.n.length) : '';
-  const direct = at && (message.startsWith('@') || /^(?:님|씨|아|야|형|[,:!~])/.test(rest) || !rest || /^\s/.test(rest) && (!seek.test(rest) || PL.some(p => p[0].test(rest)) || match.length > 1 || personal.test(rest) && /가[요니냐]?[\s?]*$/.test(rest)));
+  const direct = at && (message.startsWith('@') || /^(?:님|씨|아|야|형|[,:!~])/.test(rest) || !rest || /^\s/.test(rest) && (!seek.test(rest) || buyHere.test(rest) || productIn(rest) || PL.some(p => p[0].test(rest)) || match.length > 1 || personal.test(rest) && /가[요니냐]?[\s?]*$/.test(rest)));
   if (message.startsWith('@') && !at || direct && !at.bot) return;
   const words = direct ? rest.replace(/^(?:님|씨|아|야|형)?[\s,:!~]*/, '') : m;
   const subject = match.find(o => !direct || o !== at);
@@ -216,6 +236,7 @@ const activities = {
 const duties = { mail: '지금 배달 가는 중이에요', patrol: '순찰 도는 중이에요', watch: '지금 경기 보는 중이에요', gig: '부탁한 일 때문에 기다리고 있어요', guard: '경비 서는 중이에요', grab: '저기 뭐가 떨어져서요', come: '부른 사람이 있어서 가는 길이에요', visit: '만나러 가는 사람이 있어요', wait: '지금 대답을 기다리는 중이에요' };
 const work = { gundealer: '손님 기다리고 있어요. 필요한 물건 있어요?', cook: '다음 손님 받을 준비 중이에요', police: '주변을 살피고 있습니다', chief: '근처에 일 없나 살펴보는 중입니다', mayor: '시 예산 좀 들여다보는 중이에요', medic: '다친 분 없나 살피고 있어요', miner: '잠깐 팔 좀 풀고 있어요', guard: '자리 지키고 있어요', hitman: '얘기할 만한 일은 아니야', thief: '그냥 지나가는 길이에요. 진짜로요' };
 function doing(w, c, B) {
+  if (B.job === 'patient') return B.patient?.id ? '치료를 부탁하려고 의사 선생님을 찾았어요' : '병원에 접수하러 가는 중이에요';
   if (B.job === 'guide' && B.escort) return `${B.escort.place}까지 길 안내하는 중이에요`;
   if (duties[B.job]) return duties[B.job];
   if (B.date && B.date === B.fk && B.fkU > w.t) return local(c).friend + (B.path ? ' 만나러 가는 길이에요' : '하고 여기서 보기로 했어요');
@@ -234,7 +255,10 @@ function doing(w, c, B) {
 function recognize(w, h, c, t, row) {
   const event = h.rl?.[c.n]?.[2];
   if (event) {
-    const what = { '갑자기 때림': '뜬금없이 날 때렸잖아요', '쓰러뜨림': '나 쓰러뜨린 사람이잖아', '다친 걸 치료해 줌': '저번에 다쳤을 때 치료해 줬잖아요', '돈을 줌': '지난번에 돈 건네주신 분이죠', '싸움에서 구해 줌': '그때 싸움에서 날 구해 줬잖아요', '부탁한 일을 망침': '저번에 맡긴 일이 잘 안 됐잖아요' }[event];
+    const what = { '갑자기 때림': '뜬금없이 날 때렸잖아요', '쓰러뜨림': '나 쓰러뜨린 사람이잖아', '감염을 고쳐 줌': '제가 감염됐을 때 약 써 주셨죠', '쓰러졌을 때 살려 줌': '제가 쓰러졌을 때 살려 주셨잖아요', '다친 걸 치료해 줌': '저번에 다쳤을 때 치료해 줬잖아요', '돈을 줌': '지난번에 돈 건네주신 분이죠', '싸움에서 구해 줌': '그때 싸움에서 날 구해 줬잖아요', '부탁한 일을 망침': '저번에 맡긴 일이 잘 안 됐잖아요' }[event];
+    if (event === '병원에 구급약을 배달함') return '간호사한테 들었어요. 구급약 가져다주셔서 저도 병원비를 덜 냈어요';
+    if (event === '친구를 도와줌') return local(c).friend + ' 도와주신 분이죠? 옆에서 봤어요';
+    if (event === '친구를 때림') return '제 친구 ' + local(c).friend + ' 때리는 거 다 봤어요';
     if (what) return what;
     if (/일을.*도와줌|일을.*해 줌/.test(event)) return '그럼요. 전에 부탁한 일 해 주셨잖아요';
     return t < 0 ? '그때 일은 잊기 어렵네요' : '저번에 도와준 거 기억하고 있어요';
@@ -267,6 +291,11 @@ function answer(w, h, req) {
   if (insult.test(m)) return give(basic(0), 'insult');
   if (/기억|알아봐|알아보|나\s*알아|나\s*알지|우[린리]\s*무슨\s*사이|우리\s*본\s*적/.test(m)) return give(recognize(w, h, c, t, row), 'recall');
   if (t < -40) return pick(['그때 일 잊은 줄 알아요?', '그쪽이랑은 말 안 해요']);
+  const town = last?.[2] === 'town' && h.diary?.talk?.[0] === last ? last[3] : '';
+  if (!subject && !lead.test(m) && (!where.test(m) || buyHere.test(m) || /어디.*도[와울]|세금.*어디/.test(m)) && !stop.test(m)) {
+    const story = HOOK.townTalk?.(w, c, h, m, town);
+    if (story?.[0]) return give(story[0], 'town', story[1]);
+  }
   if (c.j === 'medic' && (heal.test(m) || last?.[2] === 'offer' || last?.[2] === 'check' && !last[3])) {
     h._noOffer = w.t + 75;
     if (declineCare.test(m) || last?.[2] === 'offer' && /아니|괜찮|됐어|그만|ㄴㄴ/.test(m)) {
@@ -284,9 +313,16 @@ function answer(w, h, req) {
   }
   if (stop.test(m)) return give('그럼 조심히 가세요');
   if (thanks.test(m) && !lead.test(m)) return last?.[2] === 'way' ? give(basic(2), 'way', last[3]) : give(basic(2));
-  const place = PL.find(r => r[0].test(m));
+  const goods = !subject && (lead.test(m) || where.test(m)) && productIn(m);
+  if (goods) {
+    const offer = HOOK.shopTalk?.(w, c, h, m);
+    if (offer && !h._shopChat) return give(offer, 'town', 'trade');
+  }
+  const place = !goods && PL.find(r => r[0].test(m));
   const story = last?.[2] === 'story' || last?.[2] === 'storyWhy';
-  const ref = ['way', 'check'].includes(last?.[2]) ? placeOf(last) : story && (lead.test(m) || /거기|그곳|그쪽|그리로|어디/.test(m)) ? storyPlace(p) : undefined;
+  const shop = goods || town === 'trade' && !place && !subject && (lead.test(m) || where.test(m) || again.test(m));
+  const ref = shop ? HOOK.shopDestination?.(w, c, h, 'trade') : town ? PL.find(r => r[1] === HOOK.nearbyPlace?.(town)) : ['way', 'check'].includes(last?.[2]) ? placeOf(last) : story && (lead.test(m) || /거기|그곳|그쪽|그리로|어디/.test(m)) ? storyPlace(p) : undefined;
+  if (shop && !ref) return give('지금 갈 수 있는 가게인지 모르겠어요. 다시 한번 알아볼까요?', 'town', 'trade');
   if (last?.[2] === 'check') {
     if (/아니|아직|못\s*찾|헷갈|모르겠|아파|아프/.test(m)) {
       if (ref) return give(way(w, c, B, ref, true) + '. 필요하면 같이 가자고 해요', 'way', ref[1]);
@@ -300,7 +336,9 @@ function answer(w, h, req) {
       followUp(w, c, h, 'way', end[1]);
       return way(w, c, B, end);
     };
-    return give(guide(w, c, h, end, t, directions), end ? 'way' : 'ask', end?.[1]);
+    const text = guide(w, c, h, end, t, directions);
+    if (shop && isGuide(B, h) && B.escort.place === end[1]) B.escort.store = true;
+    return give(text, end ? 'way' : 'ask', end?.[1]);
   }
   const theirFriend = p.friend && !subject && (m.includes(p.friend) || /(?:네|니|너|그)\s*친구/.test(m) || !place && (last?.[2] === 'friend' || last?.[2] === 'friendWhy' || last?.[2] === 'mood' && last[3] === 'friend') && !/너는|너도|그쪽은/.test(m));
   if (theirFriend && seek.test(m)) {
@@ -316,10 +354,11 @@ function answer(w, h, req) {
     const o = subject || w.chars.get(last[3]);
     return give(findPerson(w, c, o, t, !subject || last?.[3] === o.id), 'person', o?.bot === 1 ? o.id : 0);
   }
-  if (place && where.test(m) || !place && ref && (again.test(m) || /어디|어딘|얼마나/.test(m))) {
+  if (place && where.test(m) || !place && ref && (again.test(m) || where.test(m) || /얼마나/.test(m))) {
     const target = place || ref;
+    if (HOOK.dangerAt?.(w, target[2], target[3]) && !w.cop(h)) return give(target[1] + ' 쪽은 강도 신고가 들어왔어요. 상황이 끝나면 가세요', 'town', target[1] === '은행' ? 'bank' : 'hall');
     if (!zone(c.z) && H(c, target[2], target[3]) > 6) followUp(w, c, h, 'way', target[1]);
-    return give(way(w, c, B, target, target === ref && !story), 'way', target[1]);
+    return give(way(w, c, B, target, target === ref && !story && !town && !shop), shop ? 'town' : 'way', shop ? 'trade' : target[1]);
   }
   if (c.j === 'medic' && (heal.test(m) || h.hp < 100 && priority.test(m))) {
     if ((h.hp < 100 || h.inf > w.t) && !requestCare.test(m) && !h.wt) return offerCare(w, c, h);
@@ -384,7 +423,7 @@ function hear(w, h, raw) {
   const req = choose(w, h, raw);
   if (!req) return;
   const { c, m, direct, bd } = req, B = c.ai;
-  if (!direct && !isGuide(B, h) && !req.subject && ![personal, greeting, where, seek, weather, priority, heal, lead, stop, again, /총|무기|통금|시간|통행금지|세율/, ...ASK.map(x => x[0])].some(r => r.test(m)) && (h._huT > w.t || bd > 4.5)) return;
+  if (!direct && !isGuide(B, h) && !req.subject && !HOOK.townPrompt?.(m) && ![personal, greeting, where, seek, weather, priority, heal, lead, stop, again, /총|무기|통금|시간|통행금지|세율/, ...ASK.map(x => x[0])].some(r => r.test(m)) && (h._huT > w.t || bd > 4.5)) return;
   const profile = local(c), wait = .62 + .075 * (4 - profile.social) + Math.min(.28, m.length * .014);
   const role = c.j, job = B.job, safe = quiet(w, c), mark = B.turn;
   const q = safe && attention(B, h, wait + 1.45 + .17 * profile.social);

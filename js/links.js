@@ -16,6 +16,16 @@ HOOK.sig = (w, k, q = {}) => { for (const f of EAR[k] || []) try { f(w, q); } ca
 const set = (o, k, v) => { const { [k]: _, ...r } = o.lnk || {}; void _; if (v !== null && v !== undefined) r[k] = v; o.lnk = Object.keys(r).length ? r : null; };
 export const setL = set, getL = (o, k) => o?.lnk?.[k] ?? null;
 
+export function city(w, n, m) {
+  m = Math.round(m);
+  if (!m || w.tr + m < 0) return 0;
+  w.gv.bal ??= w.tr;
+  w.tr += m;
+  const L = { ...getL(w, 'fld') };
+  L[n] = (L[n] || 0) + m;
+  setL(w, 'fld', L);
+  return 1;
+}
 export const upL = c => !!c && c.ko <= 0 && c.ja <= 0 && !c.pf && !c.hin && !c.brd && !c.rts && !c.sbv, people = w => [...w.chars.values()].filter(c => !c.bot), idleB = b => b.bot === 1 && b.ai && upL(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st;
 // 지금 새 일을 권해도 되는 사람인가: 바쁘거나 쫓기거나 큰일 중이면 아니다
 export const freeL = (w, c) => !c.bot && upL(c) && !c.zb && !c.q && !c.gig && !c.wk && !c.tip && !c.tg && !c.pg && !c.jd && !(c.wt > 0) && !c.bagv && !c.sg && !(c.hot > w.t) && zone(c.z) < 2 && !w.hst?.crew?.includes?.(c.id) && !w.mb?.cr?.includes?.(c.id);

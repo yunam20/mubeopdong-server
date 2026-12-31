@@ -1,6 +1,7 @@
 // AI 주민. 진짜 서버처럼 떠들고, 장사하고, 털고, 쫓긴다.
 import { WALKON, DEN, PROPS, PROP, SPOTS, WEAPONS, ENTS, WARE, LINES, ADS, BOTS, SHIRTS, DANCE, SILLY_LAWS, LAWS, JOBS, ORES, PIT, landAt, ugz, zone, mnz, moonY, canUse } from './data.js';
 import { local } from './locals.js';
+import { customerMeal, customerShop, customerStall } from './customers.js';
 import { observe, engaged, release } from './company.js';
 import { patrolArea } from './reputation.js';
 import { doors, doorCol, staticsAt, findPath, near, clearWalk, cutBy, cell } from './world.js'; import { footY } from './shipdata.js';
@@ -22,7 +23,7 @@ export const BJOB = { patrol }; // 다른 파일에서 얹는 할 일: 갱단 �
 export const hotB = B => !!(B.foe || B.al > B.w.t || B.raidP || B.job === 'rstare' || B.job === 'rwarn' || B.job === 'pgrd' || B.job === 'raid' || B.c.hunt); // 지금 싸우거나 겨누는 중. 화면은 이때만 총을 올려 든다
 export class Brain {
   constructor(w, c) { this.w = w; this.c = c; this.pace = local(c).index < 0 ? 1.36 + (c.id * 37 % 25) / 100 : local(c).pace; this.reset(); this.sayT = rnd(4, 40); this.adT = rnd(10, 90); }
-  reset() { this.turn = (this.turn || 0) + 1; release(this); HOOK.dropErrand?.(this); this.date = this.fk = this.nk = this.chatStart = this.chatEnd = this.walkUntil = null; this.lastFoe = this.bw = this.escort = this.worry = this.sights = null; this.path = null; this.pi = 0; this.goal = null; this.on = null; this.wait = rnd(.5, 3); this.foe = 0; this.foeT = 0; this.run = 0; this.raidP = null; this.blocked = this.opt = null; this.job = null; this.stuck = 0; this.sE = 0; this.sx = this.c.x; this.sz = this.c.z; this.soft = 0; this.halt = 0; this.trail = null; this.ugPatrol = null; this.cid = 0; this.nud = 0; this.nook = null; this.look = null; this.tk = rnd(.2); }
+  reset() { this.turn = (this.turn || 0) + 1; release(this); HOOK.dropErrand?.(this); this.date = this.fk = this.nk = this.chatStart = this.chatEnd = this.walkUntil = null; this.lastFoe = this.bw = this.escort = this.patient = this.response = this.worry = this.sights = null; this.path = null; this.pi = 0; this.goal = null; this.on = null; this.wait = rnd(.5, 3); this.foe = 0; this.foeT = 0; this.run = 0; this.raidP = null; this.blocked = this.opt = null; this.job = null; this.stuck = 0; this.sE = 0; this.sx = this.c.x; this.sz = this.c.z; this.soft = 0; this.halt = 0; this.trail = null; this.ugPatrol = null; this.cid = 0; this.nud = 0; this.nook = null; this.look = null; this.tk = rnd(.2); }
   go(x, z, on, run = 0, opt) { // 지상과 지하 사이는 맨홀로
     const { w, c } = this, from = zone(c.z), to = zone(z);
     if (to === from) return this.leg(x, z, on, run, opt);
@@ -178,11 +179,13 @@ export class Brain {
     if (this.job === 'pit') return; if (this.job === 'raid') { HOOK.raidStep?.(this); if (!this.path) this.raidGo(); return this.guardRaid(); }
     if (this.job === 'watch') { if (this.path) return; const p = w.pit; if (!p) { this.job = null; c.em = ''; this.wait = 1; return; } this.face({ x: -8, z: 74 }); if (p.s === 1 && Math.random() < .05) { c.em = c.em === 'cheer' ? '' : 'cheer'; if (Math.random() < .5) w.say(c, pick(LINES.cheer), 'yell'); } return; }
     if (this.job === 'loot') { if (!w.ents.has(this.lt) || !this.path) this.job = null; else return; }
+    if (this.job === 'respond') return BJOB.respond(this, w, c);
     if (w.cop(c) && this.copThink()) return;
     if (c.sg && HOOK.getaway?.(this)) return; if (this.job === 'flee') { if (!this.path) this.job = null; return; } if (BJOB[this.job]) return BJOB[this.job](this, w, c);
     if (c.wt > 0) { const k = [...w.chars.values()].find(o => w.cop(o) && o.ko <= 0 && !o.goneT && zone(o.z) === zone(c.z) && w.dist(o, c) < 9 && w.sees(c, o)); if (k) { if (w.t > (this.yT || 0)) { this.yT = w.t + rnd(20, 40); w.say(c, pick(['나 아니라고!', '아 왜 따라와', '튀어!!']), 'yell'); } return this.flee(k); } }
     if (this.dig !== undefined) { const i = this.dig; if (this.path || w.or[i] <= 0 || this.digN <= 0) { this.dig = undefined; c.w = 'hand'; } else { c.w = 'pickaxe'; if (w.t - (c.fT || 0) > 1.05) { c.fT = w.t; this.digN--; const [x, z] = ORES[i]; w.emit('f', { id: c.id, w: 'pickaxe', h: [[x, .9, z, 1]] }); w.later(.25, () => mine(w, c, i)); } return; } }
     if (this.company && engaged(this)) return;
+    if (c.hp < 68 && HOOK.seekCare?.(this, w, c)) return;
     if (c.j === 'medic' && HOOK.firstAid?.(this, w, c)) return;
     this.chatter(); if (this.hitB && !this.path) { if (this.wait > .5 && c.x < -86 && c.z > 3) { if (w.t - (c.fT || 0) > .55) { c.fT = w.t; w.emit('f', { id: c.id, w: 'hand', h: [[c.x, 1.3, c.z + .8, 1]] }); w.snd('punch', c.x, c.z); } } else this.hitB = 0; } if (this.path) return; if ((this.wait -= .25) > 0) return; this.look = null; this.plan();
   }
@@ -225,7 +228,7 @@ export class Brain {
     if (this.w.laws.curfew && !ugz(this.c.z) && !this.w.gov(this.c) && Math.random() < .8) { const p = pick(IN); return this.go(p[0] + rnd(-.6, .6), p[1] + rnd(-.6, .6), () => { this.wait = rnd(6, 14); }) || (this.wait = 2); }
     if (HOOK.plan?.(this, this.w, this.c)) return;
     const { w, c } = this, j = c.j, near2 = (x, z) => Math.hypot(c.x - x, c.z - z) < 1.6;
-    if (c.hu < 40) { const s = this.stall('food'); if (s && Math.random() < .75) return this.shop(s); if (this.go(-11 + rnd(-.8, .8), 6, () => { this.face({ x: -11, z: 8 }); c.hu = 95; c.m -= Math.min(c.m, 22); w.snd('eat', c.x, c.z); })) return; }
+    if (customerMeal(this)) return;
     if ((j === 'gundealer' || j === 'cook') && Math.random() < .3) return this.roam();
     if (j === 'gundealer') return near2(-19.4, -2.3) ? (openup(w), this.look = -Q + rnd(-.6, .6), this.wait = rnd(12, 34)) : this.go(-19.4, -2.3, () => { this.look = -Q; this.wait = 30; }) || this.roam();
     if (j === 'cook') return near2(-6.6, 7.6) ? (this.look = rnd(-.6, .6), this.wait = rnd(12, 34)) : this.go(-6.6, 7.6, () => { this.look = 0; this.wait = 30; }) || this.roam();
@@ -251,12 +254,8 @@ export class Brain {
   }
   idleAt(A) { const { c, w } = this, k = A[2]; if (typeof k === 'number') { this.look = k; this.wait = rnd(8, 20); return; } if (k === 'dance') { c.em = 'dance'; this.wait = rnd(12, 28); } else if (k === 'bag') { this.look = Math.PI; this.wait = rnd(8, 16); this.hitB = 1; } else if (k === 'sit') { this.wait = rnd(8, 16); c.em = 'sit'; } else this.wait = rnd(2, 8); }
   roam() { const ug = ugz(this.c.z), A = !ug && this.area(); if (A) return this.go(A[0], A[1], () => this.idleAt(A)) || (this.wait = 1); const p = !ug && HOOK.amble?.(this.w, this.c) || pick(ug ? Math.random() < (this.c.n === '지하사는사람' ? .93 : .55) ? UPOI : POI : Math.random() < .05 || this.c.n === '지하사는사람' ? UPOI : this.w.laws.curfew && !this.w.gov(this.c) ? IN : POI); this.go(p[0] + rnd(-.8, .8), p[1] + rnd(-.8, .8), () => { this.wait = rnd(2, 8); }); if (!this.path) this.wait = 1; }
-  stall(kind) { const l = [...this.w.ents.values()].filter(e => e.k === 'stall' && e.d.q > 0 && !WARE[e.d.it]?.nb && e.o !== this.c.id && e.y < .5 && (kind !== 'food' || WARE[e.d.it].food) && Math.random() < Math.max(.05, 1.35 - .75 * e.d.pr / WARE[e.d.it].price)); return l.length ? pick(l) : null; }
-  shop(e) {
-    const { w, c } = this, a = e.yw; const f = [e.x + Math.sin(a) * 1.3, e.z + Math.cos(a) * 1.3], g = [e.x - Math.sin(a) * 1.3, e.z - Math.cos(a) * 1.3];
-    const done = () => { this.face(e); if (w.ents.has(e.id) && e.d.q > 0 && Math.hypot(e.x - c.x, e.z - c.z) < 3) { c.m = Math.max(c.m, e.d.pr + rnd(60)); const it = e.d.it, had = { ...c.inv }; if (ACT.buys(w, c, e.id)) { if (WEAPONS[it] && !had[it] && c.j === 'citizen') { delete c.inv[it]; } if (Math.random() < .4) w.say(c, pick(['이거 진짜예요?', '하나 주세요', '비싸네 근데 삼', '별점 5점'])); } } this.wait = 3; };
-    if (!this.go(f[0], f[1], done) && !this.go(g[0], g[1], done)) this.roam();
-  }
+  stall(kind) { return customerStall(this, kind); }
+  shop(e) { return customerShop(this, e); }
   fight(f) {
     if (this.w.gov(this.c) && this.w.forceLevel(this.c, f) < 2) { this.foe = 0; this.path = null; this.c.w = 'hand'; return; }
     if (this.c.j === 'addict' && zone(f.z) !== 1) { this.foe = 0; this.path = null; this.c.w = 'hand'; return; }

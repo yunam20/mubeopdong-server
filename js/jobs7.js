@@ -1,9 +1,8 @@
 // 청부업자의 계약과 광부의 갱도 일, 가게 손님과의 흥정
 import { WEAPONS, WARES, ORES, zone, money, josa } from './data.js';
 import { JOBW } from './jobwork.js';
-import { ACT, DONE, HOOK, rnd, pick, r2, giveWare } from './sim.js';
-import { ping, gain } from './play3.js';
-import { skill } from './play7.js';
+import { ACT, DONE, HOOK, rnd, pick, r2 } from './sim.js';
+import { decline, orderUntil, saleIssue } from './customers.js';
 import { openAt } from './play4.js';
 import { npc, up, list } from './play6.js';
 import { DEAL } from './deal.js';
@@ -57,8 +56,48 @@ G('hitman',
   { id: 'rival', n: '먼저 온 사람', lv: 3, s: [{ k: 'talk', at: 'poi', p: 'r', who: ['다른 청부업자'], look: 'hitman', say: '이 구역은 내가 먼저 받았어. 반씩 나누든가, 여기서 끝을 보든가.', o: [['반씩 나누자', { go: 'half' }], ['끝을 보지', { go: 'duel' }], ['가위바위보로 정하자', { go: pick(['half', 'duel']), say: '...프로답지 못하군' }]] }, { k: 'fight', id: 'duel', x: 1, p: 'r', hp: 120, dm: 11, wp: ['dagger', 'machete'], cry: ['선택은 네가 했다', '깔끔하게 끝내지'], go: 'end' }, { k: 'do', id: 'half', x: 1, p: 'r', v: '구역 나누기', d: 1.6, sn: 'paper', line: ['큰길 건너는 네 거다. 넘어오지 마'], go: 'end' }], end: [] });
 
 // ---------- 가게 손님: 값을 두고 이야기한다. 단골은 더 자주, 더 후하게 산다 ----------
-{ const o = DEAL.sell.yes; DEAL.sell.yes = (w, c, b, q) => {
-  const W = WARES[c.j]?.[q.it]; if (!W || c.bot || b.bot !== 1) return o(w, c, b, q); if (!q.st && c.m < W.cost * q.c) return o(w, c, b, q); let v = q.m, n = 0; const cost = q.st ? 0 : W.cost * q.c, t = HOOK.trust?.(w, c, b) || 0; b.ai.job = 'wait'; b.ai.vis = { t: c.id }; b.ai.wait = 20; const end = () => { if (b.ai.job === 'wait') b.ai.job = null; }, sell = (k, r, s) => { end(); if (c.m < cost) return w.note(c, '물건 떼 올 돈이 부족합니다.', 'bad'); if (q.st && !HOOK.gstake?.(w, c, q.it)) return w.note(c, '총 상자가 가까이 있어야 내줄 수 있습니다.', 'bad'); const m = Math.round(v * k); c.m += m - cost; ping(w, c, 'cash'); w.note(c, q.st ? `${josa(W.n, '을')} ${money(m)}에 팔았습니다.` : `${W.n}${q.c > 1 ? ` ${q.c}개` : ''} 팔고 ${money(m - cost)} 남겼습니다.`, 'good'); gain(w, c, 12); skill(w, c); giveWare(b, q.it); HOOK.rel?.(w, c, b, r, r > 6 ? '물건을 덤까지 얹어 팖' : ''); w.say(b, s); };
-  const show = s => openTalk(w, c, b, s, [[`${money(v)}에 팔기`, { f: () => sell(1, 3, pick(['굿', '잘 쓸게요', '영수증 돼요?', '단골 할게요'])) }], n < 2 ? [`${money(Math.round(v * 1.15))}는 주셔야죠`, { f: () => { n++; const R = Math.random() - t * .003; if (R < .5) { v = Math.round(v * 1.15); show(pick(['에이... 알겠어요', '비싸네. 그래도 급하니까', '그럼 봉투라도 주세요'])); } else if (R < .82) show(pick(['그 값은 못 줘요', '옆 가게는 더 싸던데요', '제가 호구로 보여요?'])); else { end(); HOOK.rel?.(w, c, b, -4); w.say(b, pick(['됐어요, 딴 데 갈게요', '장사 그렇게 하지 마세요'])); } } }] : null, ['조금 깎아 드릴게요', { f: () => sell(.88, 9, pick(['와, 진짜요? 또 올게요!', '이 집 단골 해야겠다'])) }], ['안 팔아요', { f: () => { end(); HOOK.rel?.(w, c, b, -2); w.say(b, pick(['비싸게 구네', '다른 데 가야지'])); } }]].filter(Boolean), 1); show(t > 40 ? pick([`${W.n} 또 사러 왔어요. ${money(v)} 맞죠?`, `역시 여기가 최고예요. ${money(v)}?`]) : pick([`${W.n}, ${money(v)}에 되나요?`, `${josa(W.n, '이')} 급한데 ${money(v)}밖에 없어요`]));
+{ const settle = DEAL.sell.yes; DEAL.sell.yes = (w, c, b, q) => {
+  const error = saleIssue(w, c, b, q);
+  if (error) return w.note(c, error, 'bad');
+  const W = WARES[c.j][q.it], t = HOOK.trust?.(w, c, b) || 0;
+  let v = q.m, n = 0;
+  b.ai.job = 'wait'; b.ai.vis = { t: c.id, order: q }; b.ai.wait = 2;
+  const end = () => {
+    if (b.ai?.vis?.order !== q) return;
+    if (b.ai.job === 'wait') b.ai.job = null;
+    b.ai.vis = null;
+  };
+  w.later(orderUntil(q) - w.t, () => {
+    if (!c.tg || c._t?.order !== q) return;
+    c._t = c.tg = null;
+    end();
+    decline(w, b, c);
+    w.note(c, '흥정 시간이 지나 손님이 돌아갔습니다.');
+  });
+  const leave = (m, rel) => { end(); decline(w, b, c); HOOK.rel?.(w, c, b, rel); w.say(b, m); };
+  const sell = (price, rel) => { settle(w, c, b, q, price, rel); end(); };
+  const show = s => {
+    const higher = Math.round(v * 1.15);
+    const haggle = () => {
+      const fail = saleIssue(w, c, b, q, v);
+      if (fail) { end(); return w.note(c, fail, 'bad'); }
+      n++;
+      const R = Math.random() - t * .003;
+      if (higher > b.m || higher > W.price * q.c * 1.22) show(`그만큼은 못 내요. ${money(v)}에 안 될까요?`);
+      else if (R < .5) { v = higher; show(pick(['에이... 알겠어요', '비싸네. 그래도 급하니까', '그럼 봉투라도 주세요'])); }
+      else if (R < .82) show(pick(['그 값은 못 줘요', '옆 가게는 더 싸던데요']));
+      else leave('됐어요, 딴 데 갈게요', -4);
+    };
+    openTalk(w, c, b, s, [
+      [`${money(v)}에 팔기`, { f: () => sell(v) }],
+      n < 2 ? [`${josa(money(higher), '은')} 주셔야죠`, { f: haggle }] : null,
+      ['조금 깎아 드릴게요', { f: () => sell(Math.round(v * .88), 9) }],
+      ['안 팔아요', { f: () => leave('그럼 다른 데 가 볼게요', -2) }]
+    ].filter(Boolean), 1);
+    c._t.order = q;
+    c._t.offer = v;
+  };
+  const name = W.n + (q.c > 1 ? ` ${q.c}개` : '');
+  show(b.diary?.shops?.some(r => r.id === c.id && r.it === q.it) ? `${name} 또 사러 왔어요. ${money(v)} 맞죠?` : `${name}, ${money(v)}에 되나요?`);
 }; }
 void DONE; void up; void inView; void persuade; void priceK; void WEAPONS; void ACT;

@@ -94,6 +94,7 @@ export function guide(w, c, h, p, trust, directions) {
   if (zone(c.z)) return '지상에 올라가야 해요. 여기서부터는 저도 길을 몰라요';
   const [, place, x, z] = p, d = dist(c, x, z);
   if (d < 4) { B.face({ x, z }); return `바로 여기예요. ${place} 앞이에요`; }
+  if (HOOK.dangerAt?.(w, x, z)) return '강도 신고가 들어왔어요. 위험하니까 지금은 가지 마세요';
   if (w.laws.curfew || HOOK.tense?.(w, x, z, 12, 30)) return '지금 그쪽은 위험해요. 좀 있다 가요';
   if (!free(w, c) || w.gov(c) || staff.has(c.j) || c.hu < 35 || B.showed > w.t || h.wt > 0 || trust < -9 || profile.social < 1 && trust < 20 || GJ(c.j) && c.gg !== h.gg && trust < 14) return directions ? '지금은 자리를 못 비워요. ' + directions() : '지금은 자리를 못 비워요';
   const route = B.route(x, z, {});
@@ -109,9 +110,21 @@ export function guide(w, c, h, p, trust, directions) {
 BJOB.guide = (B, w, c) => {
   const q = B.escort, h = q?.other;
   if (!q || q.job !== B.job) { B.job = null; return; }
+  if (HOOK.dangerAt?.(w, q.x, q.z) || HOOK.dangerAt?.(w, c.x, c.z)) {
+    if (present(w, h) && within(w, c, h, 9) && ready(w, c)) w.say(c, '강도 신고가 들어왔어요. 여기서 멈추고 피해요');
+    return finish(B, false);
+  }
   if (c.j !== q.role || !ready(w, c) || !quiet(w, c) || w.laws.curfew || w.t > q.until || HOOK.tense?.(w, q.x, q.z, 9, 18)) return finish(B, false);
   if (!present(w, h) || h.wt > 0 || zone(c.z) !== zone(h.z) || w.dist(c, h) > 15 || h.iv > w.t) return finish(B);
   const d = w.dist(c, h), see = within(w, c, h, 13);
+  if (q.store && !(q.storeCheck > w.t)) {
+    const here = HOOK.shopDestination?.(w, c, h, 'trade');
+    if (!here || here[1] !== q.place || Math.hypot(here[2] - q.x, here[3] - q.z) > 2) {
+      if (see) w.say(c, '잠깐, 아까 그 가게는 지금 이용하기 어려울 것 같아요');
+      return finish(B);
+    }
+    q.storeCheck = w.t + 1.5;
+  }
   if (see) { q.last = w.t; q.lastX = h.x; q.lastZ = h.z; }
   if (q.pause > w.t) {
     if (q.waiting != null) q.waiting = w.t;
@@ -142,7 +155,7 @@ BJOB.guide = (B, w, c) => {
   finish(B);
 };
 
-const treatable = (w, c, o) => o !== c && present(w, o) && o.j !== 'addict' && !o.tmp && !o.wt && o.hp > 0 && (o.hp < 100 || o.inf > w.t) && !calmIn(w, o, -6) && !(o.mcd > w.t) && quiet(w, o) && !(o._doctor && o._doctor !== c.id && w.chars.get(o._doctor)?.ai?.escort?.other === o);
+const treatable = (w, c, o) => o !== c && present(w, o) && o.j !== 'addict' && !(o.ai?.job === 'patient' && o.ai.patient?.id) && !o.tmp && !o.wt && o.hp > 0 && (o.hp < 100 || o.inf > w.t) && !calmIn(w, o, -6) && !(o.mcd > w.t) && quiet(w, o) && !(o._doctor && o._doctor !== c.id && w.chars.get(o._doctor)?.ai?.escort?.other === o);
 function assist(w, c, o) {
   const B = c.ai;
   if (!free(w, c) || !treatable(w, c, o)) return false;

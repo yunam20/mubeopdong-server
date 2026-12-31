@@ -2,7 +2,7 @@
 // w.pcb = { l: 쪽지들 }   c.pcl = 들고 있는 짐들(맨 앞이 먼저 갈 곳)   c.prp = 평판 { p, n 횟수, s 연속, r 단골 }   c.snd = 사람에게 맡긴 물건과 돈
 import { SPOTS, PROP, PROPS, ENTS, WEAPONS, JOBS, GEAR, money, josa, zone, canUse, cantUse, floorAt, GJ } from './data.js';
 import { doors, findPath, W, H } from './world.js';
-import { ACT, DONE, HOOK, World, rnd, pick, r2, num, touchEnt, nearChar, inRect, outside } from './sim.js';
+import { ACT, DONE, HOOK, clinicBase, World, rnd, pick, r2, num, touchEnt, nearChar, inRect, outside } from './sim.js';
 import { ping, gain, track } from './play3.js'; import { pkv } from './goods.js';
 import { npc } from './play6.js'; import { openAt } from './play4.js'; import { Walker, openTalk, spotAt, near1, leave as walkOff } from './gigs.js';
 import { vacant } from './home.js'; import { BJOB, Brain } from './ai.js'; import { ask, DEAL } from './deal.js'; import { skill } from './play7.js';
@@ -86,6 +86,35 @@ const bad = (w, c, n = 1) => { HOOK.skd?.(w, c, -1); const p = repOf(c), l = plv
 const start = (w, c, q, o = {}) => { const { s, e, bt, ...j } = q; Object.assign(j, { t0: r2(w.t), u: r2(w.t + j.tl + 10 * pkv(c, 'courier')), by: c.id, ...(j.k === 'glass' ? { q: 100 } : {}), ...(j.k === 'live' ? { a: 0 } : {}), ...(j.sp ? { th: 0 } : {}), ...o }); void s; void e; void bt; c.pcl = [...(c.pcl || []), j]; sync(c); c._pt = w.t; w.snd('placem', c.x, c.z, .6); return j; };
 const room = (w, c, k) => { if (load(c) + KIND[k].w <= cap(c)) return 1; w.note(c, KIND[k].w > 1 ? '무거운 짐은 두 자리가 필요합니다.' : `한 번에 ${cap(c)}개까지 들 수 있습니다.`, 'bad'); return 0; };
 const can = (w, c) => { if (c.pf || c.hin || c.brd || c.gh) return 0; if (c.bagv || c.hb || c.hc) { w.note(c, '지금은 손이 없습니다.', 'bad'); return 0; } return 1; };
+export const reliefNote = w => {
+  const q = w.lnk?.relief;
+  return q?.phase === 'open' && w.t < q.u && clinicBase(w) ? q.job : null;
+};
+const activeMedicine = (w, j) => {
+  const q = w.lnk?.relief;
+  return j?.relief && q?.phase === 'route' && q.i === j.i && q.u === j.u && !late(w, j);
+};
+function returnMedicine(w, c, j) {
+  HOOK.sig(w, 'medReturn', { j });
+  w.note(c, reliefNote(w) ? '병원에 보낼 구급약을 게시판에 돌려놨습니다.' : '구급약을 반납했습니다. 배달 요청은 마감됐습니다.');
+}
+export function medicine(w) {
+  w.pcb ||= { l: [], n: 0 };
+  const a = adrOf('d9');
+  return { i: nid(w), k: 'box', g: 3, c: a.key, n: a.n, x: a.x, z: a.z, L: walkL(a), m: 75, tl: 150, relief: 1 };
+}
+function takeMedicine(w, c, q) {
+  const j = start(w, c, q, !c.bot && isNew(c) ? { f1: 1 } : {});
+  HOOK.sig(w, 'medPick', { j });
+  if (!c.bot) w.note(c, `병원에 구급약을 배달하면 다음 세 번의 접수비가 내려갑니다. 배달비 ${money(j.m)}`, 'good');
+}
+ACT.pahelp = (w, c, i) => {
+  if (!w.atSpot(c, 'parcel', 4.6) || !can(w, c) || c.pg || c.tg) return;
+  const q = reliefNote(w);
+  if (!q || q.i !== i) return w.note(c, '구급약 배달은 이미 마감됐습니다.');
+  if (isNew(c) && c.pcl?.length) return w.note(c, '먼저 받은 짐부터 배달해 주세요.');
+  if (room(w, c, q.k)) takeMedicine(w, c, q);
+};
 ACT.parcel = (w, c) => { // 게시판에서 바로 받기: 처음에는 쉬운 짐, 그 뒤로는 가까운 쪽지
   if (!w.atSpot(c, 'parcel') || !can(w, c)) return; if (isNew(c)) { if (c.pcl?.length) return w.note(c, `${c.pcl[0].n}에 먼저 가져다주세요.`); const j = start(w, c, firstJob(w, c)); return w.note(c, `${gname(j)}: ${j.n} 앞까지. ${money(j.m)}`, 'good'); }
   const q = (w.pcb?.l || []).filter(q => q.k !== 'man' && SLOT[q.s] <= plv(c) && load(c) + KIND[q.k].w <= cap(c)).sort((a, b) => a.L - b.L)[0]; if (q) ACT.patake(w, c, q.i); else w.note(c, '지금 받을 수 있는 쪽지가 없습니다.', 'bad');
@@ -98,7 +127,7 @@ ACT.pasel = (w, c, i) => { const j = mine(c, i); if (!j) return; c.pcl = [j, ...
 ACT.padrop = (w, c, i) => { // 내려놓기. 게시판 앞이면 돌려주기
   const j = mine(c, i) || (i === undefined && c.pcl?.[0]); if (!j || c.pg || j.s === 'out') return; const at = w.atSpot(c, 'parcel', 4.6);
   if (!at) { rm(c, j); drop(w, c, j, 0); return w.note(c, `${josa(gname(j), '을')} 내려놓았습니다. 90초 안에 다시 들어야 합니다.`); }
-  rm(c, j); ping(w, c, 'paper'); if (j.st) { const v = Math.round(j.m * .25 * j.st); c.m += v; w.note(c, `잃어버린 짐을 돌려주었습니다${v ? ` +${money(v)}` : ''}`, 'good'); if (j.k === 'man') repost(w, j); return; }
+  rm(c, j); ping(w, c, 'paper'); if (j.relief) return returnMedicine(w, c, j); if (j.st) { const v = Math.round(j.m * .25 * j.st); c.m += v; w.note(c, `잃어버린 짐을 돌려주었습니다${v ? ` +${money(v)}` : ''}`, 'good'); if (j.k === 'man') repost(w, j); return; }
   if (j.k === 'man') { repost(w, j); return w.note(c, '쪽지를 다시 붙였습니다.'); } const ok = w.t - j.t0 < 10 && !(j.q < 100) && !j.op; if (ok && j.s0 === undefined && !j.f1) w.pcb.l.push(...back(w, j)); else if (!j.f1) bad(w, c); w.note(c, ok || j.f1 ? '짐을 돌려놓았습니다.' : '배달을 포기했습니다. 평판이 조금 떨어집니다.', ok || j.f1 ? '' : 'bad');
 };
 const back = (w, j) => { const s = SLOT.findIndex((lv, s) => !w.pcb.l.some(q => q.s === s) && KS[s].includes(j.k) && (s === 7) === !!j.sp); if (s < 0) return []; const { i, k, g, c, n, L, m, tl, sp } = j, a = adrOf(c); return a ? [{ i, s, k, g, c, n, x: a.x, z: a.z, L, m, tl, e: r2(w.t + KEEP), ...(sp ? { sp } : {}) }] : []; };
@@ -109,7 +138,7 @@ const repost = (w, j) => { const { i, k, g, n, x, z, L, m, tl, fr, fn, to, tn, i
 const sideD = a => { const D = doors[a.d], x = a.f[0] - D.x, z = a.f[1] - D.z, L = Math.hypot(x, z) || 1; return [D, x / L, z / L]; };
 const rcOf = (w, a) => { for (const b of w.chars.values()) if (b._rc === a.key && !b._bye) return b; return null; }, dress = (b, a) => { b.cl = 12 + (a.d ?? 5) % 12 - b.id % 12; return b; };
 const inHome = (w, a, b) => b && b.ko <= 0 && !(b.ja > 0) && inRect(PROP[a.p].r, b.x, b.z), calmB = b => b.ai && !b.ai.foe && !b.ai.raidP && !(b.wt > 0) && !b.pg;
-const handTo = (w, b, j) => { b.pcl = [{ i: 0, k: j.k, g: j.g, x: 0, z: 0, m: 0, n: '', rcv: 1 }]; if (b.bot !== 3) w.later(2.5, () => { if (b.pcl?.[0]?.rcv) b.pcl = null; }); };
+const handTo = (w, b, j) => { if (b.pcl?.some(q => q.relief)) return; b.pcl = [{ i: 0, k: j.k, g: j.g, x: 0, z: 0, m: 0, n: '', rcv: 1 }]; if (b.bot !== 3) w.later(2.5, () => { if (b.pcl?.[0]?.rcv) b.pcl = null; }); };
 function goIn(w, b, a, t = 1.3) { // 받아 들고 도로 들어가 문을 닫는다
   if (b.bot !== 3 || b._bye) return; b._bye = w.t + t + 2.5; const shut = () => { const d = w.dr[a.d]; if (b._dr && d.o) { d.o = 0; d.t = 0; w.snd('doorc', doors[a.d].x, doors[a.d].z); } };
   w.later(t, () => { if (!w.chars.has(b.id)) return; const [D, ux, uz] = sideD(a), p = near1(w, D.x - ux * 2.6, D.z - uz * 2.6, 1.6, .35) || [D.x - ux * 1.3, D.z - uz * 1.3]; b.ai.md = 'in'; b.tgt = 0; b.ai.go(p[0], p[1], shut, 0) || shut(); });
@@ -138,7 +167,7 @@ ACT.deliver = (w, c, i) => {
   if (c.pg || c.tg || w.t - (c._pk ?? -9) < .35) return; const j = deliveryAt(w, c, i); if (!j || j.kw && knocks.has(j)) return; c._pk = w.t; const a = adrOf(j.c); w.snd(a?.s || j.s === 'met' ? 'swap' : 'knock', c.x, c.z);
   if (j.k === 'man') return give(w, c, j); if (j.s === 'pol') return ACT.papol(w, c, j.i); if (c.bot) return finish(w, c, j); if (a.s || j.s === 'met') return finish(w, c, j, { b: metOf(w, j) });
   if (noOne(w, a)) return leave(w, c, j, a, 1, a.p ? '옆집에서 들여놓아 주었습니다.' : '', a.p ? '집이 비어 있습니다. ' : '문이 잠겨 있습니다. '); const L = lives(w, a), got = () => come(w, c, j, a), run = e => SEEN[e] ? got() : TALK[e](w, c, j, a);
-  if (L && !(inHome(w, a, L) && calmB(L))) { j.kn = 1; j.ev = ''; return TALK.out(w, c, j, a, L); } if (j.st || j.f1) return got();
+  if (L && !(inHome(w, a, L) && calmB(L))) { j.kn = 1; j.ev = ''; return TALK.out(w, c, j, a, L); } if (j.st || j.f1 || j.relief) return got();
   if (!j.kn) { j.kn = 1; const e = a.t === 'shy' ? 'shy' : Math.random() < .3 ? pick(a.p ? EV.home : EV.pub) : ''; if (e && !(j.sp && e !== 'shy')) { j.ev = e; return run(e); } } else if (j.ev && TALK[j.ev]) return run(j.ev); got();
 };
 const metOf = (w, j) => { if (j.bid) return w.chars.get(j.bid); for (const b of w.chars.values()) if (b.zb === 7 && !b._bye && b.n === (j.wn || adrOf(j.c)?.w) && Math.hypot(b.x - j.x, b.z - j.z) < 5) return b; return null; };
@@ -158,7 +187,7 @@ const spot = (w, a) => { if (a.s) return null; for (let i = 0; i < 8; i++) { con
 const move = (w, c, j, x, z, n, m) => { j.x = x; j.z = z; j.n = n; j.m += m; j.u = r2(Math.max(j.u, w.t + 20) + Math.hypot(x - c.x, z - c.z) * .8); sync(c); ping(w, c, 'paper'); };
 const STREAK = 5;
 function finish(w, c, j, o = {}) {
-  const a = adrOf(j.c), y = worth(w, j) * (j.fin ? 1 : o.f || 1), was = plv(c); rm(c, j); c._pt = w.t; if (c.bot) { c.m += Math.round(y * .3); HOOK.sig?.(w, 'parc', { c, m: Math.round(y) }); return; } const who = o.self ? '' : j.s === 'met' ? j.wn : whoOf(w, a);
+  const a = adrOf(j.c), y = worth(w, j) * (j.fin ? 1 : o.f || 1), was = plv(c); rm(c, j); c._pt = w.t; if (j.relief) HOOK.sig(w, 'medArrive', { j, c, late: late(w, j) }); if (c.bot) { c.m += Math.round(y * .3); HOOK.sig?.(w, 'parc', { c, m: Math.round(y) }); return; } const who = o.self ? '' : j.s === 'met' ? j.wn : whoOf(w, a);
   const T = o.b, bye = l => { if (!T) return; if (l) w.say(T, l); handTo(w, T, j); if (T._rc) goIn(w, T, a); else if (T.zb === 7) { if (a?.s) T._bye = w.t + 25; else w.later(1.6, () => { if (w.chars.has(T.id)) walkOff(w, T); }); } };
   if (j.st) { const m = Math.round(y * j.st0); c.m += m; ping(w, c, 'cash'); w.crime(c, '택배 훔치기', 60); bye('어, 배달하는 사람이 바뀌었네?'); return w.note(c, `훔친 짐을 대신 넘겼습니다 +${money(m)}`, 'good'); }
   const p = repOf(c), R = Math.floor(p.r[a?.key] || 0), tip = R >= 8 ? .15 * y + 8 : R >= 3 ? .1 * y + 4 : 0, m = Math.round(y + y * .1 * pkv(c, 'courier') + tip); c.m += m; HOOK.sig?.(w, 'parc', { c, m }); const good = !late(w, j) && !(j.k === 'glass' && j.q < 50);
@@ -205,11 +234,12 @@ function porch(w, c, id) {
 ENTS.pbox = { n: '택배', s: [.5, .45, .5], hp: 9999, loose: 1, mdl: 1 };
 const box = (w, j, x, z, by, y) => { const g = gmodel(j), e = w.spawn('pbox', r2(x), r2(Math.max(0, y ?? floorAt(x, z))), r2(z), r2(rnd(6.28)), 0, { m: g[1], sc: g[2], n: gname(j), j, by, p: r2(prog(j, x, z)), u: r2(w.t + 90) }); return e; };
 function drop(w, c, j, ko) { cancelKnock(j); const a = rnd(6.28), r = ko ? rnd(.5, 1) : .9, x = c.x + (ko ? Math.sin(a) : -Math.sin(c.yw)) * r, z = c.z + (ko ? Math.cos(a) : -Math.cos(c.yw)) * r, o = { x, y: c.y || 0, z }; w.push(o, w.around(x, z), .3, 1); const e = box(w, j, o.x, o.z, c.id, c.y); e.d.ko = ko ? 1 : 0; if (c.bot) e.d.u = r2(w.t + 40); if (j.st) { e.d.by = j.by; } w.snd('thud', x, z, .6); if (j.k === 'glass' && ko) { j.q = r2(Math.max(15, j.q - 45)); w.snd('glass', x, z, .7); } return e; }
-const insure = (w, e, by, why) => { const j = e.d.j, o = w.chars.get(j.by); if (!o || o === by || o.bot || j.k === 'man' || j.ded || !(e.d.ko || e.d.dr)) return; const v = Math.round(j.m * .3 * e.d.p); if (v < 1) return; o.m += v; j.ded = v; ping(w, o, 'cash'); w.note(o, `${why} 보험금 +${money(v)}`); return v; };
+const insure = (w, e, by, why) => { const j = e.d.j, o = w.chars.get(j.by); if (!o || o === by || o.bot || j.relief || j.k === 'man' || j.ded || !(e.d.ko || e.d.dr)) return; const v = Math.round(j.m * .3 * e.d.p); if (v < 1) return; o.m += v; j.ded = v; ping(w, o, 'cash'); w.note(o, `${why} 보험금 +${money(v)}`); return v; };
 ACT.pagrab = (w, c, id) => {
   const e = touchEnt(w, c, id, 2.7); if (e?.k !== 'pbox' || c.pg) return; const d = e.d, j = d.j; if (d.ct) return grabCat(w, c, e); if (!can(w, c)) return;
   if (j.k === 'man' && j.to === c.id) { w.kill(e); return pickup(w, c, j); } const own = j.by === c.id; if (!own && !room(w, c, j.k)) return; if (own && !room(w, c, j.k)) return;
   if (own) { w.kill(e); if (j.st) { delete j.st; delete j.st0; } c.pcl = [...(c.pcl || []), j]; sync(c); w.snd('placem', c.x, c.z); return w.note(c, `${josa(gname(j), '을')} 다시 들었습니다.`, 'good'); }
+  if (w.cop(c) && j.relief) { w.kill(e); return returnMedicine(w, c, j); }
   if (w.cop(c)) { w.kill(e); insure(w, e, c, `${c.n} 경찰이 짐을 찾아 돌려보냈습니다.`); const v = Math.round(j.m * .25 * d.p); c.m += v; gain(w, c, 8); if (j.k === 'man') repost(w, j); return w.note(c, `잃어버린 짐을 게시판으로 돌려보냈습니다${v ? ` +${money(v)}` : ''}`, 'good'); }
   w.kill(e); const p = Math.max(j.st || 0, d.p, .05); { const o = w.chars.get(j.by); if (!insure(w, e, c, `${c.n} 님이 ${josa(gname(j), '을')} 가져갔습니다.`) && o && o !== c) w.note(o, `${c.n} 님이 ${josa(gname(j), '을')} 가져갔습니다. 쫓아가면 되찾을 수 있습니다.`, 'bad'); } j.st = r2(p); j.st0 = r2(Math.max(p, .2)); delete j.ev; c.pcl = [...(c.pcl || []), j]; sync(c); w.snd('placem', c.x, c.z); w.note(c, `남의 짐입니다: ${gname(j)}. 열어 보거나 대신 넘기거나 게시판에 돌려줄 수 있습니다.`); w.crime(c, '택배 훔치기', 60);
 };
@@ -218,7 +248,7 @@ ACT.pagrab = (w, c, id) => {
 ACT.paopen = (w, c, i) => { const j = mine(c, i); if (!j || c.pg || j.s === 'out' || !(j.st || j.k === 'odd' && !j.op && !j.ck)) return; w.progress(c, 'paopen', 2, j.i, '짐 여는 중'); w.snd('paper', c.x, c.z); };
 const roll = j => { const l = IN[j.g]; let r = Math.random(), k = 0; while (k < l.length - 1 && (r -= l[k][3]) > 0) k++; j.ct = k + 1; j.op = 1; return l[k]; };
 DONE.paopen = (w, c, i) => {
-  const j = mine(c, i); if (!j) return; if (j.st) { rm(c, j); if (j.k === 'man') { const o = split(w, j); c.m += o; ping(w, c, 'coins'); return w.note(c, `배달비에서 ${josa(money(o), '을')} 챙겼습니다. 물건은 주인에게 돌아갔습니다.`, 'good'); } if (j.k === 'live') { w.snd('pop', c.x, c.z); return w.note(c, '고양이가 뛰쳐나가 버렸습니다.', 'bad'); } const v = Math.max(3, Math.round(j.m * .35 * j.st)); c.m += v; ping(w, c, 'coins'); w.crime(c, '택배 훔치기', 60); return w.note(c, `${josa(gname(j), '을')} 챙겨 팔았습니다 +${money(v)}`, 'good'); }
+  const j = mine(c, i); if (!j) return; if (j.st) { rm(c, j); if (j.relief) HOOK.sig(w, 'medLost', { j }); if (j.k === 'man') { const o = split(w, j); c.m += o; ping(w, c, 'coins'); return w.note(c, `배달비에서 ${josa(money(o), '을')} 챙겼습니다. 물건은 주인에게 돌아갔습니다.`, 'good'); } if (j.k === 'live') { w.snd('pop', c.x, c.z); return w.note(c, '고양이가 뛰쳐나가 버렸습니다.', 'bad'); } const v = Math.max(3, Math.round(j.m * .35 * j.st)); c.m += v; ping(w, c, 'coins'); w.crime(c, '택배 훔치기', 60); return w.note(c, `${josa(gname(j), '을')} 챙겨 팔았습니다 +${money(v)}`, 'good'); }
   const q = j.op ? oddIn(j) : roll(j); ping(w, c, q[1] ? 'notice' : 'paper'); c.pcl = [...c.pcl]; show(w, c, j);
 };
 const show = (w, c, j) => { const q = oddIn(j), v = Math.round(j.m * q[2]); openTalk(w, c, { ps: 1, id: 0, n: '상자 안', j: 'hobo', x: c.x, z: c.z, y: 0, box: 1 }, `${q[0]}. ${q[1] ? '불법입니다.' : '문제없는 물건입니다.'}`, [[v ? `내가 갖기 +${money(v)}` : '버리기', { f: () => ACT.pakeep(w, c, j.i) }], ...(q[1] ? [['경찰서에 넘기러 가기', { f: () => { const k = mine(c, j.i); if (!k) return; k.hx = k.x; k.hz = k.z; k.hn = k.n; k.s = 'pol'; [k.x, k.z] = COP; k.n = '경찰서'; sync(c); } }]] : []), ['그대로 배달하기', {}]], 1); if (c.tg) c.tg.im = gmodel(j)[1]; };
@@ -249,7 +279,7 @@ function cats(w, dt) { for (const e of w.ents.values()) { if (e.k !== 'pbox' || 
 // ---------- 떨어뜨리기, 잡히기 ----------
 const fast = c => c.fl & 2 || (c._pv || 0) > 4.7;
 { const o = HOOK.downed2; HOOK.downed2 = (w, v, by, ...r) => { if (v.pcl?.length && !v.pf) { const l = v.pcl.filter(j => j.s !== 'out' && !j.rcv); for (const j of l) { if (j.s === 'pol') home(v, j); drop(w, v, j, by && by !== v && !v.bot ? 1 : v.bot ? 1 : 0); } for (const e of [...w.ents.values()]) if (e.k === 'pbox' && e.d.ct && e.d.by === v.id) w.kill(e); v.pcl = null; v.par = null; if (v.ai) { v.ai.pm = null; } w.note(v, '짐을 떨어뜨렸습니다. 90초 안에 다시 주우세요.', 'bad'); } return o?.(w, v, by, ...r); }; }
-{ const o = HOOK.jailed; HOOK.jailed = (w, c, by, ...r) => { for (const j of [...(c.pcl || [])]) { if (j.k === 'man') repost(w, j); if (j.st && by) { const v = Math.round(j.m * .25 * j.st); by.m += v; if (v) w.note(by, `훔친 택배를 되찾았습니다 +${money(v)}`, 'good'); } } if (c.pcl?.length) { c.pcl = null; c.par = null; } return o?.(w, c, by, ...r); }; }
+{ const o = HOOK.jailed; HOOK.jailed = (w, c, by, ...r) => { for (const j of [...(c.pcl || [])]) { if (j.k === 'man') repost(w, j); if (j.relief) HOOK.sig(w, 'medReturn', { j }); else if (j.st && by) { const v = Math.round(j.m * .25 * j.st); by.m += v; if (v) w.note(by, `훔친 택배를 되찾았습니다 +${money(v)}`, 'good'); } } if (c.pcl?.length) { c.pcl = null; c.par = null; } return o?.(w, c, by, ...r); }; }
 
 // ---------- 사람에게 보내기 ----------  맡긴 물건과 돈은 보낸 사람 c.snd 에 묶여 있다가, 짐이 사라지면 돌아온다
 export const canSend = (c, k) => c.inv[k] > 0 && !JOBS[c.j].gear?.includes(k) && (D0(WEAPONS, k) && !WEAPONS[k].use ? canResell(c, k) : !!D0(GEAR, k)?.price && !['crack', 'moon', 'bomb'].includes(k));
@@ -292,11 +322,11 @@ ACT.pacan = (w, c) => { const s = c.snd; if (!s) return; const q = w.pcb.l.find(
 // ---------- 봇 배달꾼 ----------  사람이 맡긴 짐이 남아 있거나, 게시판이 넉넉할 때 한 장 떼어 간다
 const walkable = b => b.bot === 1 && b.ai && !b.ai.company && !b._reply && !b.pg && b.hu >= 40 && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st && !b.pcl && zone(b.z) === 0 && !w_gov(b) && b.j !== 'addict' && b.j !== 'mayor' && !GJ(b.j);
 const w_gov = b => !!JOBS[b.j].gov;
-const sendBot = (w, q) => { const b = [...w.chars.values()].filter(b => walkable(b) && (q.k === 'man' || !['medic', 'cook', 'gundealer', 'guard'].includes(b.j)) && b.id !== q.fr && w.dist(b, BOARD) < 60).sort((a, b) => w.dist(a, BOARD) - w.dist(b, BOARD))[0]; if (!b) return 0; b.ai.pm = { i: q.i, u: w.t + 200 }; b.ai.job = 'mail'; b.ai.path = b.ai.on = null; return 1; };
+export const sendBot = (w, q) => { const b = [...w.chars.values()].filter(b => walkable(b) && (q.k === 'man' || !['medic', 'cook', 'gundealer', 'guard'].includes(b.j)) && b.id !== q.fr && w.dist(b, BOARD) < 60).sort((a, b) => w.dist(a, BOARD) - w.dist(b, BOARD))[0]; if (!b) return 0; b.ai.pm = { i: q.i, u: w.t + 200 }; b.ai.job = 'mail'; b.ai.path = b.ai.on = null; return 1; };
 BJOB.mail = (B, w, c) => {
   const M = B.pm, j = c.pcl?.[0], off = () => { B.job = null; B.pm = null; B.path = null; if (c.pcl) { for (const j of c.pcl) if (j.k === 'man') repost(w, j); c.pcl = null; } }; if (!M || w.t > M.u) return off();
-  if (!j) { const q = w.pcb.l.find(q => q.i === M.i); if (!q) return off(); if (w.dist(c, BOARD) < 3) { w.pcb.l = w.pcb.l.filter(o => o !== q); start(w, c, q); c._pt = undefined; B.path = null; w.snd('paper', c.x, c.z); } else if (!B.path) B.go(BOARD.x + rnd(-.7, .7), BOARD.z + 1.9, null, 1) || off(); return; }
-  if (doneAt(w, c, j)) { B.path = null; w.snd('knock', c.x, c.z); if (j.k === 'man') { const f = settle(w, j, c); if (!f) repost(w, j); c.pcl = null; w.say(c, pick(['배달 왔습니다', '물건 왔어요'])); } else { finish(w, c, j); w.say(c, pick(['배달이요!', '문 앞에 두고 갑니다'])); } return off(); }
+  if (!j) { const q = w.pcb.l.find(q => q.i === M.i) || (reliefNote(w)?.i === M.i && reliefNote(w)); if (!q) return off(); if (w.dist(c, BOARD) < 3) { if (q.relief) takeMedicine(w, c, q); else { w.pcb.l = w.pcb.l.filter(o => o !== q); start(w, c, q); } c._pt = undefined; B.path = null; w.snd('paper', c.x, c.z); } else if (!B.path) B.go(BOARD.x + rnd(-.7, .7), BOARD.z + 1.9, null, 1) || off(); return; }
+  if (doneAt(w, c, j)) { B.path = null; w.snd('knock', c.x, c.z); if (j.k === 'man') { const f = settle(w, j, c); if (!f) repost(w, j); c.pcl = null; w.say(c, pick(['배달 왔습니다', '물건 왔어요'])); } else { finish(w, c, j); w.say(c, j.relief ? '병원에 쓸 구급약 가져왔어요!' : pick(['배달이요!', '문 앞에 두고 갑니다'])); } return off(); }
   const a = adrOf(j.c); if (!B.path || j.k === 'man' && Math.random() < .08) B.go(a ? a.f[0] : j.x, a ? a.f[1] : j.z, null, 1) || (M.no = (M.no || 0) + 1) > 6 && off();
 };
 
@@ -323,7 +353,13 @@ function slow(w) { // 1초에 한 번
   if (w.t >= (w._pbT || 0)) { const S = [0, 1, 2, 3, 4, 5, 6, 7].filter(s => !P.l.some(q => q.s === s)); if (S.length) { const n = active(w).length, s = S.length > 6 ? S[0] : pick(S), q = make(w, s); if (q) P.l.push(q); w._pbT = w.t + (S.length > 6 ? .1 : FILL / Math.max(1, n)); } else w._pbT = w.t + 1; }
   const live = new Set(P.l.map(q => q.i)); for (const c of w.chars.values()) for (const j of c.pcl || []) live.add(j.i);
   for (const e of [...w.ents.values()]) { if (e.k !== 'pbox' || e.d.ct) continue; const d = e.d, j = d.j, o = w.chars.get(d.dr ? d.by : j.by); if (d.dr && w.t >= d.dr) { w.kill(e); w.snd('door', e.x, e.z, .6); if (o && !o.bot) { o.pcl = [...(o.pcl || []), j]; finish(w, o, j, { line: j.ln || '물건을 들여갔습니다.', self: !j.ln }); } continue; } if (w.t > d.u) { w.kill(e); if (j.k === 'man') { repost(w, j); live.add(j.i); } else if (o && !o.bot && !j.st) { w.note(o, `${josa(gname(j), '은')} 배달 회사에서 도로 가져갔습니다.`, 'bad'); if (!d.ko) bad(w, o); } continue; } live.add(j.i); }
-  for (const c of w.chars.values()) { if (c.snd && (!live.has(c.snd.i) || w.t > c.snd.u + 120)) { const i = c.snd.i; refund(w, c, c.snd, '배달이 안 됐습니다.'); P.l = P.l.filter(q => q.i !== i); for (const b of w.chars.values()) { const j = mine(b, i); if (j) rm(b, j); } for (const e of [...w.ents.values()]) if (e.k === 'pbox' && e.d.j.i === i) w.kill(e); } if (c.bot && !c.zb && c.pcl && c.ai && c.ai.job !== 'mail' && c.ai.job !== 'flee' && !c.ai.foe) { if (c.ai.pm) { c.ai.job = 'mail'; c.ai.path = null; } else { for (const j of c.pcl) if (j.k === 'man') repost(w, j); c.pcl = null; } } }
+  for (const c of w.chars.values()) { if (c.snd && (!live.has(c.snd.i) || w.t > c.snd.u + 120)) { const i = c.snd.i; refund(w, c, c.snd, '배달이 안 됐습니다.'); P.l = P.l.filter(q => q.i !== i); for (const b of w.chars.values()) { const j = mine(b, i); if (j) rm(b, j); } for (const e of [...w.ents.values()]) if (e.k === 'pbox' && e.d.j.i === i) w.kill(e); }
+    const B = c.ai, j = c.pcl?.[0];
+    if (!c.bot || c.zb || !c.pcl || !B || B.job === 'mail' || B.job === 'flee' || B.foe) continue;
+    if (!B.pm && activeMedicine(w, j) && j.by === c.id && !j.st) { B.pm = { i: j.i, u: j.u }; B.on = null; }
+    if (B.pm) { B.job = 'mail'; B.path = null; }
+    else { for (const item of c.pcl) if (item.k === 'man') repost(w, item); c.pcl = null; }
+  }
   // 경찰 봇이 수상한 짐을 보면 물어본다
   for (const c of w.chars.values()) { if (c.bot || w.cop(c) || !canCheck(c) || w.t < (c._ckT || 0) || c.q || c.tg || c.wt > 0) continue; const b = [...w.chars.values()].find(b => b.bot === 1 && w.cop(b) && b.ko <= 0 && b.ai && !b.ai.foe && w.dist(b, c) < 7 && zone(b.z) === zone(c.z) && w.sees(b, c)); if (b) { c._ckT = w.t + 60; if (Math.random() < .6 && inspect(w, b, c)) { b.ai.path = null; b.ai.wait = Math.max(b.ai.wait || 0, 8); b.ai.face?.(c); } } }
   for (const b of [...w.chars.values()]) if (b._rc && !b._bye && w.t > b._rcU && ![...w.chars.values()].some(c => c.tg?.f === b.id || c.pg?.k === 'pawait' && w.dist(b, c) < 6)) goIn(w, b, adrOf(b._rc), 0); // 기다리다 들어간다
@@ -341,4 +377,10 @@ const orphans = w => { // 방장이 바뀌면 문 앞에 나와 있던 사람은
   for (const c of w.chars.values()) { if (c.bot || !c.pcl) continue; if (!c.par) { for (const j of c.pcl) if (j.k === 'man') repost(w, j); for (const e of [...w.ents.values()]) if (e.k === 'pbox' && e.d.ct && e.d.by === c.id) w.kill(e); c.pcl = null; continue; } const d = Math.hypot(c.x - (c._px ?? c.x), c.z - (c._pzz ?? c.z)) / el; c._px = c.x; c._pzz = c.z; c._pv = d > 16 ? 0 : (c._pv || 0) * .6 + d * .4; carry(w, c); }
   thugs(w); if ((w._p2 = (w._p2 || 0) + el) >= 1) { w._p2 = 0; slow(w); }
 }; }
-{ const o = World.prototype.removeChar; World.prototype.removeChar = function (c) { for (const j of c.pcl || []) if (j.k === 'man' && this.pcb) repost(this, j); return o.call(this, c); }; }
+{ const o = World.prototype.removeChar; World.prototype.removeChar = function (c) {
+  for (const j of c.pcl || []) {
+    if (j.k === 'man' && this.pcb) repost(this, j);
+    if (activeMedicine(this, j) && this.chars.get(c.id) === c) { rm(c, j); drop(this, c, j, 0); }
+  }
+  return o.call(this, c);
+}; }

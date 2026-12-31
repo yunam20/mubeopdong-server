@@ -1,7 +1,7 @@
 // 현금 수송차: 정해진 길을 달리며 몇 곳에서 돈 자루를 싣고 내린다. 한쪽은 곁에서 지키고, 한쪽은 털 틈을 노린다.
 // 훔친 자루는 원래 있던 돈 자루(bagv, loot)를 그대로 쓴다. 지하 암시장에서 바꿔야 돈이 된다.
 import { ENTS, zone, money, josa } from './data.js';
-import { World, ACT, DONE, HOOK, rnd, pick, r2, dims } from './sim.js';
+import { World, ACT, DONE, HOOK, returnBag, rnd, pick, r2, dims } from './sim.js';
 import { near, cell, solid as SOLID } from './world.js';
 import { openAt, endEvent } from './play4.js';
 import { ping, gain, fling } from './play3.js';
@@ -74,14 +74,28 @@ class Crew extends Guard {
   }
 }
 const spotsBy = (w, x, z, c) => { const l = []; for (let i = -3; i < 4; i++) for (let j = -3; j < 4; j++) { const a = Math.floor(x) + i + .5, b = Math.floor(z) + j + .5, k = cell(a, b), d = Math.hypot(a - x, b - z); if (k < 0 || d > 3 || SOLID[k] || w.dyn[k]) continue; l.push([a, b, d + D(c, a, b) * .12]); } return l.sort((a, b) => a[2] - b[2]).slice(0, 4); };
-const arm = c => { c.w = !c.bagv && c.inv.smg ? 'smg' : 'pistol'; }, hand = (c, v) => { c.bagv = v; if (v) c.w = 'hand'; };
+const arm = c => { c.w = !c.bagv && c.inv.smg ? 'smg' : 'pistol'; }, hand = (c, v, parts = null) => { c.bagv = v; c.bagSrc = parts; if (v) c.w = 'hand'; };
+HOOK.cargoSource = (w, c) => w.evt?.k === 'truck' && (c._tkg || c._tkr) ? { van: w.evt.id } : null;
+const cargoValue = (parts, id) => id && parts?.reduce((n, [tag, v]) => n + (tag.startsWith('truck:' + id + ':') ? v : 0), 0) || 0;
+const tagged = (q, e) => cargoValue(q.d.parts, e.id) > 0;
+HOOK.cargoRecovered = (w, tag, amount) => {
+  const e = w.evt;
+  if (e?.k === 'truck' && e.id && tag.startsWith('truck:' + e.id + ':')) e.lost = Math.max(0, e.lost - Math.round(amount / BAG));
+};
+const cargo = (q, e) => q.d.tk || e.id && (q.d.cargo === e.id || q.d.van === e.id || tagged(q, e)) || !q.d.cargo && !q.d.van && !q.d.parts && q.d.v > 0 && q.d.v % BAG === 0 && q.d.v <= e.lost * BAG;
+const reload = (w, t, c) => {
+  const loaded = cargoValue(c.bagSrc, t.id) || c.bagv;
+  t.d.b += Math.max(1, Math.round(loaded / BAG));
+  if (c.bagSrc) returnBag(w, c.bagv, 0, c.bagSrc);
+  hand(c, 0);
+};
 function work(B, w, c, t, e) {
   if (c._wt > w.t) return; const K = T(w), S = ROUTES[e.r].s[e.i], [bx, bz] = back(t), pile = K.pile || [bx, bz], run = e.s === 'board' ? 1 : 0;
   if (c.bagv || e.s === 'stop' && !(K.al > w.t)) c.w = 'hand'; else arm(c);
-  if (e.s === 'board') { if (B.to(bx, bz, 1.9, 1)) { if (c.bagv) { t.d.b += Math.max(1, Math.round(c.bagv / BAG)); hand(c, 0); } K.in.push(c.hp); w.removeChar(c); } return; }
-  const L = [...w.ents.values()].filter(q => q.k === 'loot' && !q.d.tk && D(q, t.x, t.z) < 15 && !zone(q.z)).sort((a, b) => D(a, c.x, c.z) - D(b, c.x, c.z))[0]; // 떨어진 자루는 되찾아 싣는다
-  if (L && !c.bagv) { if (B.to(L.x, L.z, 1.5, 1) && w.ents.has(L.id)) { const n = Math.max(1, Math.round(L.d.v / BAG)); w.kill(L); hand(c, L.d.v); e.lost = Math.max(0, e.lost - n); w.snd('place', c.x, c.z); w.say(c, '자루 되찾았습니다!', 'yell'); c._bk = 1; } return; }
-  if (c.bagv && (c._bk || S && S[5] > 0 || e.s !== 'stop')) { if (B.to(bx, bz, 1.5, run)) { t.d.b += Math.max(1, Math.round(c.bagv / BAG)); hand(c, 0); c._bk = 0; c._wt = w.t + 1.2; w.snd('place', t.x, t.z); } return; }
+  if (e.s === 'board') { if (B.to(bx, bz, 1.9, 1)) { if (c.bagv) reload(w, t, c); K.in.push(c.hp); w.removeChar(c); } return; }
+  const L = [...w.ents.values()].filter(q => q.k === 'loot' && !q.d.tk && cargo(q, e) && D(q, t.x, t.z) < 15 && !zone(q.z)).sort((a, b) => D(a, c.x, c.z) - D(b, c.x, c.z))[0]; // 떨어진 자루는 되찾아 싣는다
+  if (L && !c.bagv) { if (B.to(L.x, L.z, 1.5, 1) && w.ents.has(L.id)) { const n = Math.max(1, Math.round(L.d.v / BAG)); w.kill(L); hand(c, L.d.v, L.d.parts); if (!tagged(L, e)) e.lost = Math.max(0, e.lost - n); w.snd('place', c.x, c.z); w.say(c, '자루 되찾았습니다!', 'yell'); c._bk = 1; } return; }
+  if (c.bagv && (c._bk || S && S[5] > 0 || e.s !== 'stop')) { if (B.to(bx, bz, 1.5, run)) { reload(w, t, c); c._bk = 0; c._wt = w.t + 1.2; w.snd('place', t.x, t.z); } return; }
   if (e.s === 'stop' && e.st === 'pap') { const k = c.id % 2 ? 1 : -1; if (K.al > w.t) { if (B.to(bx + k * .7, bz + k * .7, 1.2, 1)) B.look = t.yw + Math.PI + k; return; } if (B.to(K.door[0] + k * 1.3, K.door[1], .8)) { B.look = Math.atan2(-(K.door[0] - t.x), -(K.door[1] - t.z)); if (Math.random() < .05) w.say(c, pick(['여기 서명해 주세요.', '자루 세어 보겠습니다.', '오늘 것 맞죠?'])); } return; }
   if (e.s === 'stop' && e.st === 'load' && S) {
     if (S[5] > 0) { const q = [...w.ents.values()].filter(q => q.k === 'loot' && q.d.tk && (!(q._by > w.t) || q._bi === c.id)).sort((a, b) => D(a, c.x, c.z) - D(b, c.x, c.z))[0]; if (q) { q._by = w.t + 6; q._bi = c.id; if (B.to(q.x, q.z, 1.4) && w.ents.has(q.id)) { w.kill(q); e.pl = Math.max(0, e.pl - 1); hand(c, BAG); c._wt = w.t + 1; w.snd('place', c.x, c.z); } return; } }
@@ -140,7 +154,7 @@ function arrive(w, e, t) { // 한 곳에 닿을 때마다 호위 수당을 준�
 }
 function finish(w, e, t) {
   arrive(w, e, t); const K = T(w), L = Object.entries(K.got).sort((a, b) => b[1] - a[1])[0], c = L && w.chars.get(+L[0]), who = e.es.map(i => w.chars.get(i)?.n).filter(Boolean);
-  if (e.lost > 1 || c) { const kn = c && (K.seen[c.id] || c.wt > 0); e.rob = kn ? c.id : 1; w.all(`현금 수송차가 털렸습니다!${kn ? ` (${c.n})` : ''} 자루 ${e.lost}개가 사라졌습니다.`, 'bad'); } else { w.all(`현금 수송차가 돈을 지키고 빠져나갔습니다.${who.length ? ` 호위: ${who.slice(0, 4).join(', ')}` : ''}`, 'good'); if (who.length) HOOK.news?.(w, `${who[0]} 등 ${who.length}명, 현금 수송차 끝까지 지켜`, 0); }
+  if (e.lost > 1 || e.lost && c) { const kn = c && (K.seen[c.id] || c.wt > 0); e.rob = kn ? c.id : 1; w.all(`현금 수송차가 털렸습니다!${kn ? ` (${c.n})` : ''} 자루 ${e.lost}개가 사라졌습니다.`, 'bad'); } else { w.all(`현금 수송차가 돈을 지키고 빠져나갔습니다.${who.length ? ` 호위: ${who.slice(0, 4).join(', ')}` : ''}`, 'good'); if (who.length) HOOK.news?.(w, `${who[0]} 등 ${who.length}명, 현금 수송차 끝까지 지켜`, 0); }
   endEvent(w);
 }
 const go = (w, e, t) => { e.s = 'go'; e.why = ''; t.d.dr = 0; t.d.bw = 0; T(w).v = 0; T(w).cl = 0; T(w).pry = 0; w.dirty = true; };
@@ -175,7 +189,7 @@ function slow(w, e, t, K) { // 1초에 네 번
     K.blk += e.why === 'block' ? .25 : 0; const old = w.t - e.t1, b = ahead(w, e, t, 5.5); if (old > HOLD) { if (t.d.fl) fixTire(w, t, e); if (b) smash(w, b, '수송차가'); for (const c of foes(w)) c._run = 1; if (old > HOLD + 4) board(w, e); return; }
     if (t.d.fl && !G.length) { e.fx = Math.min(100, r2((e.fx || 0) + 100 / 32 * .25)); if (e.fx >= 100) fixTire(w, t, e); } if (b && !G.length && old > 14) smash(w, b, '운전사가'); if (F.length || t.d.fl || b || old < 2 || G.some(g => g.ai?.foe)) return; board(w, e); return;
   }
-  if (e.s === 'board' && (!G.length || w.t > e.t1)) { for (const g of G) { if (g.bagv) t.d.b += Math.max(1, Math.round(g.bagv / BAG)); K.in.push(g.hp); w.removeChar(g); } if (F.some(c => D(c, t.x, t.z) < 9) && w.t < e.t1 + 6) return; const st = e.st; e.st = ''; if (st === 'load') { e.i++; go(w, e, t); lay(w, e); } else go(w, e, t); }
+  if (e.s === 'board' && (!G.length || w.t > e.t1)) { for (const g of G) { if (g.bagv) reload(w, t, g); K.in.push(g.hp); w.removeChar(g); } if (F.some(c => D(c, t.x, t.z) < 9) && w.t < e.t1 + 6) return; const st = e.st; e.st = ''; if (st === 'load') { e.i++; go(w, e, t); lay(w, e); } else go(w, e, t); }
   else if (e.s === 'go' && K.v > 3 && Math.random() < .05) { const c = [...w.chars.values()].find(c => up(c) && !zone(c.z) && (() => { const [x, z] = loc(t, c.x, c.z); return Math.abs(x) < 2 && z < -3 && z > -12; })()); if (c) w.snd('bell2', t.x, t.z); }
 }
 function again(w, e) { // 방장이 바뀌었다. 경비를 새로 태우고 하던 데서 이어 간다
@@ -207,12 +221,12 @@ HOOK.bombed = (w, by, x, z) => { // 서 있는 차의 뒷문 바로 뒤에서 �
 };
 ACT.tkbag = (w, c) => { const t = can(w, c); if (!t || !t.d.dr || !thief(w, c) || !atBack(t, c) || !parked(w.evt)) return; if (!t.d.b) return w.note(c, '남은 자루가 없습니다.'); if (full(c)) return w.note(c, `자루는 ${CAP}개까지 멜 수 있습니다. 지하 암시장에서 바꾸세요.`, 'bad'); w.progress(c, 'tkbag', c.j === 'thief' ? 1.3 : 1.7, t.id, '자루 꺼내는 중'); caught(w, c); };
 DONE.tkbag = (w, c) => { const t = van(w), e = w.evt; if (!t || !t.d.dr || !(t.d.b > 0) || !parked(e) || !atBack(t, c) || full(c) || !thief(w, c)) return; t.d.b--; took(w, c, BAG); if (t.d.b > 0 && !full(c)) ACT.tkbag(w, c); };
-function took(w, c, v) { const e = w.evt, K = T(w); HOOK.sig?.(w, 'rob', { k: 'truck', by: [c.id], v }); c.bagv = (c.bagv || 0) + v; c.w = 'hand'; c.vh = ''; e.lost++; K.got[c.id] = (K.got[c.id] || 0) + 1; if (caught(w, c)) K.seen[c.id] = 1; w.emit('grab', { id: c.id, v, k: 'm', t2: c.bagv, x: r2(c.x), z: r2(c.z) }); w.note(c, `돈 자루 +${money(v)}. 지하 암시장까지 들고 가야 돈이 됩니다.`, 'big'); tell(w, '돈 자루가 하나 사라졌습니다!', 'bad'); gain(w, c, 20); }
+function took(w, c, v) { const e = w.evt, K = T(w); c.bagv = (c.bagv || 0) + v; c.w = 'hand'; c.vh = ''; e.lost++; K.got[c.id] = (K.got[c.id] || 0) + 1; if (caught(w, c)) K.seen[c.id] = 1; HOOK.sig?.(w, 'rob', { k: 'truck', by: [c.id], v, run: e.id, clean: !K.seen[c.id] }); w.emit('grab', { id: c.id, v, k: 'm', t2: c.bagv, x: r2(c.x), z: r2(c.z) }); w.note(c, `돈 자루 +${money(v)}. 지하 암시장까지 들고 가야 돈이 됩니다.`, 'big'); tell(w, '돈 자루가 하나 사라졌습니다!', 'bad'); gain(w, c, 20); }
 ACT.tktire = (w, c) => { const t = can(w, c); if (!t || t.d.fl || !thief(w, c) || !wheelNear(t, c) || !parked(w.evt)) return; if (T(w).nf > 1) return w.note(c, '바꿔 끼운 바퀴라 더 안 터집니다.', 'bad'); w.progress(c, 'tktire', 2.6, t.id, '바퀴 찢는 중'); caught(w, c); };
 DONE.tktire = (w, c) => { const t = van(w); if (!t || !thief(w, c) || !wheelNear(t, c)) return; flat(w, t, c); };
 function flat(w, t, by) { const K = T(w), e = w.evt; if (t.d.fl || K.nf > 1) return 0; K.nf++; K.tire = 90; t.d.fl = by && loc(t, by.x, by.z)[0] < 0 ? 2 : 1; e.fx = 0; w.dirty = true; w.snd('breach', t.x, t.z); w.snd('gisteam', t.x, t.z); w.all('현금 수송차 바퀴가 터졌습니다!', 'bad'); if (by) caught(w, by, 1); if (e.s === 'go') hold(w, e, t, 'flat'); return 1; }
 // 길에 놓인 자루 집기: 경찰과 호위는 싣는 중인 자루를 건드리지 않는다. 한 사람이 두 자루까지만
-{ const o = ACT.take; ACT.take = (w, c, id) => { const q = w.ents.get(id), e = w.evt; if (q?.k !== 'loot' || e?.k !== 'truck') return o(w, c, id); if (Math.hypot(q.x - c.x, q.z - c.z) > 3.4 || c.pg || !w.canTake(c, q)) return; if (q.d.tk) { if (!thief(w, c)) return w.note(c, '경비가 싣는 자루입니다. 곁에서 지키세요.'); if (full(c)) return w.note(c, `자루는 ${CAP}개까지 멜 수 있습니다.`, 'bad'); w.kill(q); e.pl = Math.max(0, e.pl - 1); return took(w, c, q.d.v); } if (thief(w, c) && c.bagv && c.bagv + q.d.v > CAP * BAG + 1) return w.note(c, `자루는 ${CAP}개까지 멜 수 있습니다.`, 'bad'); const n = Math.max(1, Math.round(q.d.v / BAG)); if (isEsc(w, c) && !w.gov(c)) { const f = Math.round(q.d.v * .25); w.kill(q); c.m += f; e.lost = Math.max(0, e.lost - n); ping(w, c, 'coin'); return w.note(c, `돈 자루를 은행에 돌려줬습니다 +${money(f)}`, 'good'); } const r = o(w, c, id); if (!w.ents.has(id)) { if (thief(w, c)) mark(w, c); else e.lost = Math.max(0, e.lost - n); } return r; }; }
+{ const o = ACT.take; ACT.take = (w, c, id) => { const q = w.ents.get(id), e = w.evt; if (q?.k !== 'loot' || e?.k !== 'truck' || !cargo(q, e)) return o(w, c, id); if (Math.hypot(q.x - c.x, q.z - c.z) > 3.4 || c.pg || !w.canTake(c, q)) return; if (q.d.tk) { if (!thief(w, c)) return w.note(c, '경비가 싣는 자루입니다. 곁에서 지키세요.'); if (full(c)) return w.note(c, `자루는 ${CAP}개까지 멜 수 있습니다.`, 'bad'); w.kill(q); e.pl = Math.max(0, e.pl - 1); return took(w, c, q.d.v); } if (thief(w, c) && c.bagv && c.bagv + q.d.v > CAP * BAG + 1) return w.note(c, `자루는 ${CAP}개까지 멜 수 있습니다.`, 'bad'); const n = Math.max(1, Math.round(q.d.v / BAG)); if (isEsc(w, c) && !w.gov(c)) { const f = Math.round(q.d.v * .25); w.kill(q); returnBag(w, q.d.v, 0, q.d.parts); c.m += f; if (!tagged(q, e)) e.lost = Math.max(0, e.lost - n); ping(w, c, 'coin'); return w.note(c, `돈 자루를 은행에 돌려줬습니다 +${money(f)}`, 'good'); } const r = o(w, c, id); if (!w.ents.has(id)) { if (thief(w, c)) mark(w, c); else if (!tagged(q, e)) e.lost = Math.max(0, e.lost - n); } return r; }; }
 
 // ---------- 맞았을 때 ----------
 { const o = HOOK.shotAt; HOOK.shotAt = (w, c, yw, pt, s) => { o?.(w, c, yw, pt, s); const t = van(w); if (!t || !s.en?.some(q => q[0] === t.id)) return; const h = s.h.find(q => Math.abs(loc(t, q[0], q[2])[0]) < HX + .4 && Math.abs(loc(t, q[0], q[2])[1]) < HZ + .4); if (h) c._tks = [w.t, h[1]]; }; }

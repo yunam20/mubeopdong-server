@@ -47,10 +47,11 @@ BJOB.gig = (B, w, c) => {
   const p = w.chars.get(B.gc);
   if (!p || p.gig?.f !== c.id || c.wt > 0) return releaseClient(B, c);
   c.st = null;
-  const d = w.dist(c, p);
-  if (d < 9 || p.tg?.f === c.id) {
+  const d = w.dist(c, p), talking = p.tg?.f === c.id;
+  const visible = (d < 9 || talking) && !p.hid && !p.gz && w.reach(c, p);
+  if (talking || visible) {
     B.path = B.on = null;
-    if (p.hid || p.gz || !w.reach(c, p)) return;
+    if (!visible) return;
     B.face(p);
     if (!p.tg && d > 4 && w.t > B.wvT) {
       B.wvT = w.t + rnd(8, 13);
@@ -60,10 +61,19 @@ BJOB.gig = (B, w, c) => {
     return;
   }
   if (B.path || w.t < B.strollT || !p.gig.fa) return;
-  B.strollT = w.t + 24;
-  const [x, z] = p.gig.fa;
-  if (D2(c, x, z) > 3 || zone(c.z) !== zone(z)) return;
-  const q = D2(c, x, z) < .75 ? near1(w, x, z, 2.2, .45, 1.4) : [x, z];
+  const [x, z] = p.gig.fa, distance = D2(c, x, z);
+  B.strollT = w.t + (distance > 3 ? 8 : 24);
+  if (zone(c.z) !== zone(z) || HOOK.dangerAt?.(w, x, z) || HOOK.tense?.(w, x, z, 11, 14)) return;
+  if (distance > 3) {
+    const path = B.route(x, z, {});
+    if (!path?.length || D2(path.at(-1), x, z) > 2.5) {
+      p.gig = { ...p.gig, fa: [r2(c.x), r2(c.z)] };
+      return;
+    }
+    if (!path.some(v => HOOK.dangerAt?.(w, v.x, v.z))) B.leg(x, z, null, 0, {}, path);
+    return;
+  }
+  const q = distance < .75 ? near1(w, x, z, 2.2, .45, 1.4) : [x, z];
   if (!q) return;
   const route = B.route(...q, {});
   if (route?.every(step => step.door < 0 && D2(step, x, z) < 3.6)) B.leg(...q, null, 0, {}, route);

@@ -16,7 +16,7 @@ import { tyr, plot } from './tyrant.js';
 import { makers } from './brew.js';
 import { cas } from './casino.js';
 import { shelf } from './trade.js'; import { RUB } from './aft.js';
-import { on, setL, getL, people, idleB, freeL, offer, dropTip, onceL, upL } from './links.js';
+import { on, setL, getL, city, people, idleB, freeL, offer, dropTip, onceL, upL } from './links.js';
 import { WHO } from './linkctx.js';
 
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)), bots = w => [...w.chars.values()].filter(c => c.bot === 1), D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), pc = m => Math.round(Math.abs(m - 1) * 100);
@@ -29,7 +29,6 @@ const closest = (w, c, f, r = 70) => bots(w).filter(b => idleB(b) && f(b) && zon
 const free = b => { if (b?.ai) { b.ai.job = null; b.ai.wait = 1; } };
 
 // ---------- 시 금고와 장부 ----------  내가 시 금고에서 꺼내거나 넣은 돈은 이름을 달아 장부에 적는다. 안 그러면 도둑맞은 돈으로 보인다
-const city = (w, n, m) => { m = Math.round(m); if (!m || w.tr + m < 0) return 0; w.tr += m; const L = { ...getL(w, 'fld') }; L[n] = (L[n] || 0) + m; setL(w, 'fld', L); return 1; };
 HOOK.fled = (w, L) => { let s = 0; for (const [n, m] of Object.entries(getL(w, 'fld') || {})) { L.push([n, m]); s += m; } setL(w, 'fld', null); return s; };
 const rubs = w => { const a = (w.aft || []).find(q => q.k === 'rub' && q.t === '거인이 부순 거리'); return a && a.u - w.t < 360 ? [...w.ents.values()].filter(e => e.k === 'rub' && e.d.a === a.i).length : 0; };
 HOOK.fmood = (w, p) => { p('거인이 부순 거리', -Math.min(10, rubs(w) * 2)); if (getL(w, 'fsd') > w.t) p('특공대 빈자리', -9); };

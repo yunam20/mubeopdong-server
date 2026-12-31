@@ -69,7 +69,7 @@ BJOB.mob = (B, w, c) => { // 시청 앞에 모여 소리친다
   if (Math.hypot(c.x - h[0], c.z - h[1]) > 1.2) { c.em = ''; B.go(h[0], h[1], () => { B.look = 0; }, 1) || (B.mp = null); return; } B.look = rnd(-.25, .25); if (Math.random() < .035) w.say(c, pick(MOB), 'yell'); if (Math.random() < .05) c.em = c.em === 'cheer' ? '' : 'cheer';
 };
 function crowd(w) { const L = all(w), n = L.filter(b => b.ai?.job === 'mob').length, H = w.gv.ht ? 8 : 5; if (n >= H) return; const I = new Set(L.filter(b => b.ai?.job === 'mob').map(b => b.ai.mi)), b = pick(L.filter(b => b.bot === 1 && b.ai && up(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.ai.company && !b._reply && !b.pg && !b.bgs && b.hu >= 40 && !(b.ai.mobRest > w.t) && !b.hir && !(b.wt > 0) && !w.gov(b) && !b.st && !['gundealer', 'medic', 'cook', 'addict', 'hitman'].includes(b.j) && !zone(b.z))); if (!b) return; let i = 0; while (I.has(i)) i++; b.ai.job = 'mob'; b.ai.mobUntil = w.t + 120 + local(b).nerve * 16 + b.id % 7 * 4; b.ai.mi = i; b.ai.mp = null; b.ai.path = null; b.em = ''; }
-export const vote2 = w => Math.max(ouster(w), Math.min(.9, .18 + tyr(w) * .006)); HOOK.ouster = vote2; // 봇 한 명이 내쫓기에 찬성할 확률
+export const vote2 = (w, b) => ouster(w, b, Math.min(.9, .18 + tyr(w) * .006)); HOOK.ouster = vote2; // 봇 한 명이 내쫓기에 찬성할 확률
 function tick(w) {
   const g = w.gv, M = mayorOf(w); g.ty ??= 0; if (!M) { if (g.ht) drop(w, '시장이 자리에서 물러나 의뢰가 없어졌습니다.'); g.ty = 0; g.tw = 0; return; }
   if (g.tid !== M.id + ':' + g.since) { g.tid = M.id + ':' + g.since; if (g.ht) drop(w, '시장이 바뀌어 의뢰가 없어졌습니다.'); g.ty = 0; g.tw = 0; g.t0 = [...w.text]; w._hv = 0; if (g.led) w._hl = g.led; }
@@ -87,7 +87,7 @@ function tick(w) {
   if (M.bot && w._hr && w.t > w._hr) { w._hr = 0; if (!g.per || g.per === 'good' || Math.random() < .25) { for (const k in HARD) w.laws[k] = 0; w.cfU = 0; w.text = w.text.filter(t => !cruel(t)); if (!policyUntil(w, 'tax')) w.tax = Math.min(w.tax, 12); w.say(M, '알겠습니다, 알겠다고요!', 'yell'); w.all(`${M.n} 시장이 겁을 먹고 괴롭히는 법을 없앴습니다.`, ''); } else { M.cmT = -99; ACT.cmd?.(w, M, 'hall'); w.say(M, pick(['법은 법입니다!', '누가 감히 나를', '경찰! 경찰!']), 'yell'); } }
   if (w.t - H.t0 > 170 && !w.vote && w.t > (w._hv || 0)) oust(w, M); // 오래 버티면 투표도 열린다
 }
-function oust(w, M) { w._hv = w.t + 260; const p = vote2(w); w.vote = { k: 'dem', c: M.id, n: M.n, j: 'mayor', by: '주민들', u: r2(w.t + 15), y: 0, x: 0, v: [], hid: 1 }; for (const b of all(w)) if (b.bot === 1 && b !== M) Math.random() < p ? w.vote.y++ : w.vote.x++; w.all(`폭정을 참다못한 주민들이 ${M.n} 시장을 내쫓을지 투표합니다!`, 'bad'); }
+function oust(w, M) { w._hv = w.t + 260; w.vote = { k: 'dem', c: M.id, n: M.n, j: 'mayor', by: '주민들', u: r2(w.t + 15), y: 0, x: 0, v: [], hid: 1 }; for (const b of all(w)) if (b.bot === 1 && b !== M) Math.random() < vote2(w, b) ? w.vote.y++ : w.vote.x++; w.all(`폭정을 참다못한 주민들이 ${M.n} 시장을 내쫓을지 투표합니다!`, 'bad'); }
 { const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); if ((w.p21 = (w.p21 || 0) - dt) > 1e-6) return; w.p21 += 1; tick(w); }; }
 // 시험과 치트에서 쓴다
 export const rage = (w, v = TY.kill) => { w.gv.ty = v; w.gv.htN = 0; };
