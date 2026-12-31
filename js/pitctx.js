@@ -1,6 +1,6 @@
 // 광산 굴과 땅굴: 바라볼 때 할 일, 위쪽 한 줄, 화면에 띄울 목적지, 치트 버튼
 import { ORE, ENTS, PROPS, money, zone } from './data.js'; import { HK } from './ctx7.js'; import { bag } from './play.js'; import { jrank } from './longdata.js'; import { mate } from './rich.js';
-import { FACES, DMAX, NEED, TBMAX, TBP, BAG, CARTC, facesOf, cartOf, sumO, valO, stW, front, at, loc, ownP, canFe, FEW, FEN, FEPAY, FEMAX, SOIL, surprise } from './pit.js'; import { MOUTH, PER, CEM, mouths, spotP, nameP, mayDig, start, dig, gang } from './pitway.js';
+import { CHIP_LIMIT, FACES, DMAX, NEED, TBMAX, TBP, BAG, CARTC, facesOf, cartOf, sumO, valO, stW, front, at, loc, ownP, canFe, FEW, FEN, FEPAY, FEMAX, SOIL, surprise } from './pit.js'; import { MOUTH, PER, CEM, mouths, spotP, nameP, mayDig, start, dig, gang } from './pitway.js';
 const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), up = c => c.ko <= 0 && c.ja <= 0;
 
 // ---------- 바라볼 때 ----------
@@ -10,7 +10,7 @@ const deepW = (me, d) => jrank(me, 'miner') >= 2 && me.j === 'miner' ? `${stW(d.
   const { w, me, act } = X; if (!e.k.startsWith('pv')) { return o?.(e, X, add) || 0; } const d = e.d, no = !up(me) || me.rt > w.t; if (no) return { n: '', d: '' };
   if (e.k === 'pvf') {
     const s = v => Math.max(0, Math.ceil(v - w.t)); if (d.rb) return { n: '무너진 굴', d: `${s(d.rb)}초 뒤에 다시 열립니다` }; if (d.dn) return { n: '끝까지 판 굴', d: '광석을 챙겨 나오세요' }; const np = needPk(X, add), br = [...w.chars.values()].find(c => c.pg?.k === 'pvbr' && c.pg.a === e.id), wa = d.ev?.k === 'wat'; if (wa) add(np ? 'F' : 'E', '진흙으로 물 막기', () => act('pvplug', e.id)); if (d.tb < TBMAX && (me.pvt > 0)) add(np || wa ? 'G' : 'E', `버팀목 세우기 (${me.pvt}개)`, () => act('pvtb', e.id)); if (!br && (d.fl || d.st < 60)) add('F', '천장 받치기', () => act('pvbr', e.id));
-    return { n: d.dep ? `굴 ${d.dep}칸` : '굴 파는 자리', d: d.ev?.k === 'gas' ? '가스가 찼습니다. 불꽃이 튀면 터집니다' : d.fl ? '무너집니다!' : me.j !== 'miner' && d.dep >= 2 ? '여기부터는 광부만 팔 수 있습니다' : br ? `${br.n} 님이 천장을 받치는 중` : '' };
+    return { n: d.dep ? `굴 ${d.dep}칸` : '굴 파는 자리', d: d.ev?.k === 'gas' ? '가스가 찼습니다. 불꽃이 튀면 터집니다' : d.fl ? '무너집니다!' : me.j !== 'miner' && d.dep >= 2 ? '여기부터는 광부만 팔 수 있습니다' : br ? `${br.n} 님이 천장을 받치는 중` : d.chips && me.j === 'miner' ? `돌 조각 ${d.chips}/${CHIP_LIMIT} · 다 모으면 철광석 1개` : '' };
   }
   if (e.k === 'pvs') { const n = me.pvt || 0; if (n < 3) add('E', `버팀목 사기 -${money(TBP)}`, () => act('pvbuy')); return { n: '버팀목', d: `${n}/3개 들고 있음. 굴 천장이 약해지면 세웁니다` }; }
   if (e.k === 'pvp') { const mine = ownP(w, me, d), C = cartOf(w); add('E', mine ? '챙기기' : '훔치기', () => act('pvget', e.id)); if (mine && C && D2(C, e.x, e.z) < 8 && sumO(C.d) + sumO(d) <= CARTC) add('F', '손수레에 싣기', () => act('pvload', e.id)); const ps = Object.keys(d.sh || {}).length; return { n: `캔 광석 ${sumO(d)}개`, d: `${oreS(d)}${mine ? ps > 1 ? '\n같이 캔 사람끼리 일한 만큼 나눕니다' : `, 가방 ${bag(me)}/${BAG}` : '\n남이 캔 것입니다'}` }; }

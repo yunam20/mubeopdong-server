@@ -1,6 +1,7 @@
 // 병원과 의사. 쓰러진 사람은 의사를 부르고, 의사는 달려가 상처에 맞는 손놀림으로 살린다
 // 병실 환자는 진찰해서 병을 맞히고 약을 짓거나 수술한다. 약을 지어 팔고, 수배자를 몰래 치료해 줄 수도 있다
 import { milestone } from './reputation.js';
+import { installTriage, emergencyTime, emergencyPay, dispatch, creditPressure, saved } from './triage.js';
 // 털이·은행·시청·대금고·달 보스·투기장에서 쓰러진 사람과 수배자는 부를 수 없다. 거기서는 예전 규칙 그대로다
 import { ENTS, PROPS, WEAPONS, money, zone } from './data.js';
 import { doors } from './world.js';
@@ -59,7 +60,7 @@ const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), human = c => c && !c.bot, 
 const okDoc = d => d.j === 'medic' && !d.zb && up(d) && !d.pf && !d.hin;
 export const docs = (w, v, by) => all(w).filter(d => okDoc(d) && d !== v && d !== by && (human(d) ? zone(d.z) < 2 && d.z < 97 : d.bot === 1 && !(d.wt > 0) && zone(d.z) === zone(v.z)));
 const humanDoc = (w, x) => all(w).some(d => human(d) && okDoc(d) && d !== x && zone(d.z) < 2);
-export const calling = v => !!v && v.ko > 0 && v.hlp?.s >= 1;
+export const calling = v => !!v && v.ko > 0 && v.hlp?.s >= 1 && v.hlp.critical !== 2;
 export const callOf = (w, d) => d?.j === 'medic' && all(w).find(v => calling(v) && v.hlp.by === d.id) || null;
 
 // ---------- 다친 까닭 ----------
@@ -79,7 +80,7 @@ const solo = c => !['fight', 'hold', 'slay', 'sneak', 'steal'].includes(c._g?.S[
 
 { const o = World.prototype.knock; World.prototype.knock = function (v, by, how, x) {
   const w = this; if (v.ko > 0 || v.zb) return o.call(w, v, by, how, x); const me = human(v), why = me ? whyNot(w, v, by) : '', k = hurtBy(w, v, by, how), n0 = w.ni, busy = v.wt > 0 || v.hir || v.tfg || v.bagv || v.loot || v.sg || v.ai?.raidP || v.ai?.foe, last = v.hxb && w.t - (v.hxT ?? -99) < 90 ? v.hxb : 0;
-  v._hk = me && !why && solo(v) ? 1 : 0; const r = o.call(w, v, by, how, x); v._hk = 0; if (!(v.ko > 0)) return r;
+  v._hk = me && !why && solo(v) ? 1 : 0; const r = o.call(w, v, by, how, x); v._hk = 0; if (!(v.ko > 0) || v.diary?.critical) return r;
   if (me) { if (why) { if (why !== '-') v.hlp = { s: -1, no: why }; } else { const d = []; for (const e of w.ents.values()) if (e.id >= n0 && e.k === 'cash' && e.d.a && D2(e, v.x, v.z) < 4) d.push(e.id); v.hlp = { s: 0, w: k, p: Math.min(MD.p, Math.floor(v.m)), ...(d.length ? { d } : {}), ...(v._ls?.length ? { g: v._ls.map(q => q[0]).slice(0, 6) } : {}) }; v._kt = w.t; v._hb = [by?.id, last]; } }
   else if (v.bot === 1 && !busy && v.j !== 'addict' && v.j !== 'mayor' && !zone(v.z) && !nearRob(w, v) && w.t > (w._bcT || 0) && Math.random() < .6 && humanDoc(w, by)) { w._bcT = w.t + 45; down(w, v, k, human(by) ? 30 : 60 + 10 * Math.floor(rnd(6)), [by?.id, last]); }
   return r;
@@ -92,11 +93,11 @@ export function collapse(w, b, k, how) { b.ko = MD.ko; b.em = ''; b.st = null; b
 // ---------- 의사에게 알리기 ----------
 const far = (a, b) => zone(a.z) === zone(b.z) ? `${Math.round(D2(a, b.x, b.z))}m` : zone(b.z) ? '지하' : '지상';
 function alert(w, v) {
-  for (const d of docs(w, v)) if (human(d) && !v._hb?.includes(d.id) && !callOf(w, d)) { const o = { far: 1, v: v.id, n: v.n, t: `${v.n} 님이 쓰러졌습니다`, s: `${HURTS[v.hlp.w].n}, ${far(d, v)}, 치료비 ${money(v.hlp.p)}`, a: '가기', b: '안 가기' }; if (d.q?.k === 'mcall' && d.q.v === v.id) Object.assign(d.q, o); else ask(w, d, d, 'mcall', 20, o); }
+  for (const d of docs(w, v)) if (human(d) && !v._hb?.includes(d.id) && !callOf(w, d)) { const o = { far: 1, v: v.id, n: v.n, t: v.hlp.critical ? `${v.n} 님 중상 · ${HURTS[v.hlp.w].n}` : `${v.n} 님이 쓰러졌습니다`, s: v.hlp.critical ? `${emergencyTime(w, v)} · ${far(d, v)}` : `${HURTS[v.hlp.w].n}, ${far(d, v)}, 치료비 ${money(v.hlp.p)}`, a: '가기', b: '안 가기' }; if (d.q?.k === 'mcall' && d.q.v === v.id) Object.assign(d.q, o); else ask(w, d, d, 'mcall', 20, o); }
 }
-const take = (w, d, v) => { const H = v.hlp; if (H.by === d.id) return; for (const x of all(w)) if (x.hlp?.by === d.id && x !== v) { x.hlp.by = 0; x.hlp.dn = ''; } H.by = d.id; H.dn = d.n; w.note(v, `${d.n} 의사가 오고 있습니다.`, 'good'); ping(w, v, 'good'); };
+const take = (w, d, v) => { const H = v.hlp; if (H.by === d.id) return; for (const x of all(w)) if (x.hlp?.by === d.id && x !== v) { x.hlp.by = 0; x.hlp.dn = ''; } if (v.diary?.critical && human(d)) v.diary.critical.agreed = w.t; H.by = d.id; H.dn = d.n; w.note(v, `${d.n} 의사가 오고 있습니다.`, 'good'); ping(w, v, 'good'); };
 DEAL.mcall = {
-  yes(w, c, b, q) { const v = w.chars.get(q.v), o = calling(v) && w.chars.get(v.hlp.by); if (!calling(v)) return w.note(c, '이미 끝난 부름입니다.'); if (o && human(o) && o !== c && okDoc(o)) return w.note(c, `${o.n} 의사가 먼저 갔습니다.`); if (o && !human(o) && v.hlp.s === 2) return w.note(c, `${o.n} 의사가 벌써 치료하고 있습니다.`); take(w, c, v); },
+  yes(w, c, b, q) { const v = w.chars.get(q.v), o = calling(v) && w.chars.get(v.hlp.by); if (!calling(v) || c.j !== 'medic' || !okDoc(c) || c.pg?.k === 'msave') return w.note(c, '이미 끝난 부름입니다.'); if (o && human(o) && o !== c && okDoc(o)) return w.note(c, `${o.n} 의사가 먼저 갔습니다.`); if (o && !human(o) && v.hlp.s === 2) return w.note(c, `${o.n} 의사가 벌써 치료하고 있습니다.`); take(w, c, v); },
   no() { },
 };
 
@@ -114,22 +115,23 @@ ACT.mhy = (w, c, y) => { const H = c.ko > 0 && c.hlp, d = H?.hg && w.chars.get(H
 export const crawl = (w, c, x, z) => { if (!(c.ko > 0) || c.hlp?.s !== 1) return false; const t = w.t - (c._crT ?? w.t - .1), d = Math.hypot(x - c.x, z - c.z); if (d > Math.min(1.2, t * .8 + .15)) return false; c._crT = w.t; return true; };
 
 // ---------- 옆 사람이 하는 일 ----------
-const by3 = (w, c, id, r = MD.near) => { const t = w.chars.get(id); return t && t !== c && t.ko > 0 && t.hlp && w.dist(c, t) < r && Math.abs(t.y - c.y) < 2 && w.sees(c, t) ? t : null; };
+const by3 = (w, c, id, r = MD.near) => { const t = w.chars.get(id); return t && t !== c && t.ko > 0 && t.hlp && (!t.hlp.critical || !c.goneT && up(c) && zone(c.z) === zone(t.z)) && w.dist(c, t) < r && Math.abs(t.y - c.y) < 2 && w.sees(c, t) ? t : null; };
 ACT.mpress = (w, c, id) => { const t = by3(w, c, id); if (!t || c.pg || !calling(t)) return; if ((t.hlp.pr || 0) >= MD.pmax) return w.note(c, '더 누를 데가 없습니다. 의사를 기다리세요.'); w.progress(c, 'mpress', 3, id, '상처를 누르는 중'); w.snd('cloth', t.x, t.z); };
-DONE.mpress = (w, c, id) => { const t = by3(w, c, id, 4.5); if (!t || !calling(t) || (t.hlp.pr || 0) >= MD.pmax) return; t.hlp.pr = (t.hlp.pr || 0) + 1; t.ko = Math.min(MD.ko + 15, t.ko + MD.press); w.note(t, `${c.n} 님이 상처를 눌러 줬습니다. ${MD.press}초 더 버팁니다.`, 'good'); w.note(c, `${MD.press}초를 벌었습니다.`, 'good'); if (human(c) && !(c._mprT > w.t)) { c._mprT = w.t + 120; gain(w, c, 8); } };
-ACT.mstop = (w, c, id) => { const t = by3(w, c, id); if (!t || c.pg || !calling(t) || w.cop(c)) return; w.progress(c, 'mstop', 4, id, '의사를 못 부르게 하는 중'); w.crime(c, '구조 방해', 60); w.note(t, `${c.n} 님이 구조를 막고 있습니다!`, 'bad'); };
-DONE.mstop = (w, c, id) => { const t = by3(w, c, id, 4.5); if (!t || !calling(t)) return; for (const d of all(w)) if (d.pg?.k === 'msave' && d.pg.a === id) d.pg = null; t.hlp = { ...t.hlp, s: 0, by: 0, p: 0 }; t.ko = .01; w.note(c, `${t.n} 님은 병원에서 깨어납니다.`); };
+DONE.mpress = (w, c, id) => { const t = by3(w, c, id, 4.5); if (!t || !calling(t) || (t.hlp.pr || 0) >= MD.pmax) return; t.hlp.pr = (t.hlp.pr || 0) + 1; if (!creditPressure(w, t, c, MD.press)) t.ko = Math.min(MD.ko + 15, t.ko + MD.press); w.note(t, `${c.n} 님이 상처를 눌러 줬습니다. ${MD.press}초 더 버팁니다.`, 'good'); w.note(c, `${MD.press}초를 벌었습니다.`, 'good'); if (human(c) && !t.hlp.watch && !(t.hlp.critical && t._hb?.includes(c.id)) && !(c._mprT > w.t)) { c._mprT = w.t + 120; gain(w, c, 8); } };
+ACT.mstop = (w, c, id) => { const t = by3(w, c, id); if (!t || t.hlp.critical || c.pg || !calling(t) || w.cop(c)) return; w.progress(c, 'mstop', 4, id, '의사를 못 부르게 하는 중'); w.crime(c, '구조 방해', 60); w.note(t, `${c.n} 님이 구조를 막고 있습니다!`, 'bad'); };
+DONE.mstop = (w, c, id) => { const t = by3(w, c, id, 4.5); if (!t || t.hlp.critical || !calling(t)) return; for (const d of all(w)) if (d.pg?.k === 'msave' && d.pg.a === id) d.pg = null; t.hlp = { ...t.hlp, s: 0, by: 0, p: 0 }; t.ko = .01; w.note(c, `${t.n} 님은 병원에서 깨어납니다.`); };
 
 // ---------- 살리기 ----------
 ACT.msave = (w, c, id) => {
   const t = by3(w, c, id); if (!t || c.j !== 'medic' || c.pg || !calling(t)) return; if (t.hlp.s === 2) return w.note(c, '다른 의사가 치료하고 있습니다.'); const k = t.hlp.w, P = play(k); t.hlp.s = 2; t.hlp.by = c.id; t.hlp.dn = c.n; t.hlp.hg = undefined; delete t.hlp.hg; t._rescueLeft = 40;
   w.progress(c, 'msave', c.bot ? 5 : 6, id, `${HURTS[k].n} 치료 중`, { ...P, lv: 2 }); w.snd('cloth', t.x, t.z);
 };
-ACT.mhag = (w, c, id) => { const t = w.chars.get(id), H = calling(t) && t.hlp; if (!H || c.j !== 'medic' || H.by !== c.id && w.dist(c, t) > MD.near || H.hgd) return; const p = H.p + 50; H.hgd = 1; if (t.bot) { if (H.p + 30 <= Math.floor(t.m) && Math.random() < .5) { H.p += 30; w.note(c, `${t.n} 님이 ${money(H.p)}까지 내겠다고 합니다.`, 'good'); } else w.note(c, `${t.n} 님은 그럴 돈이 없다고 합니다.`, 'bad'); return; } H.hg = { p, by: c.id }; ping(w, t, 'notice'); w.note(c, `${money(p)}를 달라고 했습니다.`); };
+ACT.mhag = (w, c, id) => { const t = w.chars.get(id), H = calling(t) && t.hlp; if (!H || H.critical || c.j !== 'medic' || H.by !== c.id && w.dist(c, t) > MD.near || H.hgd) return; const p = H.p + 50; H.hgd = 1; if (t.bot) { if (H.p + 30 <= Math.floor(t.m) && Math.random() < .5) { H.p += 30; w.note(c, `${t.n} 님이 ${money(H.p)}까지 내겠다고 합니다.`, 'good'); } else w.note(c, `${t.n} 님은 그럴 돈이 없다고 합니다.`, 'bad'); return; } H.hg = { p, by: c.id }; ping(w, t, 'notice'); w.note(c, `${money(p)}를 달라고 했습니다.`); };
 DONE.msave = (w, c, id) => {
-  const t = w.chars.get(id); if (!t || !(t.ko > 0) || t.hlp?.s !== 2 || t.hlp.by !== c.id) return w.note(c, '이미 늦었습니다.', 'bad'); if (c.j !== 'medic' || !up(c) || !by3(w, c, id, 4.5)) { t.hlp.s = 1; t.hlp.by = 0; t.hlp.dn = ''; return w.note(c, '환자 곁에서 치료를 마쳐야 합니다.', 'bad'); } let q = c.hq ?? (c.bot ? .5 + rnd(.5) : .85); if (!c.bot) { if (c.inv.med > 0) { if (!--c.inv.med) delete c.inv.med; } else { q = Math.min(q, .5); w.note(c, '구급상자가 없어 맨손으로 했습니다.', 'bad'); } }
-  const H = t.hlp, foe = t._hb?.includes(c.id), pay = Math.floor(Math.min(H.p, t.m) * (q < .4 ? .5 : 1)); revive(w, t, q);
-  if (!foe) { if (q >= .8 && c.j === 'medic' && c !== t) milestone(w, c, 'medic'); if (t.bot) { const m = c.bot ? pay : workPay(c, pay); t.m -= pay; c.m += m; if (m) w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(m)}`, 'good'); HOOK.rel?.(w, c, t, 16, '쓰러졌을 때 살려 줌'); w.say(t, pick(q < .5 ? ['살긴 했는데... 몸이 이상해요', '저 괜찮은 거 맞죠?'] : ['선생님 덕에 살았습니다', '와 진짜 죽는 줄 알았어요', '여기가 천국인가요? 아니네'])); } else { t.m -= pay; c.m += pay; w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(pay)}`, 'good'); } }
+  const t = w.chars.get(id); if (!t || !(t.ko > 0) || t.hlp?.s !== 2 || t.hlp.by !== c.id) return w.note(c, '이미 늦었습니다.', 'bad'); if (c.j !== 'medic' || !up(c) || c.goneT || !by3(w, c, id, 4.5)) { t.hlp.s = 1; t.hlp.by = 0; t.hlp.dn = ''; return w.note(c, '환자 곁에서 치료를 마쳐야 합니다.', 'bad'); } let q = c.hq ?? (c.bot ? .5 + rnd(.5) : .85); if (!c.bot) { if (c.inv.med > 0) { if (!--c.inv.med) delete c.inv.med; } else { q = Math.min(q, .5); w.note(c, '구급상자가 없어 맨손으로 했습니다.', 'bad'); } }
+  const H = t.hlp, foe = t._hb?.includes(c.id), pay = Math.floor(Math.min(H.p, H.critical ? emergencyPay(t) : t.m) * (q < .4 ? .5 : 1)); revive(w, t, q);
+  if (H.watch) return w.note(c, `${t.n} 님을 구조했습니다. 경과 관찰 중이라 별도 수당은 없습니다.`, 'good');
+  if (!foe) { if (q >= .8 && c.j === 'medic' && c !== t) milestone(w, c, 'medic'); if (t.bot) { const m = c.bot ? pay : workPay(c, pay); t.m -= pay; c.m += m; if (!m && H.critical) w.note(c, `${t.n} 님을 무료로 구조했습니다.`, 'good'); else if (m) w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(m)}`, 'good'); HOOK.rel?.(w, c, t, 16, '쓰러졌을 때 살려 줌'); w.say(t, pick(q < .5 ? ['살긴 했는데... 몸이 이상해요', '저 괜찮은 거 맞죠?'] : ['선생님 덕에 살았습니다', '와 진짜 죽는 줄 알았어요', '여기가 천국인가요? 아니네'])); } else { t.m -= pay; c.m += pay; w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(pay)}`, 'good'); } }
   else w.note(c, '내가 다치게 한 사람이라 돈을 받지 못합니다.', 'bad');
   if (!foe) HOOK.sig(w, 'aided', { c: t, by: c, k: 'rescue', m: t.hp });
   if (!t.bot) w.note(t, `${c.n} 의사가 살려 줬습니다.${foe || !pay ? '' : ` -${money(pay)}`}`, 'good'); ping(w, c, 'cash');
@@ -140,6 +142,7 @@ export function revive(w, t, q = .85) {
   const got = []; for (const id of H?.d || []) { const e = w.ents.get(id); if (!e || D2(e, t.x, t.z) > 9) continue; if (e.k === 'cash') { t.m += e.d.v; got.push(money(e.d.v)); } else continue; w.kill(e); }
   for (const [k, a, j] of t._ls || []) if (WEAPONS[k]) { if (!t.inv[k]) t.inv[k] = j; if (a) t.am[k] = Math.max(t.am[k] || 0, a); got.push(WEAPONS[k].n); } t._ls = null;
   if (got.length) w.note(t, `떨어뜨린 것을 챙겼습니다: ${got.join(', ')}`, 'good'); if (q < .55) side(w, t);
+  if (H?.critical) saved(w, t, H);
 }
 export const side = (w, t, k = pick(Object.keys(SIDE))) => { t.sef = { k, u: r2(w.t + SIDE[k].s) }; t._hcT = w.t + 2; if (!t.bot) w.note(t, `치료가 엉성했습니다. ${SIDE[k].n} ${SIDE[k].s}초`, 'bad'); return k; };
 { const o = HOOK.wake; HOOK.wake = (w, c) => { o?.(w, c); c._rescueLeft = c._hb = c._kt = c._ls = null; const H = c.hlp; c.hlp = null; if (!H || H.s < 0 || c.bot) return; auto(w, H, 1); if (c.wn) { c.wn = 0; clear(w, c); c.wkT = w.t + 3; } else if (c._g) fail(w, c, '일을 끝내지 못했습니다.'); }; }
@@ -249,7 +252,7 @@ const LM = { 9: 3, 10: 4, 12: 3, 13: 4, 14: 16 }; export const lisp = s => [...s
 // ---------- 매 순간 ----------
 { const o = HOOK.tick; HOOK.tick = (w, dt) => {
   o(w, dt); for (const c of w.chars.values()) {
-    const H = c.hlp; if (H) {
+    const H = c.hlp; if (H && !H.critical) {
       if (!(c.ko > 0)) c.hlp = null; else if (H.s === 2) { const d = w.chars.get(H.by); if (d?.pg?.k === 'msave' && d.pg.a === c.id && (c._rescueLeft = (c._rescueLeft ?? 40) - dt) > 0) c.ko += dt; else { H.s = 1; if (d && !up(d)) { H.by = 0; H.dn = ''; } } }
       else if (H.s === 1) { const m = Math.hypot(c.x - (c._cx ?? c.x), c.z - (c._cz ?? c.z)); if (m > .004 && !c.bot) c.ko = Math.max(.02, c.ko - dt * .6); c._cx = c.x; c._cz = c.z; }
     }
@@ -260,8 +263,9 @@ const LM = { 9: 3, 10: 4, 12: 3, 13: 4, 14: 16 }; export const lisp = s => [...s
 }; }
 function slow(w) {
   const A = all(w), hd = A.filter(d => human(d) && okDoc(d) && zone(d.z) < 2);
-  for (const v of A) { if (!calling(v) || v.hlp.s !== 1) continue; const H = v.hlp, d = H.by && w.chars.get(H.by); if (H.by && (!d || !okDoc(d) || !human(d) && d.ai?.job !== 'mgo')) { H.by = 0; H.dn = ''; if (!v.bot) w.note(v, '오던 의사가 못 오게 됐습니다.', 'bad'); alert(w, v); } if (H.by || v.bot) continue; // 주민 의사는 사람 의사에게 먼저 기회를 준다
+  for (const v of A) { if (!calling(v) || v.hlp.s !== 1) continue; const H = v.hlp, d = H.by && w.chars.get(H.by); if (H.by && (!d || !okDoc(d) || d.goneT || !human(d) && (d.ai?.job !== 'mgo' || d.ai.mv !== v.id))) { H.by = 0; H.dn = ''; if (!v.bot) w.note(v, '오던 의사가 못 오게 됐습니다.', 'bad'); alert(w, v); } if (H.by || v.bot) continue; // 주민 의사는 사람 의사에게 먼저 기회를 준다
     v._bT ??= {}; if (v._bT.k !== v._kt) v._bT = { k: v._kt, t: w.t + (docs(w, v).some(human) ? MD.head : 1) }; if (w.t < v._bT.t || H.p < 30) continue; const b = docs(w, v).filter(d => d.bot && idle(d) && !v._hb?.includes(d.id)).sort((a, b) => w.dist(a, v) - w.dist(b, v))[0]; if (b) { b.ai.job = 'mgo'; b.ai.mv = v.id; b.ai.mf = 0; b.ai.path = null; b.st = null; b.em = ''; take(w, b, v); } }
+  dispatch(w, A, take);
   for (const id in w._bd || {}) { const b = w._bd[id], e = w.ents.get(+id); if (!e) { delete w._bd[id]; continue; } if (w.t > b.u) { w.kill(e); delete w._bd[id]; continue; } const cop = A.find(c => c.bot && w.cop(c) && up(c) && zone(c.z) === zone(e.z) && D2(c, e.x, e.z) < 6 && w.clear(c.x, c.y + 1.4, c.z, e.x, e.y + .3, e.z, 'look')); if (cop) { b.s = (b.s || 0) + .5; if (b.s > 3) { w.kill(e); delete w._bd[id]; found(w, cop, b); } } }
   for (const e of w.ents.values()) if (e.k === 'mband' && !w._bd?.[e.id]) { (w._bd ||= {})[e.id] = { d: 0, n: '', u: w.t + 30 }; } // 방장이 바뀌면 누구 것인지는 잊는다
   if (w._wo?.length) w._wo = w._wo.filter(([id, u]) => { const f = w.chars.get(id); if (!f) return false; if (w.t < u && !f.ai?.fin) return true; w.removeChar(f); return false; });
@@ -276,8 +280,10 @@ function slow(w) {
 
 // ---------- 화면이 쓰는 것 ----------
 export const nearDown = (w, c) => { if (c.ko > 0 || c.ja > 0) return null; let t = null, d = MD.near - .2; for (const v of w.chars.values()) if (v !== c && calling(v) && Math.abs(v.y - c.y) < 2) { const q = w.dist(v, c); if (q < d && w.sees(c, v)) { d = q; t = v; } } return t; };
-export const medLine = (w, me) => { const v = me.ko > 0 ? null : callOf(w, me); if (!v) return null; const H = v.hlp; return [`${v.n} 님 살리기`, `${HURTS[H.w].n}, 치료비 ${money(H.p)}, ${far(me, v)}`, Math.min(100, v.ko / MD.ko * 100), v.ko < 12 ? '#ff6b57' : '#e9ecef']; };
+export const medLine = (w, me) => { const v = me.ko > 0 ? null : callOf(w, me); if (!v) return null; const H = v.hlp; if (H.critical) return [`${v.n} 님 중상 · ${far(me, v)}`, emergencyTime(w, v), Math.min(100, v.ko / MD.ko * 100), v.ko < 12 || H.eta - w.t > v.ko ? '#ff6b57' : '#e9ecef']; return [`${v.n} 님 살리기`, `${HURTS[H.w].n}, 치료비 ${money(H.p)}, ${far(me, v)}`, Math.min(100, v.ko / MD.ko * 100), v.ko < 12 ? '#ff6b57' : '#e9ecef']; };
 export const medMark = (w, me) => { const v = me.ko > 0 ? null : callOf(w, me); return v && { x: v.x, z: v.z, y: 1.4, n: v.n }; };
+
+installTriage({ alert, revive });
 
 // ---------- 치트 ----------
 export function cheatMed(w, me, k) {

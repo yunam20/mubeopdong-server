@@ -151,7 +151,8 @@ HOOK.appealHearing = (w, M, groups) => {
       const last = conversation(w, b)?.answers?.[k];
       if (!last || last.yes) return true;
       const q = b.diary?.civic;
-      return k === 'hosp' && q?.visit?.t > last.at || k === 'guard' && q?.scene?.t > last.at;
+      const loss = HOOK.lossIssue?.(w, b);
+      return loss?.ask === k && loss.at > last.at || k === 'hosp' && q?.visit?.t > last.at || k === 'guard' && q?.scene?.t > last.at;
     }) : people;
     if (!group.length) continue;
     const witness = group.reduce((a, b) => b.value < a.value ? b : a);

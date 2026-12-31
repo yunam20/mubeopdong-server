@@ -38,10 +38,12 @@ export class Link {
   // ---------- 받기 ---------- 상대가 보낸 것은 믿지 않는다: 크기, 수, 모양을 먼저 본다
   room() { const t = now(); this.bk = Math.min(this.rate * 8, this.bk + (t - this.bt) / 1000 * this.rate); this.bt = t; if (--this.bk >= 0) return true; this.bk = 0; if (++this.over > this.rate * 20) this.close(); return false; }
   take(d) {
+    if (this.dead) return;
     if (!(d instanceof ArrayBuffer) || !d.byteLength || !this.room()) return this.close(); this.rx += d.byteLength; const p = new Uint8Array(d); this.in.push(p.subarray(1)); this.bn += p.length - 1; if (this.bn > this.big) return this.close(); if (p[0]) return;
     const z = new Uint8Array(this.bn); let o = 0; for (const q of this.in) { z.set(q, o); o += q.length; } this.in = []; this.bn = 0; if (z.length) this.on.msg?.(String.fromCharCode(z[0]), z.subarray(1), this);
   }
   quick(s) {
+    if (this.dead) return;
     if (typeof s !== 'string' || s.length > 9000 || !this.room()) return; this.rx += s.length; const k = s[0]; if (k === 'q') { if (this.open && s.length < 20) this.u.send('w' + s.slice(1)); return; } if (k === 'w') { const ms = now() - +s.slice(1); if (ms >= -1 && ms < 1e4) this.heard(Math.max(0, ms)); return; }
     const i = s.indexOf('|'), n = parseInt(s.slice(1, i), 36), t = k.toLowerCase(); if (i < 2 || i > 12 || !(n > (this.last[t] || 0)) || !/[a-z]/.test(t)) return; this.last[t] = n; this.on.fast?.(k, s.slice(i + 1), this); // 늦게 온 옛것은 버린다
   }
@@ -54,7 +56,7 @@ export class Hub {
   constructor({ say, on, big = 40000, rate = 120, max = 40 }) { Object.assign(this, { say, on, big, rate, max, L: new Map, ids: new Set }); }
   offer(peer, s) {
     if (!okPeer(peer) || !s || s.v !== PV || typeof s.i !== 'string' || !/^\w{4,24}$/.test(s.i)) return false; const l = this.L.get(peer); if (l?.id === s.i) { l.signal(s); return true; } if (this.ids.has(s.i) || !l && this.L.size >= this.max || !okSdp(s.d)) return false; // 이미 끝난 부름은 다시 받지 않는다
-    this.ids.add(s.i); if (this.ids.size > 400) this.ids.delete(this.ids.values().next().value); l?.close(); const n = new Link({ peer, id: s.i, big: this.big, rate: this.rate, say: q => this.say(peer, q), on: { ...this.on, end: l => { if (this.L.get(peer) === l) this.L.delete(peer); } } }); this.L.set(peer, n); n.signal(s); return true;
+    this.ids.add(s.i); if (this.ids.size > 400) this.ids.delete(this.ids.values().next().value); l?.close(); const n = new Link({ peer, id: s.i, big: this.big, rate: this.rate, say: q => this.say(peer, q), on: { ...this.on, end: l => { if (this.L.get(peer) === l) { this.L.delete(peer); this.on.end?.(l); } } } }); this.L.set(peer, n); n.signal(s); return true;
   }
   tick() { for (const l of [...this.L.values()]) { l.tick(); if (l.was && l.quiet > 12) l.close(); } }
   near(p) { return !!this.L.get(p)?.near; }

@@ -26,6 +26,7 @@ export function judge(k, err, pw, tol = 1) { // 0 빗나감 1 약함 2 스침 3 
 }
 // 가까이 있고 벽에 가리지 않은 것만
 export const touchEnt = (w, c, id, r) => { const e = nearE(w, c, id, r); if (!e) return null; let q = [e.x, e.y + .5, e.z]; if (e.k === 'pvf') { const F = FACES[e.d.fi], [u] = loc(F, c.x, c.z), [x, z] = at(F, Math.max(-.9, Math.min(.9, u)), Math.max(front(e.d.dep) + .15, e.d.rb ? 2.3 : 0)); q = [x, 1.3, z]; } else if (e.k === 'pvm') q = [e.x, 1.3, e.z + .35]; return zone(c.z) === zone(e.z) && w.clear(c.x, c.y + 1.45, c.z, ...q, 'wall', .45) ? e : null; };
+export const CHIP_LIMIT = 6;
 const WEAK = .5, LUMP = [0, 0, .16, .34, .29, .08], WT = [[74, 23, 3], [60, 33, 7], [47, 40, 13], [37, 44, 19], [30, 47, 23]], roll = l => { let r = rnd(l[0] + l[1] + l[2]); return (r -= l[0]) < 0 ? 'o1' : (r -= l[1]) < 0 ? 'o2' : 'o3'; };
 export const newCr = (d, w, h = 2.1, gem = 0) => { // 금은 서로 떨어져 난다
   let u = 0, v = 1, b = -1; for (let i = 0; i < 9; i++) { const U = rnd(-w, w), V = rnd(.55, h - .42), q = Math.min(9, ...d.cr.map(c => Math.hypot(c[1] - U, c[2] - V))); if (q > b) { b = q; u = U; v = V; } }
@@ -59,7 +60,15 @@ export function hit(w, c, e, cid, q, pw = .5) {
   if (K === KIND[3]) { d.cr = d.cr.filter(r => r !== k); const n = q === 5 ? 1 : 2 + Math.floor(rnd(2)); drop(w, e, { o3: n }, c.id, 2); d.ev = 0; w.emit('pvk', { ...o, b: 1 }); w.snd('break', x, z); tell(w, e, q === 5 ? '너무 세게 쳐서 상자 속이 거의 부서졌습니다. 금 1개.' : `묻힌 상자에서 금 ${n}개가 나왔습니다!`, q === 5 ? 'bad' : 'big'); return 1; }
   const L = d.lh, sy = L && L[0] !== c.id && q > 2 && q < 5 && w.t - L[1] > .2 && w.t - L[1] < 1.3; d.lh = [c.id, r2(w.t)]; c._pvs = q === 4 ? (c._pvs || 0) + 1 : q === 3 ? c._pvs || 0 : 0;
   const SO = SOIL[d.so || 0], wt = WT[Math.min(4, d.dep + SO[4])]; let n = LUMP[q] * SO[3]; if (!mn) n *= .6; const br = holder(w, e), m = Math.floor(n + Math.random()), l = {}; for (let j = 0; j < m; j++) { const G = k[4] && !j ? pick(['o2', 'o3', 'o3']) : roll(wt); l[G] = (l[G] || 0) + 1; }
-  if (q > 2 && q < 5 && Math.random() < .12 * pkv(c, 'vein')) { const G = roll(wt); l[G] = (l[G] || 0) + 1; } if (c._pvs && c._pvs % 6 === 0) { const G = d.dep > 2 ? 'o3' : 'o2'; l[G] = (l[G] || 0) + 1; w.note(c, `연속 ${c._pvs}번 딱 맞음! ${ORE[G].n} 하나 더`, 'good'); if (!c.bot) c.pvr = { ...c.pvr, s: Math.max(c.pvr?.s || 0, c._pvs) }; }
+  if (q > 2 && q < 5 && Math.random() < .12 * pkv(c, 'vein')) { const G = roll(wt); l[G] = (l[G] || 0) + 1; } if (q === 4 && c._pvs && c._pvs % 6 === 0) { const G = d.dep > 2 ? 'o3' : 'o2'; l[G] = (l[G] || 0) + 1; w.note(c, `연속 ${c._pvs}번 딱 맞음! ${ORE[G].n} 하나 더`, 'good'); if (!c.bot) c.pvr = { ...c.pvr, s: Math.max(c.pvr?.s || 0, c._pvs) }; }
+  if (mn && (q === 3 || q === 4) && !Object.keys(l).length) {
+    d.chips = (d.chips || 0) + 1;
+    if (d.chips === CHIP_LIMIT) {
+      d.chips = 0;
+      l.o1 = 1;
+      w.note(c, '돌 조각에서 철광석 하나를 골라냈습니다.', 'good');
+    }
+  }
   const pr = (q === 4 ? 1.2 : q === 3 ? 1 : q === 5 ? .9 : .5) * K.p * (mn ? 1 : .7) * (sy ? 1.25 : 1) * SO[1]; if (Object.keys(l).length) drop(w, e, l, c.id, pr); else work(w, e, c, pr); if (e._wk && pileOf(w, d.fi)) { add(pileOf(w, d.fi).d, {}, e._wk); e._wk = null; }
   if (q > 2 && q < 5) { track(w, c, 'ore'); gain(w, c, 2); } d.cr = d.cr.filter(r => r !== k); d.p = r2(d.p + pr); d.st = r2(Math.max(0, d.st - (K.s * (1 + d.dep * WEAK) + (q === 5 ? 6 + d.dep * 1.5 : 0)) * SO[2] * (br ? .5 : 1) * (d.tb ? .92 : 1)));
   w.emit('pvk', { ...o, l: Object.keys(l).length ? l : undefined, sy: sy ? 1 : 0, sq: c._pvs }); if (d.p >= NEED) layer(w, e, c); else fill(d); shaky(w, e); return 1;

@@ -1,10 +1,11 @@
 import { residentKey } from './residents.js';
 import { SPOTS, WARE, WARES, JOBS, money } from './data.js';
 import { ready, remember } from './company.js';
-import { ACT, HOOK, r2, touchEnt, jobStop } from './sim.js';
+import { installFreight, reserve, refund, driving, cartRequest, supplyCart, receiver, reached } from './freight.js';
+import { ACT, DONE, HOOK, r2, jobStop } from './sim.js';
 import { on, setL, upL, offer } from './links.js';
 import { blockAt } from './reputation.js';
-import { shipments, inbound, carrying, isCargo, shopBook, readyPrice, supplyName, supplyInfo } from './economydata.js';
+import { shipments, inbound, carrying, isCargo, shopBook, readyPrice, supplyName, supplyInfo, packPlan, isCart, sellerName } from './economydata.js';
 
 const depot = SPOTS.find(p => p.k === 'conv');
 const record = (e, book) => { e.d = { ...e.d, book }; };
@@ -61,7 +62,7 @@ HOOK.marketAt = (w, x, z) => {
 function reprice(w, e, I) {
   const book = shopBook(w, e), { sales, auto, manual } = book;
   if (manual || e.d.pr !== (auto || I.price) || !I.food && e.d.it !== 'med') return;
-  const scarce = e.d.q > 0 && e.d.q < 4 && sales.length >= 3;
+  const scarce = e.d.q > 0 && (e.d.q < 4 && sales.length >= 3 || e.d.q < 6 && inbound(w, e)?.need);
   const surplus = e.d.q >= 8 && w.t >= 240 && (!sales.length || sales.at(-1) <= w.t - 240);
   const price = Math.round(I.price * (scarce ? 1.1 : surplus ? .9 : 1));
   if (price === e.d.pr) return;
@@ -74,46 +75,89 @@ function reprice(w, e, I) {
 }
 
 const orders = (w, list) => setL(w, 'supply', list.length ? list : null);
+const worker = c => upL(c) && !c.bot && !c.goneT && !c.zb;
+const occupied = c => c.pg || c.tg || c.gig || c.wk || c.pcl || c.bagv || c.wt > 0;
+const valid = (e, s, q) => isCart(q) || e?.k === 'stall' && e.o === q.s && e.d.it === q.it && s?.bot === 1 && WARES[s.j]?.[q.it] && e.d.q + q.n <= 20;
+const instructions = q => q.need ? '편의점에서 직접 조달하거나 입하 기다리기' : '편의점에서 입고품 받기';
 function replace(w, q, next) {
   const list = shipments(w);
   if (!list.includes(q)) return false;
   orders(w, next ? list.map(a => a === q ? next : a) : list.filter(a => a !== q));
-  for (const c of w.chars.values()) if (isCargo(c, q)) c.tip = null;
+  for (const c of w.chars.values()) {
+    if (isCargo(c, q)) {
+      if (!next || next.by !== q.by) c.tip = null;
+      else if (q.need && !next.need) c.tip = { ...c.tip, s: instructions(next) };
+    }
+    if (!next?.need && c.pg?.k === 'freightPack' && c.pg.a.id === q.id && c.pg.a.at === q.at) c.pg = null;
+  }
   return true;
 }
-const valid = (e, s, q) => e?.k === 'stall' && e.o === q.s && e.d.it === q.it && s?.bot === 1 && WARES[s.j]?.[q.it] && e.d.q + q.n <= 20;
-const worker = c => upL(c) && !c.bot && !c.goneT && !c.zb;
+function cancel(w, q) {
+  if (!replace(w, q)) return;
+  refund(w, w.chars.get(q.s), q);
+  const c = w.chars.get(q.by || q.driver);
+  if (c && !c.bot) w.note(c, '판매대 사정으로 입고가 취소됐습니다.', 'bad');
+}
+function finish(w, c, q) {
+  if (q.by !== c.id || q.need || !reached(w, c, q) || !replace(w, q)) return false;
+  receive(w, receiver(w, q), w.chars.get(q.s), q, c);
+  return true;
+}
 function receive(w, e, s, q, c) {
-  e.d.q += q.n;
-  record(e, { ...shopBook(w, e), restocked: r2(w.t) });
+  if (isCart(q)) supplyCart(w, q, c);
+  else {
+    e.d.q += q.n;
+    record(e, { ...shopBook(w, e), restocked: r2(w.t) });
+  }
   if (c) {
     c.m += q.wage;
     w.snd('cash', e.x, e.z);
     w.note(c, supplyName(q) + ' 입고 완료. 운임 +' + money(q.wage), 'good');
     HOOK.sig(w, 'earned', { c, k: 'supply', m: q.wage });
-  } else s.m += q.wage;
-  reprice(w, e, WARE[q.it]);
-  wake(w, e, shopBook(w, e));
+  } else if (s) s.m += q.wage;
+  if (!isCart(q)) {
+    reprice(w, e, WARE[q.it]);
+    wake(w, e, shopBook(w, e));
+  }
   HOOK.sig(w, 'restocked', { e, c, s, it: q.it, n: q.n, m: c ? q.wage : 0 });
 }
 function check(w) {
-  for (const q of shipments(w)) {
-    const e = w.ents.get(q.id), s = w.chars.get(q.s), c = w.chars.get(q.by);
+  for (let q of shipments(w)) {
+    const e = receiver(w, q), s = w.chars.get(q.s), c = w.chars.get(q.by || q.driver);
     if (!valid(e, s, q)) {
-      if (replace(w, q) && s?.bot === 1) s.m += q.cost + q.wage;
+      cancel(w, q);
     } else if (w.t >= q.u) {
       if (replace(w, q)) receive(w, e, s, q, null);
-    } else if (q.by && !worker(c)) replace(w, q, { ...q, by: 0 });
+    } else {
+      if (q.need) {
+        const local = reserve(w, q);
+        if (local || w.t >= q.ready) {
+          const next = { ...q, need: 0, local: +local };
+          if (!replace(w, q, next)) continue;
+          q = next;
+          if (!isCart(q)) reprice(w, e, WARE[q.it]);
+        }
+      }
+      if ((q.by || q.driver) && !worker(c) && !driving(w, c, q)) replace(w, q, { ...q, by: 0, driver: 0 });
+    }
   }
 }
 on('sec', check);
 on('jail', check);
+on('deceased', (w, { c }) => {
+  for (const q of shipments(w)) {
+    if (q.s === c.id) cancel(w, q);
+    else if (q.by === c.id || q.driver === c.id) replace(w, q, { ...q, by: 0, driver: 0 });
+  }
+  if (c.diary?.shopBreak) remember(c, { shopBreak: null });
+});
 
 const previousShop = new WeakSet();
+on('arrived', (w, { c }) => previousShop.add(c));
 const originals = new Map([
   ['라면물끓는중', ['cook', [[-6.6, 6.4, 'ramen']]]],
-  ['총팔아요', ['gundealer', [[-18, -.6, 'pistol'], [-20, -.1, 'pick']]]],
-  ['돌팔이', ['medic', [[6.4, 4.4, 'med']]]]
+  ['총팔아요', ['gundealer', [[-18, -.6, 'pistol'], [-19.45, -.1, 'pick'], [-20, -.1, 'pick']]]],
+  ['돌팔이', ['medic', [[6.4, 4.98, 'med'], [6.4, 4.4, 'med']]]]
 ]);
 function oldShop(w, c) {
   const old = originals.get(residentKey(c));
@@ -189,37 +233,94 @@ HOOK.restockStalls = w => {
     const wage = deliver && s.m - cost >= 46 && margin >= 30 ? Math.floor(Math.min(s.m - cost - 22, wet ? 28 : 24, margin * (wet ? .5 : .4))) : 0;
     const q = { id: e.id, s: s.id, it, n, cost, wage, wet, at: r2(w.t), u: r2(w.t + (wet ? 120 : 90)), by: 0 };
     s.m -= cost + wage;
+    if (deliver && reserve(w, q)) q.local = 1;
     if (!wage) { receive(w, e, s, q, null); continue; }
-    orders(w, [...shipments(w), q]);
-    for (const c of w.chars.values()) if (!c.bot && !c.goneT && !c.pcl && !carrying(w, c) && Math.hypot(c.x - depot.x, c.z - depot.z) < 35) {
-      if (offer(w, c, { k: 'supply', x: depot.x, z: depot.z, n: '편의점 입고품', t: s.n + ' 님 가게에 ' + supplyInfo(q), s: '편의점에서 입고품 받기', sec: 60 })) c.tip = { ...c.tip, id: q.id, at: q.at };
-    }
+    dispatch(w, q);
+    reprice(w, e, I);
+  }
+  const cart = cartRequest(w);
+  if (cart) {
+    if (reserve(w, cart)) cart.local = 1;
+    dispatch(w, cart);
   }
 };
+
+function dispatch(w, q) {
+  if (!q.local) {
+    const delay = q.wet ? 55 : 35;
+    q.need = 1;
+    q.ready = r2(w.t + delay);
+    q.u = r2(q.u + delay);
+  }
+  orders(w, [...shipments(w), q]);
+  for (const c of w.chars.values()) if (!c.bot && !c.goneT && !c.pcl && !carrying(w, c) && Math.hypot(c.x - depot.x, c.z - depot.z) < 35) {
+    if (offer(w, c, { k: 'supply', x: depot.x, z: depot.z, n: '편의점 입고품', t: sellerName(w, q) + '에 ' + supplyInfo(q), s: instructions(q), sec: 60 })) c.tip = { ...c.tip, id: q.id, at: q.at };
+  }
+}
+
+function pack(w, c, q) {
+  const p = packPlan(c, q);
+  if (!p.can) {
+    if (!c.bot) w.note(c, p.buy ? '재료를 사려면 ' + money(p.cost) + '가 필요합니다.' : p.n + ' ' + p.missing + '개가 더 필요합니다.', 'bad');
+    return false;
+  }
+  if (q.ready <= w.t + 5) {
+    if (!c.bot) w.note(c, '곧 외부 물량이 들어옵니다.');
+    return false;
+  }
+  w.progress(c, 'freightPack', 5, { id: q.id, at: q.at, have: p.have }, '입고품 포장 중');
+  return true;
+}
+DONE.freightPack = (w, c, { id, at, have }) => {
+  check(w);
+  const q = shipments(w).find(v => v.id === id && v.at === at);
+  if (!q?.need || q.by || !w.atSpot(c, 'conv', 4.6) || w.pty?.till?.conv?.u > w.t || occupied(c) || w.chars.get(c.id) !== c) return;
+  if (c.bot ? q.driver !== c.id || !driving(w, c, q) || !ready(w, c) : !worker(c)) return;
+  const p = packPlan(c, q);
+  if (!p.can || p.have !== have) return w.note(c, '재료나 잔액이 바뀌어 조달을 취소했습니다.', 'bad');
+  if (!replace(w, q, { ...q, need: 0, local: 1, paid: p.pay, driver: c.bot ? c.id : 0 })) return;
+  if (have) {
+    const field = p.buy ? 'ckb' : 'inv', bag = { ...c[field] };
+    bag[p.k] -= have;
+    if (!bag[p.k]) delete bag[p.k];
+    c[field] = p.buy && !Object.keys(bag).length ? null : bag;
+  }
+  c.m += p.pay - p.cost;
+  if (!isCart(q)) reprice(w, w.ents.get(id), WARE[q.it]);
+  HOOK.sig(w, 'earned', { c, k: 'supply', m: p.pay - p.cost });
+  if (!c.bot) {
+    w.snd('cash', c.x, c.z);
+    w.note(c, supplyName(q) + ' 포장 완료 · 재료비 제외 +' + money(p.pay - p.cost) + ' · 편의점에서 받아 배달할 수 있습니다.', 'good');
+  }
+};
+
+installFreight({ check, replace, pack, finish });
 
 ACT.supply = (w, c, k, id, at) => {
   if (!worker(c) || w.chars.get(c.id) !== c) return;
   check(w);
   const q = shipments(w).find(v => v.id === id && v.at === at);
   if (!q) return w.note(c, '이미 마감된 입고 요청입니다.', 'bad');
-  const e = w.ents.get(id), s = w.chars.get(q.s);
-  if ((k === 'load' || k === 'return') && w.pty?.till?.conv?.u > w.t) return;
+  const e = receiver(w, q);
+  if (['load', 'return', 'pack'].includes(k) && w.pty?.till?.conv?.u > w.t) return;
   if (k === 'return' && q.by === c.id && w.atSpot(c, 'conv', 4.6)) {
     replace(w, q, { ...q, by: 0 });
     return w.note(c, '입고품을 편의점에 돌려줬습니다.');
   }
-  if (c.pg || c.tg || c.gig || c.wk || c.pcl || c.bagv || c.wt > 0) return w.note(c, '지금은 입고품을 나를 수 없습니다.', 'bad');
-  if (k === 'drop') {
-    if (q.by === c.id && touchEnt(w, c, id) && replace(w, q)) receive(w, e, s, q, c);
+  if (occupied(c)) return w.note(c, '지금은 입고품을 나를 수 없습니다.', 'bad');
+  if (k === 'drop') { finish(w, c, q); return; }
+  const mine = k === 'seek' && q.by === c.id;
+  if (!mine && (q.by || carrying(w, c) || q.u <= w.t + 16)) return w.note(c, '이 입고 요청은 접수가 끝났습니다.', 'bad');
+  if (c.tip && c.tip.p !== 'lnsupply' && c.tip.u > w.t) return w.note(c, '진행 중인 부탁을 먼저 마쳐 주세요.', 'bad');
+  if (k === 'pack') {
+    if (q.need && w.atSpot(c, 'conv', 4.6)) pack(w, c, q);
     return;
   }
-  if (q.by || carrying(w, c) || q.u <= w.t + 16) return w.note(c, '이 입고 요청은 접수가 끝났습니다.', 'bad');
-  if (c.tip && c.tip.p !== 'lnsupply' && c.tip.u > w.t) return w.note(c, '진행 중인 부탁을 먼저 마쳐 주세요.', 'bad');
-  const guide = k === 'guide';
-  if (guide ? !touchEnt(w, c, id) : k !== 'load' || !w.atSpot(c, 'conv', 4.6)) return;
-  if (!guide && !replace(w, q, { ...q, by: c.id })) return;
-  const dest = guide ? depot : e, n = guide ? '편의점 입고품' : s.n + ' 님 판매대';
-  const text = guide ? '편의점에서 입고품 받기' : n + '에 입고품 건네기';
-  c.tip = { x: dest.x, z: dest.z, r: 1, p: 'lnsupply', id, at, n, u: q.u, t: supplyInfo(q), s: text };
+  const guide = !mine && (k === 'guide' || k === 'seek');
+  if (k === 'guide' && !reached(w, c, q)) return;
+  if (!guide && !mine && (k !== 'load' || q.need || !w.atSpot(c, 'conv', 4.6) || !replace(w, q, { ...q, by: c.id, driver: 0 }))) return;
+  const dest = guide ? depot : e, n = guide ? '편의점 입고품' : sellerName(w, q);
+  const text = guide ? instructions(q) : n + '에 입고품 건네기';
+  c.tip = { x: dest.x, z: dest.z, r: 1, p: 'lnsupply', id, at, n, u: q.u, t: supplyInfo(q), s: text, priority: r2(Math.min(w.t + 24, q.at + 48)) };
   w.note(c, text + ' · ' + Math.ceil(q.u - w.t) + '초 남음', 'big');
 };

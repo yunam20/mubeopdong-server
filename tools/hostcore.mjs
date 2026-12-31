@@ -3,6 +3,8 @@ import './rules.mjs'; import { deflateRawSync } from 'node:zlib';
 const { World, clean, TICK, CUSTODY } = await import('../js/sim.js'), { populate, setBots, tickBots } = await import('../js/ai.js'), { PROPS, BOT_SETS, money } = await import('../js/data.js'), { takePos, spotOf, doorsOf, bossOf, trace, heard } = await import('../js/net.js'), R = await import('../js/hostrec.js'), { stamp } = await import('../js/smooth.js'), { opCheat, opOff, opTick, opSpd } = await import('../js/opcheat.js');
 const { lifeState } = await import('../js/caredata.js');
 const { nameResidents } = await import('../js/residents.js');
+const { loadCaseWorld, saveCaseWorld } = await import('../js/case.js');
+const { changeMortality } = await import('../js/lives.js');
 const PV = Symbol('pvp'); { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...r) { if (this[PV] === 0 && by && by !== v && !by.bot && !v.bot) return; return o.call(this, v, d, by, ...r); }; }
 const DAY = 86400e3, nameOf = n => clean(String(n ?? ''), 12) || '이름없음', isObj = o => o && typeof o === 'object' && !Array.isArray(o);
 export const SET = { bots: 16, pass: '', max: 16, fresh: true, cash: 500, keep: 7, pvp: true, empty: false, name: '' };
@@ -13,17 +15,23 @@ export class Host {
     if (data) this.restore(data); else { const w = this.w = new World(); populate(w, this.set.bots); this.rig(); for (let i = 0; i < 140; i++) { w.tick(.05); tickBots(w, .05); } }
     if (this.w.bots !== this.set.bots) this.setBots(this.set.bots);
   }
-  rig() { this.w.hands = 1; this.w[PV] = this.set.pvp ? 1 : 0; }
+  rig() { this.w.caseAway = id => [...this.ppl.values()].some(m => m.r?.id === id); this.w.reservedNames = () => Array.from(this.ppl.values(), m => m.n); this.w.hands = 1; this.w[PV] = this.set.pvp ? 1 : 0; }
   // ---------- 저장과 되살리기 ----------
   data() { // 접속한 사람은 동네 안에 그대로 두고, 누가 누구인지만 적는다. 나간 사람은 맡아 둔 기록에 있다
-    const ppl = {}; for (const [id, M] of this.ppl) ppl[id] = { num: M.num, n: M.n, first: M.first, seen: M.seen, sec: Math.round(M.sec), ban: M.ban, own: M.own, cid: M.cid, r: M.r }; return { v: 1, t: this.now(), code: this.code, num: this.num, ppl, w: this.w.save() };
+    const ppl = {}; for (const [id, M] of this.ppl) ppl[id] = { num: M.num, n: M.n, first: M.first, seen: M.seen, sec: Math.round(M.sec), ban: M.ban, own: M.own, cid: M.cid, r: M.r }; return { v: 1, t: this.now(), code: this.code, num: this.num, ppl, w: saveCaseWorld(this.w) };
   }
   restore(d) {
-    const w = this.w = new World(); w.load(nameResidents(d.w, Object.values(d.ppl || {}))); this.rig(); this.num = d.num || 0; const own = new Set; for (const id in d.ppl) { if (!/^[0-9a-f]{24}$/.test(id)) continue; const q = d.ppl[id], M = { id, num: q.num, n: nameOf(q.n), first: q.first || 0, seen: q.seen || 0, sec: q.sec || 0, ban: q.ban ? 1 : 0, own: q.own ? 1 : 0, cid: w.chars.has(q.cid) ? q.cid : 0, r: q.r || null, s: null }; this.ppl.set(id, M); this.num = Math.max(this.num, M.num); if (M.cid) own.add(M.cid); if (M.r) { own.add(M.r.id); w.ni = Math.max(w.ni, M.r.id + 1); } }
+    const w = this.w = new World(), people = Object.values(d.ppl || {}); loadCaseWorld(w, nameResidents(d.w, people), people); this.rig(); this.num = d.num || 0; const own = new Set; for (const id in d.ppl) { if (!/^[0-9a-f]{24}$/.test(id)) continue; const q = d.ppl[id], M = { id, num: q.num, n: nameOf(q.n), first: q.first || 0, seen: q.seen || 0, sec: q.sec || 0, ban: q.ban ? 1 : 0, own: q.own ? 1 : 0, cid: w.chars.has(q.cid) ? q.cid : 0, r: q.r || null, s: null }; this.ppl.set(id, M); this.num = Math.max(this.num, M.num); if (M.cid) own.add(M.cid); if (M.r) { own.add(M.r.id); w.ni = Math.max(w.ni, M.r.id + 1); } }
     for (const c of [...w.chars.values()]) if (!c.bot) { if (own.has(c.id)) { c.chf = null; delete c.inv.cheat; c.pe = '~'; c.goneT = 1; c._gt = 0; c._gx = 90; c.pfd = 1; } else w.removeChar(c); } else { if (!c.inv?.hand) w.gear(c); }
     for (const p of PROPS) { const o = w.pr[p.id].o; if (o && !own.has(o) && !w.chars.has(o)) w.free(p.id); }
   }
-  heal() { try { const n = new World(), s = JSON.parse(JSON.stringify(this.w.save())), live = [...this.w.chars.values()].filter(c => !c.bot); n.load(s); this.w = n; this.rig(); for (const L of this.links) L.sb = null; for (const c of live) { const q = n.chars.get(c.id); if (q) { q.pfd = 1; q._gt = c._gt; } } this.log('동네가 자꾸 멈춰서 저장한 모습으로 다시 세웠습니다.'); } catch (e) { this.log('동네를 다시 세우지 못했습니다: ' + e.message); } }
+  heal() { try { const n = new World(), s = JSON.parse(JSON.stringify(saveCaseWorld(this.w))), live = [...this.w.chars.values()].filter(c => !c.bot); loadCaseWorld(n, s, this.ppl.values()); this.w = n; this.rig(); for (const L of this.links) L.sb = null; for (const c of live) { const q = n.chars.get(c.id); if (q) { q.pfd = 1; q._gt = c._gt; } } this.log('동네가 자꾸 멈춰서 저장한 모습으로 다시 세웠습니다.'); } catch (e) { this.log('동네를 다시 세우지 못했습니다: ' + e.message); } }
+  setMortality(n, by = '') {
+    if (!changeMortality(this.w, n)) return false;
+    this.log(by + '주민 영구 사망을 ' + (n ? '켰습니다.' : '껐습니다.'));
+    this.onsave?.();
+    return true;
+  }
   setBots(n) { n = Math.max(0, Math.min(34, Math.round(+n) || 0)); this.set.bots = n; setBots(this.w, n); return n; }
   // ---------- 사람 ----------
   online() { return [...this.ss.values()].filter(s => s.M && !s.no); }
@@ -47,17 +55,26 @@ export class Host {
       s.bk = Math.min(60, s.bk + dt * 30); const a = P.a; if (a !== s.a) { s.a = a; if (isObj(a) && typeof a.s === 'string' && Array.isArray(a.l)) this.take(s, a, P, now); if (s.no) continue; }
       const q = P.p; if (s.M && q !== s.p) { s.p = q; if (Array.isArray(q) && (q.length === 9 || q.length === 10) && Number.isInteger(q.at(-2)) && q.at(-2) > s.cnt) { const n = q.at(-2), b = q.slice(0, -2), st = b[7]; if (b.every((v, i) => Number.isFinite(v) && Math.abs(v) < (i > 6 ? 3e5 : 1e4)) && q.at(-1) === R.mac(s.K, 'p', this.boot, peer, n, JSON.stringify(b))) { s.cnt = n; s.last = now; b[3] %= 6.2832; b[4] = Math.max(-1.6, Math.min(1.6, b[4])); b[5] &= 1023; const c = w.chars.get(s.M.cid); if (c) try { if (st !== undefined) heard(peer, b); takePos(w, c, b.slice(0, 7)); } catch (e) { this.oops(e); } } } }
     }
-    for (const [k, s] of this.ss) { if (!live.has(k)) { if (s.M?.s === s) { s.M.s = null; s.M.gone = 1; } this.ss.delete(k); this.ks = ''; } else if (s.M?.s === s && now - s.last > 15e3) { s.M.s = null; s.M = null; s.a = s.p = null; s.cnt = 0; this.ks = ''; } else if (!s.M && now - s.at > 25e3) s.L.kick?.(k); }
+    for (const [k, s] of this.ss) { if (!live.has(k)) { if (s.M?.s === s) { s.M.s = null; s.M.gone = 1; } this.ss.delete(k); this.ks = ''; } else if (s.M?.s === s && now - s.last > 15e3) { s.M.s = null; s.M = null; s.at = now; this.ks = ''; } else if (!s.M && now - s.at > 25e3) s.L.kick?.(k); }
     for (const M of this.ppl.values()) if (M.cid) { const c = w.chars.get(M.cid); if (!c) { M.cid = 0; continue; } if (M.s) { M.sec += dt; c._gt = c.goneT = 0; continue; } c.goneT = 1; c._gt = (c._gt || 0) + dt; const raid = PROPS.some(p => w.pr[p.id].o === c.id && w.rp?.[p.id]?.s); if (c._gt > (raid ? 300 : Math.max(c._gx || 0, c.hot > w.t ? 60 : 30))) this.leave(M); } // 끊겨도 30초는 몸이 남는다. 싸우던 중이면 1분, 집이 털리는 중이면 끝날 때까지
   }
   take(s, a, P, now) {
     if (!s.K) { s.K = typeof a.u === 'string' ? R.pact(this.sk, a.u) : null; s.u = a.u; if (!s.K) return; } if (a.u !== s.u) return; let l; try { l = JSON.stringify(a.l); } catch { return; } if (l.length > 9000 || a.s !== R.mac(s.K, 'a', this.boot, s.peer, P.n, P.c, a.w || '', l)) return; s.last = now;
-    if (!s.M) { this.login(s, a, P.n, P.c); if (!s.M || s.no) return; } if (typeof a.y === 'string' && a.y !== s.y) { s.y = a.y; if (now - (s.L.bt || 0) > 1500) this.fresh(s.L); else s.y = ''; } const w = this.w; for (const q of a.l) { if (!Array.isArray(q) || !Number.isSafeInteger(q[0]) || q[0] <= s.seq || typeof q[1] !== 'string') continue; if (s.bk < 1) break; s.bk--; s.seq = q[0]; s.ak = now; s.L.sd = Math.min(s.L.sd || 0, s.L.rate ? 0 : .12); const M = s.M, c = M && w.chars.get(M.cid); if (!c) break; if (q[1] === 'prof') continue; if (q[1] === 'svdo') { this.owner(M, q.slice(2)); if (s.no) return; continue; } try { w.act(c.id, ...q.slice(1)); } catch (e) { this.oops(e); } }
+    if (!s.M) {
+      this.login(s, a, P.n, P.c);
+      if (!s.M || s.no) return;
+      if (s.M.cmdPeer === s.peer) {
+        s.seq = Math.max(s.seq, s.M.cmdSeq);
+        s.ak = now;
+      }
+    }
+    if (typeof a.y === 'string' && a.y !== s.y) { s.y = a.y; if (now - (s.L.bt || 0) > 1500) this.fresh(s.L); else s.y = ''; } const w = this.w; for (const q of a.l) { if (!Array.isArray(q) || !Number.isSafeInteger(q[0]) || q[0] <= s.seq || typeof q[1] !== 'string') continue; if (s.bk < 1) break; s.bk--; s.seq = q[0]; s.ak = now; s.M.cmdPeer = s.peer; s.M.cmdSeq = s.seq; s.L.sd = Math.min(s.L.sd || 0, s.L.rate ? 0 : .12); const M = s.M, c = M && w.chars.get(M.cid); if (!c) break; if (q[1] === 'prof') continue; if (q[1] === 'svdo') { this.owner(M, q.slice(2)); if (s.no) return; continue; } try { w.act(c.id, ...q.slice(1)); } catch (e) { this.oops(e); } }
   }
   // ---------- 주인 ----------
   find(k) { k = String(k ?? '').trim(); const l = [...this.ppl.values()]; return l.find(M => String(M.num) === k) || l.find(M => M.s && M.n === k) || l.find(M => M.n === k) || null; }
   owner(M, [op, x, y]) { // 게임 안 메뉴. 주인으로 정해 둔 사람만
     if (!M.own) return; const w = this.w, c = w.chars.get(M.cid), who = () => [...this.ppl.values()].find(q => q.cid && q.cid === x), say = m => w.note(c, m, 'good'), t = `주인 ${M.n} 님: `;
+    if (op === 'mortality') return this.setMortality(x, t);
     if (op === 'kick' || op === 'ban') { const q = who(); if (!q || q === M) return; if (op === 'ban') this.ban(q, 1, t); else this.kick(q, t); say(`${q.n} 님을 ${op === 'ban' ? '못 들어오게 막았습니다' : '내보냈습니다'}.`); } else if (op === 'cheat') opCheat(this, M, x, y); else if (op === 'say') this.say(x, t); else if (op === 'save') { this.onsave?.(); say('저장했습니다.'); } else if (op === 'bots') { const n = this.setBots(x); this.log(`${t}봇 수를 ${n}명으로 바꿨습니다.`); this.onset?.({ bots: n }); w.all(n ? `봇 ${n}명으로 바꿨습니다.` : '봇을 모두 내보냈습니다.', ''); }
   }
   kick(M, by = '') { if (M.s) this.refuse(M.s, 'kick'); if (M.cid) this.leave(M, ` (${by}내보냄)`); }

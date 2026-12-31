@@ -78,18 +78,27 @@ pair(
 
 const visitor = { index: -1, pace: 1.5, social: 2, nerve: 2 };
 const cards = new WeakMap();
+const other = q => people.get(residentKey({ bot: 1, bi: q.bi }));
+export const identifies = (q, b) => !!(q && b?.bot === 1 && b.id === q.id && b.bi === q.bi && (b.gen || 0) === q.gen && b.n === q.n);
+const dates = [...new Set([...people.values()].map(p => p.date).filter(Boolean))];
 export function local(c) {
   const base = people.get(residentKey(c));
   if (!base || !c.bi) return base || visitor;
-  const friend = residentName(c, base.friend);
+  const original = residentName(c, base.friend), q = !original && c.diary?.bond;
+  const friend = original || q?.n || '';
   const card = cards.get(c);
-  if (card && card.index === base.index && card.name === c.n && card.friend === friend) return card;
+  if (card && card.index === base.index && card.name === c.n && card.friend === friend && card.partner === q) return card;
   const p = { ...base, name: c.n, friend };
+  if (q) {
+    const lead = c.bi < q.bi, a = lead ? base : other(q), b = lead ? other(q) : base;
+    const date = dates.find(d => d[0] === a?.like || d[0] === b?.like) || a?.date || b?.date || dates[(c.bi + q.bi) % dates.length];
+    Object.assign(p, { partner: q, lead, date, first: '잠깐 같이 걸을래요?', reply: '좋아요. 오늘은 무슨 일 있었어요?' });
+  }
   cards.set(c, p);
   return p;
 }
-export const friendProfile = c => people.get(people.get(residentKey(c))?.friend) || visitor;
-export const friends = (a, b) => !!(a?.bot === 1 && b?.bot === 1 && people.get(residentKey(a))?.friend === residentKey(b));
+export const friendProfile = c => (local(c).partner ? other(c.diary.bond) : people.get(people.get(residentKey(c))?.friend)) || visitor;
+export const friends = (a, b) => !!(a?.bot === 1 && b?.bot === 1 && (!a.gen && !b.gen && people.get(residentKey(a))?.friend === residentKey(b) || identifies(a.diary?.bond, b) && identifies(b.diary?.bond, a)));
 
 export function gestureFor(c, e) {
   if (c.bot !== 1 || c.zb || e.ch !== 'say') return;

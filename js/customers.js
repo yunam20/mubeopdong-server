@@ -4,7 +4,7 @@ import { local, friends } from './locals.js';
 import { present, ready, remember } from './company.js';
 import { blockAt, street } from './reputation.js';
 import { doors } from './world.js';
-import { inbound, interested, readyPrice, supplyName } from './economydata.js';
+import { inbound, interested, readyPrice, supplyName, freshMeals } from './economydata.js';
 
 export const CONV = [['cup', '컵라면', 24, 45], ['bun', '빵', 18, 40], ['snack', '과자', 14, 34], ['cola', '콜라', 8, 18], ['energy'], ['cool'], ['ammo'], ['rod'], ['pickaxe']];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -179,9 +179,14 @@ function choices(B, kind, full = false) {
   }
   if (full) for (const q of meals) {
     if (!available(w, q)) continue;
-    if (q.act === 'eat' && pass) { add({ ...q, price: 0, pass }); continue; }
+    if (q.act === 'eat') {
+      if (pass) { add({ ...q, price: 0, pass }); continue; }
+      const fresh = freshMeals(w);
+      if (doubleMeal(b, q.price)) add({ ...q, double: true, price: 2 * q.price, food: 2 * q.food + Math.min(2, fresh) * 5 });
+      add(fresh ? { ...q, food: q.food + 5 } : q);
+      continue;
+    }
     if (q.act === 'food' && (q.arg === 1 && b.hp < 100 || q.arg === 4 && b.ar < 40) && healIn(w, b)) continue;
-    if (q.act === 'eat' && doubleMeal(b, q.price)) add({ ...q, double: true, price: 2 * q.price, food: 2 * q.food });
     add(q);
   }
   return options.sort((a, b) => b.score - a.score);
@@ -213,7 +218,7 @@ function arrive(B, q) {
     const pass = b.diary?.mealPass;
     if (q.pass && q.pass !== pass) return missed(w, b, id, '식권이 없어서 그냥 돌아왔어요');
     if (pass) q = { ...q, pass, price: 0, double: false, food: 50 };
-    else if (q.double && !doubleMeal(b, price / 2)) q = { ...q, double: false, price: price / 2, food: q.food / 2 };
+    else if (q.double && !doubleMeal(b, price / 2)) q = { ...q, double: false, price: price / 2, food: freshMeals(w) ? 55 : 50 };
   }
   if (b.m < q.price) return missed(w, b, id, '돈이 모자라서 다음에 사려고요');
   if (appeal(w, b, q) <= 0) return;
@@ -418,6 +423,7 @@ export function shopTalk(w, b, h, m, priceK) {
     if (w.laws.curfew) return '통행금지가 걸려서 손님이 뜸해요';
     for (const e of w.ents.values()) if (e.k === 'stall' && e.o === b.id && e.d.it) {
       const order = inbound(w, e);
+      if (order?.need) return start + (order.it === 'med' ? '구급상자에 쓸 부품이 모자라요. 광산에서 철이나 은을 제련해 주시면 돼요' : '편의점에 식재료가 모자라요. 직접 재료를 대고 포장하시면 운임 외에 재료값도 드려요');
       if (order) return start + (e.d.q ? itemName(e.d.it) + ' ' + e.d.q + '개 남았어요. ' : '지금은 품절이에요. ') + (order.by || order.u <= w.t + 16 ? '곧 새 물건이 와요' : `편의점에서 ${supplyName(order)}만 배달해 주시면 ${money(order.wage)} 드릴게요`);
     }
     if (q) return tell(q, start + `판매대에 ${q.name} ${q.a.d.q}개 남았어요`);

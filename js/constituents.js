@@ -116,6 +116,8 @@ const security = (w, b) => w.cop(b) || b.j === 'guard';
 const brief = (w, b) => {
   const g = w.gv, q = record(w, b), items = [];
   const add = (value, p, text, ask = '') => items.push({ value, p, text, ask });
+  const loss = HOOK.lossIssue?.(w, b);
+  if (loss) items.push(loss);
   const a = q.visit;
   if (a) {
     const fee = a.fee ? money(a.fee) + ' 냈어요' : '안 냈어요';
@@ -161,6 +163,8 @@ export function recentIssue(w, b) {
   if (!resident(b) || !b.ai || w.t - w.gv.since < 10) return;
   const q = b.diary?.civic && record(w, b);
   const recent = t => w.t - t >= 6 && w.t - t < 120;
+  const loss = HOOK.lossIssue?.(w, b);
+  if (loss?.ask && recent(loss.at)) return loss;
   const k = q?.scene?.stage === 'lost' && recent(q.scene.t) ? 'guard' : q?.visit?.fee && recent(q.visit.t) ? 'hosp'
     : w.cop(b) && b.ar < 30 && !w.gv.on.gear ? 'gear' : b.m < 150 && !w.gv.on.dole && (!JOBS[b.j]?.pay || b.hu < 40) ? 'dole' : '';
   if (k) return brief(w, b).find(a => a.ask === k);
@@ -198,8 +202,10 @@ export function residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM })
     const groups = new Map();
     for (const b of list) {
       if (b.ko > 0 || b.wt > 0 || b.goneT) continue;
+      const asks = new Set();
       for (const issue of brief(w, b)) {
-        if (!issue.ask || g.b[issue.ask] !== g.on[issue.ask] || policyUntil(w, issue.ask)) continue;
+        if (!issue.ask || asks.has(issue.ask) || g.b[issue.ask] !== g.on[issue.ask] || policyUntil(w, issue.ask)) continue;
+        asks.add(issue.ask);
         if (!groups.has(issue.ask)) groups.set(issue.ask, []);
         groups.get(issue.ask).push({ b, text: issue.text, value: issue.value });
       }

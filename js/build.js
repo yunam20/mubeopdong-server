@@ -55,6 +55,18 @@ function overlap(w, q, b, o) {
 }
 
 // ---------- 같이 짓기 ----------
+HOOK.fitsResident = (w, q, opt = {}) => {
+  const owner = w.chars.get(q.o);
+  if (why(w, owner, q, owner, opt)) return false;
+  if (!w.t) return true;
+  const b = boxOf(q);
+  for (const c of w.chars.values()) {
+    if (c.goneT || c.zb || c.y >= b.y1 || c.y + 1.75 <= b.y0) continue;
+    if (near(b, c.x, c.z, .33)) return false;
+  }
+  return true;
+};
+
 export const pal = (w, o, c) => !!o && !!c && o !== c && !!o.bpl?.includes(c.id);
 export const canEdit = (w, c, e) => { if (!e || !c) return false; if (e.o === c.id) return true; if (!isB(ENTS[e.k])) return false; const o = w.chars.get(e.o), p = homeAt(e.x, e.z, e.k); return !!p && w.pr[p.id].o === e.o && pal(w, o, c); };
 ACT.bdpal = (w, c, id) => {

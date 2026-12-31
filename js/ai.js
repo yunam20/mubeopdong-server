@@ -1,3 +1,4 @@
+import { counter, publicToilet } from './streetfit.js';
 import { residentKey, townRoster } from './residents.js';
 // AI 주민. 진짜 서버처럼 떠들고, 장사하고, 털고, 쫓긴다.
 import { WALKON, DEN, PROPS, PROP, SPOTS, WEAPONS, ENTS, LINES, ADS, BOTS, SHIRTS, DANCE, SILLY_LAWS, LAWS, JOBS, ORES, PIT, landAt, ugz, zone, mnz, moonY, canUse } from './data.js';
@@ -17,7 +18,10 @@ import { AREAS, GJ, HATS, SKINS, PETS } from './data.js';
 export const POI = [[-6, 3], [0, 3], [-8, -1], [4, -7], [-10, -8], [-3, 6], [5, 5], [2, 0], [-13, -9], [14, -8.5], [20, -9.6], [-2, 11.5], [6, 11.5], [18, 11.5], [-14, 11.5], [13, 3], [20, 3], [11, -16], [22, -14.5], [-20, -13.5], [-4, -13.5], [-1.5, 18], [-14.3, 2.2], [-8, 20], [-11, 5.8]];
 export const UPOI = [[-19.6, 80.5], [-24.2, 83], [-19.4, 73], [-22, 74.6], [21, 81], [21, 70], [-14, 93], [1, 93], [16, 93.4], [-23, 93.6], [-4.5, 87], [-6, 64.6], [4, 64.6], [11, 64.8], [-13.6, 69], [-2.6, 72], [-8, 80.6], [-2, 79], [3.6, 74], [8, 80], [11, 72]], IN = [[13, 3], [20, 3], [22, -1], [11, -16], [9, -21], [22.5, -14.5], [-18, -15], [-4, -14], [-12, 20]];
 const SEATS = [[-13, 71.5], [-13, 75.6], [-8.6, 79.4], [-6, 79.2], [-3, 76], [-2.8, 71.5], [-10.6, 79.4], [-5.4, 68.8]];
-const wall = (w, k, x, z, yaw, o, d = {}, y = 0) => { const e = w.spawn(k, x, y, z, yaw, o, d); return e; };
+const wall = (w, k, x, z, yaw, o, d = {}, y = 0) => {
+  if (o && w.t > 0 && HOOK.fitsResident && !HOOK.fitsResident(w, { k, x, y, z, yw: yaw, o, d })) return;
+  return w.spawn(k, x, y, z, yaw, o, d);
+};
 const Q = Math.PI / 2;
 
 export const BJOB = { patrol }; // 다른 파일에서 얹는 할 일: 갱단 싸움, 경호, 강도
@@ -230,6 +234,7 @@ export class Brain {
     if (!this.c.bgs && (this.c.hu < 18 || this.c.diary?.mealPass && this.c.hu < 40) && customerMeal(this)) return;
     if ((this.c.cv || this.c.bk && this.c.m < 75) && HOOK.savingPlan?.(this, this.w, this.c)) return;
     if (HOOK.shiftPlan?.(this, this.w, this.c)) return;
+    if (HOOK.freightPlan?.(this, this.w, this.c)) return;
     if (HOOK.savingPlan?.(this, this.w, this.c)) return;
     if (HOOK.plan?.(this, this.w, this.c)) return;
     const { w, c } = this, j = c.j, near2 = (x, z) => Math.hypot(c.x - x, c.z - z) < 1.6;
@@ -509,41 +514,67 @@ const own = (w, pid, c) => { if (w.pr[pid].o) return false; w.pr[pid].o = c.id; 
 // 봇마다 들고 들어오는 살림. 빈 방이 없으면 맨몸으로 온다.
 const HOME = {
   총팔아요(w, c) { if (!own(w, 'shop1', c)) return; doors.forEach((d, i) => { if (d.p === 'shop1' && d.x === -16) { w.dr[i].l = 0; } }); const G = c.id;
-  wall(w, 'stall', -18, -.6, Q, G, { it: 'pistol', q: 12, pr: 380 }); wall(w, 'stall', -20, -.1, 0, G, { it: 'pick', q: 12, pr: 50 }); wall(w, 'sign', -15.8, -4, Q, G, { tx: '총 팝니다' }, 2.2); wall(w, 'crate', -24.8, -4.2, .2, G); wall(w, 'crate', -23.6, -4.3, -.1, G); wall(w, 'crate', -24.4, -4.2, .5, G, {}, 1);
+  wall(w, 'stall', -18, -.6, Q, G, { it: 'pistol', q: 12, pr: 380 }); wall(w, 'stall', -19.45, -.1, 0, G, { it: 'pick', q: 12, pr: 50 }); wall(w, 'sign', -15.8, -4, Q, G, { tx: '총 팝니다' }, 1.94);
+  const base = wall(w, 'crate', -24.02, -4.2, .05, G);
+  wall(w, 'crate', -22.86, -4.2, -.05, G);
+  if (base) wall(w, 'crate', base.x, base.z, .05, G, {}, 1);
   },
   야시장단골(w, c) { own(w, 'a4', c); }, 뉴비123(w, c) { own(w, 'a6', c); }, 공장다님(w, c) { own(w, 'h3', c); },
-  라면물끓는중(w, c) { const K = c.id; wall(w, 'stall', -6.6, 6.4, Math.PI, K, { it: 'ramen', q: 14, pr: 18 }); wall(w, 'sign', -6.6, 6.4, 0, K, { tx: '라면 $18' }, 2.05); wall(w, 'barrel', -5.2, 6.7, 0, K); },
-  돌팔이(w, c) { const M = c.id; wall(w, 'stall', 6.4, 4.4, -Math.PI / 2, M, { it: 'med', q: 10, pr: 60 }); wall(w, 'sign', 6.45, 4.4, -Math.PI / 2 + .06, M, { tx: '의사 (진짜임)' }, 2.05); },
+  라면물끓는중(w, c) { counter(w, c, -6.6, 6.4, Math.PI, { it: 'ramen', q: 14, pr: 18 }); wall(w, 'barrel', -5.2, 6.7, 0, c.id); },
+  돌팔이(w, c) { counter(w, c, 6.4, 4.98, -Math.PI / 2, { it: 'med', q: 10, pr: 60 }); },
   형님오셨다(w, c) { // 갱단 창고: 합판·철판·키패드 문으로 막은 조잡한 기지
   if (!own(w, 'w2', c)) return; const B = c.id;
   wall(w, 'light', 25.2, 19.4, .4, B);
-  wall(w, 'sofa', 21.6, 25.2, Math.PI, B); wall(w, 'still', 24.9, 23.6, -Q, B, { q: 4 }); wall(w, 'table', 21.6, 23.8, 0, B); wall(w, 'radio', 21.6, 23.8, 0, B, { tr: 2 }, .75); wall(w, 'sign', 20, 13.8, Math.PI, B, { tx: '출입금지' }, 2.6); wall(w, 'ply', 24.5, 13.75, 0, B, { f: 0 }, .1); wall(w, 'ply', 24.9, 13.7, .12, B, {}, 1.4);
+  wall(w, 'sofa', 20.05, 23.39, Q, B); wall(w, 'still', 24.9, 23.6, -Q, B, { q: 4 }); if (wall(w, 'table', 21.6, 23.8, 0, B)) wall(w, 'radio', 21.6, 23.8, 0, B, { tr: 2 }, .75); wall(w, 'sign', 20, 13.8, Math.PI, B, { tx: '출입금지' }, 2.6); wall(w, 'ply', 24.5, 13.75, 0, B, { f: 0 }, .1); wall(w, 'ply', 22.42, 13.75, 0, B, {}, .1);
   },
   파도타는중(w, c) { // 서쪽 집 1: 푸른 파도
-    if (!own(w, 'h1', c)) return; const B = c.id; wall(w, 'sofa', -44.2, -24.42, 0, B); wall(w, 'radio', -46.4, -21.9, Q, B, { tr: 1 }); wall(w, 'sign', -43, -16.6, 0, B, { tx: '파도 말고 다 꺼져' }, 2.5);
+    if (!own(w, 'h1', c)) return; const B = c.id; wall(w, 'sofa', -44.2, -24.42, 0, B); wall(w, 'radio', -45.92, -21.9, Q, B, { tr: 1 }); wall(w, 'sign', -43, -16.6, 0, B, { tx: '파도 말고 다 꺼져' }, 2.5);
   },
   뱀띠임(w, c) { // 서쪽 집 4: 초록 뱀
     if (!own(w, 'h4', c)) return; const B = c.id; wall(w, 'still', -79.5, -24.36, 0, B, { q: 3 }); wall(w, 'barrel', -82.45, -24.5, 0, B); wall(w, 'sign', -79, -16.6, 0, B, { tx: '물림 주의' }, 2.5);
   },
   잠수아님(w, c) { if (!own(w, 'a5', c)) return; const A = c.id; wall(w, 'chair', -13.3, 21.9, 2.2, A);
   },
-  문잠갔어(w, c) { if (!own(w, 'a2', c)) return; const T = c.id; wall(w, 'sofa', -14, 17.8, Math.PI, T); wall(w, 'toilet', -13, 17.6, -.6, T);
-  },
+  문잠갔어(w, c) { if (!own(w, 'a2', c)) return; wall(w, 'chair', -13.42, 18.39, 2.82, c.id); },
 };
 // 옷차림: 봇도 모자, 펫, 스킨을 하고 다닌다
 const RH = Object.keys(HATS).filter(k => HATS[k].r < 4 && !HATS[k].x), RS = Object.keys(SKINS).filter(k => !SKINS[k].x), RP = Object.keys(PETS).filter(k => !PETS[k].x && PETS[k].r < 4), seedR = i => { let s = i * 9301 + 49297; return () => (s = (s * 9301 + 49297) % 233280) / 233280; };
 function dress(c, i) { const r = seedR(i + 3), at = l => l[Math.floor(r() * l.length)]; if (!['police', 'chief', 'mayor'].includes(c.j)) { if (r() < .5) c.hat = at(RH); if (r() < .28) c.pet = at(RP); if (r() < .12) c.bak = 'uke'; } const s = at(RS); if (r() < .6) c.sk = { pistol: s, rifle: s, shotgun: s, smg: s }; }
+export function admitResident(w, i) {
+  const bi = i + 1;
+  if (!BOTS[i] || bi > w.bots || w.lives?.vacancies?.some(q => q.bi === bi) ||
+      [...w.chars.values()].some(c => c.bot === 1 && !c.tmp && residentKey(c) === BOTS[i][0])) return;
+  const [k, role, ar, gg] = BOTS[i], gen = w.lives?.generations?.[bi] || 0;
+  const j = gen && (role === 'mayor' || role === 'mobboss' && [...w.chars.values()].some(c => c.j === role && c.gg === gg)) ? 'citizen' : role;
+  const A = ar && AREAS.find(a => a.id === ar);
+  const p = A && openAt(w, rnd(A.r[0] + 3, A.r[2] - 3), rnd(A.r[1] + 3, A.r[3] - 3), 6) || HOOK.born?.(w, k, j) || pick(j === 'addict' ? DEN : POI);
+  const c = w.addChar({ n: townRoster(w)[i], bi, gen, j: w.count(j) < JOBS[j].max ? j : 'citizen', bot: 1,
+    m: 300 + Math.floor(rnd(gen ? 350 : 900)), x: p[0], z: p[1], cl: (i + gen * 7) % SHIRTS.length, hu: rnd(50, 100) });
+  if (GJ(c.j)) c.gg = gg;
+  dress(c, i + gen * BOTS.length);
+  if (!gen || c.j === role) HOME[k]?.(w, c);
+  if (gen) {
+    c.gr = w.t + 12;
+    for (const e of w.ents.values()) if (e.o === c.id && e.k === 'stall') e.d.q = 0;
+  }
+  return c;
+}
+
 export function setBots(w, n, reserve) {
-  const names = townRoster(w, reserve);
-  n = Math.max(0, Math.min(BOTS.length, Math.round(n) || 0)); w.bots = n; const on = new Map([...w.chars.values()].filter(c => c.bot && !c.tmp).map(c => [residentKey(c), c])), keep = new Set(BOTS.slice(0, n).map(b => b[0]));
-  for (const [k, c] of on) if (!keep.has(k)) { w.removeChar(c); }
-  BOTS.slice(0, n).forEach(([k, j, ar, gg], i) => { if (on.has(k)) return; const A = ar && AREAS.find(a => a.id === ar), p = A && openAt(w, rnd(A.r[0] + 3, A.r[2] - 3), rnd(A.r[1] + 3, A.r[3] - 3), 6) || HOOK.born?.(w, k, j) || pick(j === 'addict' ? DEN : POI), c = w.addChar({ n: names[i], bi: i + 1, j: w.count(j) < JOBS[j].max ? j : 'citizen', bot: 1, m: 300 + Math.floor(rnd(900)), x: p[0], z: p[1], cl: i % SHIRTS.length, hu: rnd(50, 100) }); if (GJ(c.j)) c.gg = gg; dress(c, i); HOME[k]?.(w, c); });
+  townRoster(w, reserve);
+  n = Math.max(0, Math.min(BOTS.length, Math.round(n) || 0));
+  w.bots = n;
+  const on = new Map([...w.chars.values()].filter(c => c.bot && !c.tmp).map(c => [residentKey(c), c])), keep = new Set(BOTS.slice(0, n).map(b => b[0]));
+  for (const [k, c] of on) if (!keep.has(k)) w.removeChar(c);
+  for (let i = 0; i < n; i++) if (!on.has(BOTS[i][0])) admitResident(w, i);
 }
 // 첫 판: 봇 n 명과 누가 이미 어질러 놓은 동네. 주인 없는 물건은 0번 것이다.
 export function populate(w, n = BOTS.length, reserve) {
+  w.lives ??= { enabled: 1, records: [], vacancies: [], generations: {} };
   setBots(w, n, reserve); HOOK.zones?.(w); HOOK.ensure?.(w); const O = 0, O2 = 0; // 노숙자 판잣집 (뒷골목)
-  wall(w, 'mattress', -2.6, 20.6, 0, O); wall(w, 'ply', -3.3, 19.3, .2, O, {}); wall(w, 'ply', -2.8, 20.4, .1, O, { f: 1 }, 2.42); wall(w, 'ply', -2.9, 21.9, -.08, O); wall(w, 'chair', -.4, 21, -1.2, O); wall(w, 'barrel', -.2, 19.9, 0, O); wall(w, 'sign', -3.32, 19.18, Math.PI + .2, O, { tx: '사유지임' }, 1.1);
-  wall(w, 'toilet', -3, .9, .3, O2, {}, 3.42); wall(w, 'sofa', 6, 7.8, Math.PI, O2); wall(w, 'crate', 7.4, 7.6, .4, O2); wall(w, 'sign', 7.2, 8.4, Math.PI, O2, { tx: '집 구함' }, 1); wall(w, 'chair', -13.2, 3.4, 2, O2, {}, 0);
-  wall(w, 'blast', -11.4, -5.2, .15, 0); wall(w, 'blast', 0.4, -5.2, -.1, 0);
+  wall(w, 'mattress', -2.6, 20.6, 0, O); wall(w, 'ply', -3.3, 19.3, .2, O, {}); wall(w, 'ply', -2.71, 20.43, .1, O, { f: 1 }, 2.42); wall(w, 'ply', -2.9, 21.9, -.08, O); wall(w, 'chair', .09, 21.48, -1.2, O); wall(w, 'barrel', .21, 19.58, 0, O); wall(w, 'sign', -3.32, 19.18, Math.PI + .2, O, { tx: '사유지임' }, 1.1);
+  wall(w, 'sofa', 6, 7.8, Math.PI, O2); wall(w, 'crate', 7.85, 7.6, .4, O2); wall(w, 'sign', 7.2, 8.4, Math.PI, O2, { tx: '집 구함' }, 1); wall(w, 'chair', -13.2, 3.4, 2, O2, {}, 0);
+  wall(w, 'blast', -11.4, -3.25, .15, 0); wall(w, 'blast', 0.4, -4.1, -.1, 0);
   w.spawn('ball', -7, .5, 0, 0, 0, {});
+  publicToilet(w);
 }

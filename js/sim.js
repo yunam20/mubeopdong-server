@@ -45,7 +45,7 @@ const BLD_AT = (x, z) => BUILDINGS.find(b => inRect(b.r, x, z));
 
 export const CUSTODY = ['_cf', '_isq', '_iqg', '_ibt', '_en', '_enT', '_esc', '_gdk', '_il0'];
 const STAMPS = new Set(['jnT', 'szT', 'rdT', 'pkT', 'poT', 'slT', '_kt', '_rescueLeft']);
-const KEYS = [...STAMPS, 'bi', 'diary', 'koJ', 'bagSrc', ...CUSTODY, 'mcd', 'mbT', 'bj', 'arw', '_rgo', '_ls', '_hb', '_sl', '_sb', 'orT', 'chf', 'lnk', 'rk', 'goneT', 'gn', 'gz', 'gne', 'gnw', 'gnx', 'gnp', 'gnh', 'gnc', 'gnb', 'gnn', 'gna', 'gsq', 'ck', 'cks', 'ckb', 'ckc', 'ckp', 'ckx', 'ckf', 'ckt', 'lab', 'lbd', 'lbx', 'lbi', 'lbm', 'pvt', 'pvi', 'pvc', 'pvh', 'pvr', 'rf', 'nj', 'njs', 'njT', 'njr', 'njk', 'njp', 'njh', 'bpl', 'fkt', 'vhl', 'rd', 'vo', 'vou', 'tum', 'eng', 'rol', 'fo', 'vb', 'gol', 'ecT', 'gb', 'id', 'pe', 'bot', '_gp', 'n', 'j', 'm', 'hp', 'ar', 'hu', 'x', 'y', 'z', 'yw', 'pt', 'w', 'inv', 'am', 'cl', 'wt', 'wr', 'ja', 'ko', 'pg', 'em', 'dr', 'sh', 'par', 'tp', 'fl', 'st', 'hit', 'lj', 'tag', 'slow', 'sp', 'q', 'pf', 'pfh', 'arn', 'fs', 'bagv', 'sec', 'jd', 'dg',
+const KEYS = [...STAMPS, 'bi', 'gen', 'diary', 'koJ', 'bagSrc', ...CUSTODY, 'mcd', 'mbT', 'bj', 'arw', '_rgo', '_ls', '_hb', '_sl', '_sb', 'orT', 'chf', 'lnk', 'rk', 'goneT', 'gn', 'gz', 'gne', 'gnw', 'gnx', 'gnp', 'gnh', 'gnc', 'gnb', 'gnn', 'gna', 'gsq', 'ck', 'cks', 'ckb', 'ckc', 'ckp', 'ckx', 'ckf', 'ckt', 'lab', 'lbd', 'lbx', 'lbi', 'lbm', 'pvt', 'pvi', 'pvc', 'pvh', 'pvr', 'rf', 'nj', 'njs', 'njT', 'njr', 'njk', 'njp', 'njh', 'bpl', 'fkt', 'vhl', 'rd', 'vo', 'vou', 'tum', 'eng', 'rol', 'fo', 'vb', 'gol', 'ecT', 'gb', 'id', 'pe', 'bot', '_gp', 'n', 'j', 'm', 'hp', 'ar', 'hu', 'x', 'y', 'z', 'yw', 'pt', 'w', 'inv', 'am', 'cl', 'wt', 'wr', 'ja', 'ko', 'pg', 'em', 'dr', 'sh', 'par', 'tp', 'fl', 'st', 'hit', 'lj', 'tag', 'slow', 'sp', 'q', 'pf', 'pfh', 'arn', 'fs', 'bagv', 'sec', 'jd', 'dg',
   'mky', 'xp', 'pk', 'ow', 'sk', 'hat', 'bak', 'pet', 'vh', 'gg', 'mq', 'mis', 'stk', 'wst', 'coin', 'bk', 'mus', 'ms', 'sz', 'mo', 'fz', 'dn', 'bl', 'iv', 'bf', 'rc', 'rg', 'rgr', 'fw', 'zb', 'bn', 'brd', 'gh', 'hz', 'hb', 'hc', 'hin', 'mbw', 'wl', 'ws', 'cg', 'pendingCrime', 'jwhy', 'ledger', 'jl', 'wk', 'wish', 'wo', 'wn', 'jx', 'rb', 'fd', 'col', 'hot', 'hcd', 'env', 'hmk', 'vcd', 'lic', 'tip', 'hir', 'mbr', 'tfu', 'tpv', 'rl', 'tg', 'sw', 'nz', 'cz', 'yp', 'yk', 'hy', 'hyw', 'amu', 'toy', 'sick', 'wet', 'dirt', 'pkm', 'glv', 'sgn', 'shl', 'hcn', 'ovT', 'loot', 'hid', 'o2', 'mxc', 'mxn', 'mxi', 'cbn', 'cmg', 'brx', 'brp', 'brt', 'job2', 'pat', 'gig', 'inf', 'odr', 'bmo', 'pcl', 'prp', 'snd', 'sg', 'cv', 'scn', 'rrp', 'rt', 'hbo', 'bgs', 'hlp', 'sef', 'mch', 'rx', 'gjq', 'gjr', 'gjz', 'hdb', 'hdg', 'hdn', 'flu', 'rts', 'rtk', 'rtp', 'rtq', 'rtl', 'rtw', 'rtg', 'rfx', 'fcd', 'rbo', 'rbj', 'wcd', 'htr', 'sbv', 'sbp', 'sbq', 'sbm', 'sbw', 'gsb', 'gct', 'gsr', 'gsN', 'il', 'ib', 'ivs', 'icd', 'lk', 'ig', 'ifk', 'ipp', 'fav', 'esr', 'fit'];
 const OBJ = new Set(['gsr', 'rtk', 'gn', 'lab', 'pvr', 'vb', 'gjr', 'hbo', 'rx', 'prp', 'scn', 'ledger', 'rl', 'brp', 'tfu', 'cz', 'arn', 'job2', 'gol', 'inv', 'am', 'pk', 'ow', 'sk', 'stk', 'bf', 'jx', 'fd', 'yp', 'yk', 'shl', 'col']), STR = new Set(['arw', 'lk', 'fit', 'rtp', 'rtl', 'rbj', 'gnh', 'pvh', 'vhl', 'wst', 'wr', 'jwhy', 'pendingCrime', 'wish', 'em', 'n', 'tag', 'hat', 'bak', 'pet', 'vh', 'gg', 'tpv', 'mo', 'hc', 'toy']), NUL = new Set([...STAMPS, 'diary', '_cf', '_isq', '_iqg', '_il0', '_enT', 'bj', '_rgo', '_ls', '_hb', 'ifk', 'ipp', 'fav', 'esr', 'il', 'ib', 'ivs', 'ig', 'chf', 'gsb', 'gct', 'lnk', 'sbv', 'rts', 'rfx', 'gnn', 'ck', 'cks', 'ckb', 'ckc', 'ckp', 'ckx', 'ckf', 'ckt', 'lbd', 'lbx', 'lbi', 'lbm', 'rf', 'nj', 'njs', 'njr', 'njk', 'njp', 'njh', 'bpl', 'fkt', 'amu', 'gjq', 'bgs', 'mxc', 'hlp', 'sef', 'mch', 'pcl', 'snd', 'sg', 'cv', 'brx', 'pfh', 'rrp', 'odr', 'bmo', 'tg', 'sw', 'gig', 'env', 'hmk', 'jd', 'pg', 'par', 'st', 'q', 'fs', 'mq', 'mis', 'rc', 'rg', 'hz', 'hb', 'wk', 'tip', 'hy', 'hir']);
 // ---------- 싸우는 중과 회복 ---------- 맞거나, 때리거나, 총을 쏘면 HOT초 동안 싸우는 중이다. 회복 수단은 모두 이 시각을 본다
@@ -105,21 +105,30 @@ export class World {
     const timers = [], drT = {};
     for (const [at, , key, args] of this.tm) if (key) timers.push([at, key, args]);
     this.dr.forEach((d, i) => { if (d.t || d.rl) drT[i] = [r2(d.t || 0), d.rl || 0]; });
-    return { timers, drT, srT: r2(this.srT), raidT: r2(this.raidT), swT: r2(this.swT), mbT: r2(this.mbT), isl: this.isl, vip: this.vip, vipT: this.vipT, iod: this.iod, esb: this.esb, gsh: this.gsh && ritPub(this.gsh), lnk: this.lnk, nj: this.nj, gnm: this.gnm, t: r2(this.t), ck: r2(this.ck), ch, en, dr: this.dr.map(d => d.o + d.l * 2).join(''), pr: this.pr, blocks: this.blocks, laws: this.laws, text: this.text, tax: this.tax, tr: Math.round(this.tr), sb: HOOK.saveSb?.(this) || null, sbc: this.sbc, ev: this.ev.slice(this.mb || this.rit || this.sb ? -44 : -16), es: this.es, ni: this.ni, vote: this.vote, lotto: this.lotto, tk: this.tk, pay: r2(this.pay), score: this.score, bots: this.bots, roster: this.roster, or: this.or, px: this.px, pit: this.pit, bd: this.bd, tkT: r2(this.tkT), whN: r2(this.whN), mp: this.mp, cin: this.cin, mx: this.mx, cas: this.cas, brw: this.brw, hs: this.hs, stash: this.stash, bm: this.bm, ar: this.ar, ag: this.ag, sp: this.sp, sh: this.sh, evt: this.evt, dark: r2(this.dark), ecl: this.ecl, fly: this.fly, dj: this.dj, wrk: this.wrk, mor: this.mor, rcb: this.rcb, tgt: this.tgt, bvT: r2(this.bvT), mfl: this.mfl, hst: this.hst, hcT: r2(this.hcT), ho: this.ho, bkr: this.bkr, ctr: this.ctr, vaultT: r2(this.vaultT), mb: this.mb, mbs: this.mbs, mbZ: r2(this.mbZ), mbW: this.mbW, gv: this.gv, cs: this.cs, hm: this.hm, fc: this.fc, pty: this.pty, yd: this.yd, sea: this.sea, rit: this.rit && ritPub(this.rit), rta: this.rta, amu: this.amu, nws: this.nws, kch: this.kch, fsh: this.fsh, aft: this.aft, arn: this.arn, gg2: this.gg2, shf: this.shf, pcb: this.pcb, skm: this.skm, hob: this.hob, lab: this.lab, rp: pub(this.rp) };
+    return { timers, drT, srT: r2(this.srT), raidT: r2(this.raidT), swT: r2(this.swT), mbT: r2(this.mbT), isl: this.isl, vip: this.vip, vipT: this.vipT, iod: this.iod, esb: this.esb, gsh: this.gsh && ritPub(this.gsh), lnk: this.lnk, nj: this.nj, gnm: this.gnm, t: r2(this.t), ck: r2(this.ck), ch, en, dr: this.dr.map(d => d.o + d.l * 2).join(''), pr: this.pr, blocks: this.blocks, laws: this.laws, text: this.text, tax: this.tax, tr: Math.round(this.tr), sb: HOOK.saveSb?.(this) || null, sbc: this.sbc, ev: this.ev.slice(this.mb || this.rit || this.sb ? -44 : -16), es: this.es, ni: this.ni, vote: this.vote, lotto: this.lotto, tk: this.tk, pay: r2(this.pay), score: this.score, bots: this.bots, roster: this.roster, lives: this.lives, or: this.or, px: this.px, pit: this.pit, bd: this.bd, tkT: r2(this.tkT), whN: r2(this.whN), mp: this.mp, cin: this.cin, mx: this.mx, cas: this.cas, brw: this.brw, hs: this.hs, stash: this.stash, bm: this.bm, ar: this.ar, ag: this.ag, sp: this.sp, sh: this.sh, evt: this.evt, dark: r2(this.dark), ecl: this.ecl, fly: this.fly, dj: this.dj, wrk: this.wrk, mor: this.mor, rcb: this.rcb, tgt: this.tgt, bvT: r2(this.bvT), mfl: this.mfl, hst: this.hst, hcT: r2(this.hcT), ho: this.ho, bkr: this.bkr, ctr: this.ctr, vaultT: r2(this.vaultT), mb: this.mb, mbs: this.mbs, mbZ: r2(this.mbZ), mbW: this.mbW, gv: this.gv, cs: this.cs, hm: this.hm, fc: this.fc, pty: this.pty, yd: this.yd, sea: this.sea, rit: this.rit && ritPub(this.rit), rta: this.rta, amu: this.amu, nws: this.nws, kch: this.kch, fsh: this.fsh, aft: this.aft, arn: this.arn, gg2: this.gg2, shf: this.shf, pcb: this.pcb, skm: this.skm, hob: this.hob, lab: this.lab, rp: pub(this.rp) };
   }
   moonPrice() { return this.mp; }
   hidden(ax, ay, az, bx, by, bz) { // 연막에 가려졌나
     for (const s of this.smk) { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((s.x - ax) * dx + (s.z - az) * dz) / L)); if (Math.hypot(ax + dx * t - s.x, az + dz * t - s.z) < 2.1 && Math.abs((ay + by) / 2 - s.y) < 4) return true; } return false;
   }
   load(s, me) {
+    this._cs = undefined;
     this.roster = s.roster;
+    this.hasLifeRule = !!s.lives;
+    const life = s.lives;
+    this.lives = {
+      enabled: life?.enabled === 1 ? 1 : 0,
+      records: Array.isArray(life?.records) ? life.records : [],
+      vacancies: Array.isArray(life?.vacancies) ? life.vacancies : [],
+      generations: life?.generations && typeof life.generations === 'object' ? life.generations : {}
+    };
     const seen = new Set();
     for (const o of s.ch) {
       seen.add(o.id); let c = this.chars.get(o.id); const isMe = c && me && c.pe === me;
       if (!c) this.chars.set(o.id, c = { x: 0, y: 0, z: 0, yw: 0, pt: 0 });
       const keep = isMe ? [c.x, c.y, c.z, c.yw, c.pt, c.fl] : null, tp = c.tp;
       for (const k of KEYS) c[k] = o[k] ?? (OBJ.has(k) ? {} : STR.has(k) ? '' : NUL.has(k) ? null : 0);
-      if (c.bi) bindResident(c, this.roster);
+      if (c.bi) bindResident(c, this.roster, this.lives);
       if (keep && tp === c.tp) [c.x, c.y, c.z, c.yw, c.pt, c.fl] = keep;
     }
     for (const id of [...this.chars.keys()]) if (!seen.has(id)) this.chars.delete(id);
@@ -130,6 +139,7 @@ export class World {
     this.blocks = s.blocks;
     for (const k of ['t', 'ck', 'pr', 'laws', 'text', 'tax', 'tr', 'vote', 'lotto', 'tk', 'pay', 'score', 'ni']) this[k] = s[k]; for (const k of SYNC) if (s[k] !== undefined) this[k] = s[k]; for (const k in LAWS) this.laws[k] ??= 0; for (const p of PROPS) this.pr[p.id] ??= { o: 0, w: 0 };
     this.ev = s.ev; this.es = s.es;
+    if (me == null && !s.lives && s.bots != null) HOOK.restoreFittings?.(this);
     this.tm.length = 0;
     if (Array.isArray(s.timers)) {
       for (const a of s.timers) if (Array.isArray(a) && Number.isFinite(a[0]) && typeof a[1] === 'string' && TIMERS[a[1]] && Array.isArray(a[2]) && a[2].length <= 4 && a[2].every(Number.isFinite)) this.defer(a[0] - this.t, a[1], ...a[2]);
@@ -150,7 +160,7 @@ export class World {
   // ---------- 캐릭터 ----------
   addChar(o) {
     const c = Object.assign({ id: this.ni++, pe: '', bot: 0, n: '이름없음', j: 'citizen', m: 500, hp: 100, ar: 0, hu: 100, x: SPAWN.x + rnd(-2, 2), y: 0, z: SPAWN.z + rnd(-.5, 1), yw: SPAWN.yaw, pt: 0, w: 'hand', gol: {}, inv: {}, am: {}, cl: 0, wt: 0, wr: '', ja: 0, ko: 0, pg: null, em: '', dr: 0, sh: 0, par: null, tp: 1, fl: 0, st: null, hit: 0, lj: 0, tag: '', slow: 0, sp: 0, q: null, pf: 0, fs: null, bagv: 0, sec: 0, dg: 0, xp: 0, pk: {}, ow: {}, sk: {}, hat: '', bak: '', pet: '', vh: '', gg: '', mq: null, mis: null, stk: {}, coin: 0, bk: 0, mus: 0, ms: 0, sz: 0, mo: '', fz: 0, dn: 0, bl: 0, iv: 0, mbw: 0, bf: {}, rc: null, rg: null, fw: 0, zb: 0, bn: 0, brd: 0, gh: 0, hz: null, hb: null, hc: '', hin: 0, rb: 0, lic: 0, tip: null, hir: null }, o);
-    if (c.bi) bindResident(c, this.roster);
+    if (c.bi) bindResident(c, this.roster, this.lives);
     this.chars.set(c.id, c); this.gear(c); return c;
   }
   removeChar(c) { HOOK.leaveShifts?.(this, c); const O = c._out; // 전용 서버: 부수지 않고 기록에 담는다 (hostrec.js)
@@ -374,6 +384,7 @@ export class World {
       this.unwant(v);
     }
     HOOK.calm?.(this, v);
+    if (this.lives?.enabled === 1 && v.bot === 1 && v.bi && v.ko > 0 && !hin && !mb) HOOK.critical?.(this, v, { by: by?.id || o.blastBy?.id || 0, how, hd: !!o.hd });
   }
   // 쓰러지면 들고 있던 무기를 놓친다. 바닥에 구르다 곧 사라지고 아무도 못 줍는다
   dropGun(v, yw = v.yw + Math.PI) {
@@ -384,9 +395,14 @@ export class World {
   }
   // ---------- 설치물 ----------
   spawn(k, x, y, z, yw, o, d = {}) { const e = { id: this.ni++, k, x, y, z, yw, o, hp: ENTS[k].hp, d }; this.ents.set(e.id, e); this.dirty = true; return e; }
-  kill(e) { this.ents.delete(e.id); this.dirty = true; }
+  kill(e) {
+    this.ents.delete(e.id);
+    if (e.k === 'stall') for (const q of this.ents.values()) if (q.k === 'sign' && q.o === e.o && q.d.mount === e.id) this.ents.delete(q.id);
+    this.dirty = true;
+  }
   mine(c, k) { let n = 0; for (const e of this.ents.values()) if (e.o === c.id && !ENTS[e.k].loose && (!k || e.k === k)) n++; return n; }
   hitEnt(e, dmg, by) {
+    if (!e.o && e.d.wc === 1) return;
     if (by?.gg && e.o && e.o !== by.id && this.chars.get(e.o)?.gg === by.gg) return this.t - (by.gnT ?? -9) > 4 && (by.gnT = this.t, this.note(by, '같은 갱단 물건은 부술 수 없습니다.', 'bad'));
     if (ENTS[e.k].ev === 2 && HOOK.scenery?.(this, e, dmg, by) || HOOK.hitEnt?.(this, e, dmg, by)) return;
     if (ENTS[e.k].loose) { if (e.k === 'ball' && by) { const a = Math.atan2(e.x - by.x, e.z - by.z); e.vx = Math.sin(a) * 9; e.vz = Math.cos(a) * 9; e.vy = 3; } return; }
@@ -407,6 +423,7 @@ export class World {
     for (const c of this.chars.values()) {
       if (c.wt > 0) { if (!c.bot && !(c.wsT > this.t)) { c.wsT = this.t + .4; c.ws = this.eyed(c); } if (c.bot || !c.ws && !c.bagv) { c.wt -= dt * (1 + .25 * pkv(c, 'ghost')); if (c.wt <= 0) { this.unwant(c); HOOK.calm?.(this, c); this.note(c, '수배가 풀렸습니다.', 'good'); } } } // 들키지 않고 숨어 있을 때만 줄어든다
       if (c.sh > 0) c.sh = Math.max(0, c.sh - dt); if (c.dr > 0) c.dr = Math.max(0, c.dr - dt);
+      if (c.diary?.critical && HOOK.triageTick?.(this, c, dt)) continue;
       if (c.ko > 0) { c.ko -= dt; if (c.ko <= 0) { c.ko = 0; c.koJ = ''; const P = c.pf && c.pfh; c.hp = P ? P[0] : 100; c.ar = P ? P[1] : 25 * pkv(c, 'armor'); c.pfh = null; if (!P) c.hot = c.hcd = 0; c.w = 'hand'; const b = c.pf ? [-8 + rnd(-2, 2), 79.2] : pick(c.j === 'addict' ? DEN : CLINIC_BEDS); c.pf = 0; c.lt = 0; this.gear(c); this.teleport(c, b[0], b[1]); if (c.ai) c.ai.reset(); c.gr = this.t + (c.hin ? 3 : 8); if (c.cg) { const L = c.cg; c.cg = 0; this.jail(c, null, L); } else HOOK.wake?.(this, c); } continue; }
       if (c.ja > 0) { c.ja -= dt; if (c.ja <= 0) { c.ja = 0; { const b = c.j === 'addict' ? pick(DEN) : [JAIL_OUT[0] + rnd(-1, 1), JAIL_OUT[1]]; this.teleport(c, b[0], b[1]); } this.note(c, '석방되었습니다.'); if (c.ai) c.ai.reset(); HOOK.sig?.(this, 'release', { c }); } continue; }
       if (c.zb) continue; c.hu = Math.max(0, c.hu - dt / 9 * (1 - .25 * pkv(c, 'belly'))); if (c.hu <= 0 && !c.bot) { c.hp -= dt * .7; if (c.hp <= 0) this.knock(c, null, '배고픔'); } else if (c.hu > 60 && c.hp < 100 && !((c.hot || 0) > this.t)) c.hp = Math.min(100, c.hp + dt * .35 * (1 + .6 * pkv(c, 'heal')));

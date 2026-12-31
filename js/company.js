@@ -87,8 +87,10 @@ export function observe(B) {
     }
     if (Math.abs(o.x - c.x) > 14 || Math.abs(o.z - c.z) > 14 || !notice(w, c, o)) continue;
     if (o.hu < 40 || o.hp < 80) HOOK.nearHelp?.(w, c, o);
-    if (friends(c, o)) HOOK.recognize?.(w, c, o);
-    if (friends(c, o) && !B.company && !B.job && !B.path && !c.st && !c.em && ready(w, c) && quiet(w, c) && !(B.glanceAt > w.t)) {
+    const known = friends(c, o);
+    if (known) HOOK.recognize?.(w, c, o);
+    else if (!p.friend && c.bi && o.bi && !B.company && !B.job) HOOK.meetNeighbor?.(w, c, o);
+    if (known && !B.company && !B.job && !B.path && !c.st && !c.em && ready(w, c) && quiet(w, c) && !(B.glanceAt > w.t)) {
       B.glanceAt = w.t + 22;
       B.face(o);
     }
@@ -109,7 +111,15 @@ export function preference(w, c, s, n = 0) {
   else if (b?.prev === s.k) v *= .57;
   if (s.k === 'line' || s.k === 'late') v *= c.hu < 60 ? 2.4 : c.hu > 90 ? .55 : 1;
   if (a?.until > w.t && (a.x - s.x) ** 2 + (a.z - s.z) ** 2 < 324) return Math.min(.08, v * .04);
-  if (f && w.t - f.t < 40 && (f.x - s.x) ** 2 + (f.z - s.z) ** 2 < 49) v *= 4;
+  if (f && (!p.partner || f.id === p.partner.id) && w.t - f.t < 40 && (f.x - s.x) ** 2 + (f.z - s.z) ** 2 < 49) v *= 4;
+  if (!p.friend && b?.familiar?.length) {
+    for (const q of b.familiar) {
+      if (!q.away || w.t - q.at < 55) continue;
+      const last = c.ai?.sights?.get(q.n);
+      const place = last?.id === q.id && w.t - last.t < 45 ? last : q;
+      if ((place.x - s.x) ** 2 + (place.z - s.z) ** 2 < 64) { v *= 1.8 + p.social * .5; break; }
+    }
+  }
   if (n > 1) v *= .56 + p.social * .22;
   return v;
 }

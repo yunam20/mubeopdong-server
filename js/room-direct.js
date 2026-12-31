@@ -29,7 +29,8 @@ export function directRoom(signal, code) {
   function dial(h) { S = news = null; T.clear(); fm.clear();
     const id = J(now()).replace(/\D/g, '').slice(-6) + Math.random().toString(36).slice(2, 10); seen = h; L = new Link({ peer: h, id, offer: true, big: 1e6, rate: 400, on: { msg: got, fast: gotFast, up, end: l => { if (L !== l) return; L = null; over(); if (l.was) { tries = 0; next = now() + 300; } else later(); } }, say: s => { const o = { ...s, t: h }; if (call) call.put(o); else call = signal.mail.call(o, s => L?.id === id && L.signal(s)); } });
   }
-  function up(l) { if (L !== l) return; tries = 0; over(); la = lp = ''; const x = M.get(l.peer); if (x) { const { f, dr, k, g, a, ...q } = x.presence; x.presence = sv ? { ...q, k } : q; } l.send('n', J({ n: mine.n, c: mine.c, b: mine.b, f: 2 })); talk(); met = true; }
+  function identify(l) { l.send('n', J({ n: mine.n, c: mine.c, b: mine.b, f: 2 })); }
+  function up(l) { if (L !== l) return; tries = 0; over(); la = lp = ''; const x = M.get(l.peer); if (x) { const { f, dr, k, g, a, ...q } = x.presence; x.presence = sv ? { ...q, k } : q; } identify(l); talk(); met = true; }
   function talk() { const a = mine.a, t = now(); if (a) { const s = J(a); if (s !== la) { la = s; if (s !== '[]') L.send('a', s); } } if (mine.p) { const s = J(mine.p); if (s !== lp ? t - lt > 1000 / RATE.pos - 2 : t - lt > 300) { lp = s; lt = t; L.fast('p', s); } } }
   function got(k, b, l) { // 방장이 보낸 것
     if (L !== l) return; if (k === 's' && sv) { const m = ask(text(b)); if (!m || typeof m !== 'object') return; const o = {}; for (const k of ['k', 'dr', 'a', 'g']) if (m[k] !== undefined) o[k] = m[k]; set(sv, o); R.tap?.(o); return; }
@@ -76,6 +77,12 @@ export function directRoom(signal, code) {
     presence(p) {
       mine = { ...mine, ...p }; if (now() - t0 > 40) { t0 = now(); tick(); } const id = {}; for (const k of ['n', 'c', 'b', 'h']) if (p[k] !== undefined) id[k] = p[k];
       if (mine.h) id.k = 1 + Math.floor(now() / RATE.beat); else if (p.h === null) id.k = null; signal.presence(id, mine.h ? hub.list().length + 1 : 0); if (!mine.h && L?.near) talk();
+    },
+    refreshDirect(reconnect) {
+      if (!sv || gone || !L?.near) return;
+      if (reconnect && now() - L.born > 8000) return L.close();
+      identify(L);
+      la = lp = '';
     },
     news() { const s = news && S && { s: JSON.parse(J(S.s)), ack: news.ack }; news = null; return s || null; }, // 새로 받은 세상. 한 번만 준다
     info() { if (!mine.h) return { host: false, direct: !!L?.near, ms: L?.near ? L.ms : 0 }; const l = hub.list(); return { host: true, near: l.length, far: far(), ms: l.length ? l.reduce((s, l) => s + l.ms, 0) / l.length : 0 }; },
