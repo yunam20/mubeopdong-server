@@ -1,4 +1,4 @@
-import { WARE, PROP, DAY_SECONDS, money, zone } from './data.js';
+import { WARE, JOBS, PROP, DAY_SECONDS, money, zone } from './data.js';
 import { ACT, HOOK, r2, hospFee, clinicBase } from './sim.js';
 import { on, setL } from './links.js';
 import { friends, local } from './locals.js';
@@ -25,6 +25,8 @@ const seen = (w, k, text) => {
   const items = (w.lnk?.bulletin || []).filter(q => q.k !== k && q.at > w.t - 450).slice(0, 4);
   setL(w, 'bulletin', [{ k, at: Math.floor(w.t), text }, ...items]);
 };
+on('shopBreak', (w, { c }) => seen(w, 'shop', `${c.n} 님의 판매대가 잠시 영업을 쉽니다.`));
+on('shopReturn', (w, { c, j, open }) => seen(w, 'shop', `${c.n} 님이 ${JOBS[j].n} 일을 다시 시작했습니다.${open ? ' 판매대에서 다시 구매할 수 있습니다.' : ''}`));
 on('shift', (w, { c, by, q }) => {
   bond(w, c, by, 'shift', q.m);
   if (q.level && c.bot) HOOK.rel?.(w, by, c, 4, '일거리를 맡겨 줌');

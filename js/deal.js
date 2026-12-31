@@ -1,13 +1,13 @@
 // 봇이 먼저 말을 걸어 온다: 강도, 뇌물, 손님, 구걸, 경호, 청부, 신고, 습격, 선거
-import { AREAS, ENTS, GANGK, GJ, HIREP, JOBS, PROPS, PROP, WARES, WEAPONS, lvOf, money, josa, zone } from './data.js';
+import { AREAS, ENTS, GANGK, GJ, HIREP, JOBS, PLAZA, PROPS, PROP, WARES, WEAPONS, lvOf, money, josa, zone } from './data.js';
 import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, touchChar, inRect, homeMate, jobStop } from './sim.js';
 import { local, friends } from './locals.js';
 import { decline, request, saleIssue, salePaid } from './customers.js';
-import { attention, release, engaged, ready, remember, within, quiet, present } from './company.js';
+import { attention, release, engaged, ready, remember, within, quiet, present, nearName } from './company.js';
 import { BJOB } from './ai.js';
 import { skill } from './play7.js';
 import { ping, sys, gain } from './play3.js';
-import { frontOf } from './doorway.js'; import { members } from './gang.js'; import { TALKS, OOC } from './talk.js';
+import { frontOf } from './doorway.js'; import { members } from './gang.js'; import { TALKS } from './talk.js';
 const up = c => c.ko <= 0 && c.ja <= 0 && !c.pf && !c.hin && !c.brd, human = w => [...w.chars.values()].filter(c => !c.bot && up(c)), idle = b => b.bot === 1 && b.ai && up(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0), nearest = (w, c, f, r = 48) => { let t = null, d = r; for (const b of w.chars.values()) { if (!idle(b) || b.ai.company || b._reply || !f(b) || zone(b.z) !== zone(c.z)) continue; const q = w.dist(b, c); if (q < d) { d = q; t = b; } } return t; };
 const inHome = (w, c) => PROPS.some(p => w.pr[p.id].o === c.id && inRect(p.r, c.x, c.z)), copNear = (w, c, r = 14) => [...w.chars.values()].some(o => w.cop(o) && o.ko <= 0 && w.dist(o, c) < r);
 
@@ -168,11 +168,29 @@ const fresh = (w, L, f = () => true) => {
   return t;
 };
 const available = (w, b) => idle(b) && ready(w, b) && b.j !== 'addict' && !b.ai.company && !b._reply && !(b._tkT > w.t || b.ai.halt > w.t) && !(b.ai.run && b.ai.path) && !b.ai.hitB && b.ai.dig === undefined && quiet(w, b);
+HOOK.stallAd = (w, c, ad) => {
+  if (w._stallAdT > w.t || w.laws.curfew || zone(c.z) || !available(w, c) || c.ai.escort || c._spT > w.t - 8 || HOOK.tense?.(w, c.x, c.z)) return;
+  if (!human(w).some(h => present(w, h) && !zone(h.z))) return;
+  const offers = [];
+  for (const e of w.ents.values()) {
+    if (e.o !== c.id || e.k !== 'stall' || e.y >= .5 || zone(e.z)) continue;
+    const { it, q, pr } = e.d, item = WARES[c.j]?.[it];
+    if (!item?.n || !(q > 0) || !Number.isInteger(pr) || pr < 1 || HOOK.tense?.(w, e.x, e.z) || HOOK.dangerAt?.(w, e.x, e.z)) continue;
+    let place = nearName(e);
+    if (place === '길가') continue;
+    if (place === PLAZA.n) place += e.x < (PLAZA.r[0] + PLAZA.r[2]) / 2 ? ' 서쪽' : ' 동쪽';
+    offers.push(ad(place, item.n, money(pr)));
+  }
+  if (!offers.length) return;
+  w.advert(c, pick(offers));
+  w._stallAdT = w.t + 100;
+  return true;
+};
 const seenPair = (a, b) => friends(a, b) || a.gg && a.gg === b.gg;
 function smallTalk(w, a, b) {
   const p = local(a), q = local(b);
   if (a.hp < 65 && b.j !== 'medic') return ['', '여기 근처에 의사 봤어요?', '상처 좀 봐요. 혼자 걸을 수 있겠어요?'];
-  if (a.hu < 45) return ['', '배에서 소리 나는 거 들려요?', b.j === 'cook' ? '한 끼 하고 가요. 빈속에 그렇게 다니면 쓰나' : '광장 가는 길이면 수레에서 뭐라도 먹어요'];
+  if (a.hu < 45) return ['', '배에서 소리 나는 거 들려요?', b.hu < 45 ? '제 배에서 난 줄 알았어요. 같이 뭐 좀 먹을까요?' : b.j === 'cook' ? '빈속에 그렇게 다니면 쓰나. 끼니부터 챙겨요' : '광장 가는 길이면 수레에서 뭐라도 먹어요'];
   if (a.ai.worry?.until > w.t) return ['', '아까 저쪽에서 난 소리 들었어요?', b.ai.worry?.until > w.t ? '네. 방금도 그쪽 피해서 왔어요' : '못 들었는데… 괜찮아요?'];
   if (friends(a, b) && a.diary?.met == null) return ['', p.first, p.reply];
   if (a.ai.fk?.k === 'chess' && b.ai.fk?.k === 'chess') return ['', '방금 거 한 수만 물려 주면 안 될까?', '아까도 한 번 물려 줬잖아'];
@@ -200,21 +218,6 @@ function chat(w) {
     }
     if (pair) talk2(w, ...pair);
     else w.tlT = 5;
-  }
-  if ((w.ocT = (w.ocT ?? 35) - 1) <= 0) {
-    if (human(w).some(c => HOOK.tense?.(w, c.x, c.z, 25, 25))) { w.ocT = 12; return; }
-    w.ocT = rnd(75, 135);
-    const l = [...w.chars.values()].filter(b => b.j !== 'mayor' && available(w, b)).sort(() => Math.random() - .5), t = fresh(w, OOC);
-    if (l.length < t.length || !human(w).length) return;
-    let turn = 0, delay = .1;
-    t.forEach((m, i) => {
-      w.later(delay, () => {
-        if (turn !== i || !available(w, l[i]) || i && !present(w, l[i - 1])) return;
-        turn++;
-        w.emit('c', { id: 0, n: l[i].n, j: l[i].j, m, ch: 'ooc' });
-      });
-      delay += rnd(2.6, 4.2);
-    });
   }
 }
 export const TK = {};

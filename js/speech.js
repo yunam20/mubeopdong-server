@@ -1,10 +1,11 @@
+import { contactKey } from './residents.js';
 // 봇의 말이 모두 지나는 문: 같은 말을 되풀이하지 않고, 위험한 자리에서 농담하지 않고, 경찰 옆에서 나쁜 일을 꾸미지 않는다
 // 사람이 말을 걸면 가장 가까운 한 사람만 알아듣고 답한다
 import { JOBS, GEAR, GJ, WARE, PROP, zone, money, josa } from './data.js';
 import { HOOK, World, pick, inView } from './sim.js';
 import { TK } from './deal.js';
 import { sky } from './weather.js';
-import { local, interests } from './locals.js';
+import { local, interests, friendProfile } from './locals.js';
 import { attention, release, engaged, nearName, present, ready, within, quiet, notice, sight, remember, followUp } from './company.js';
 import { tempOf } from './talkdata.js';
 import { callCops } from './home.js';
@@ -188,11 +189,19 @@ HOOK.reunion = (w, c, h, v) => {
 
 function choose(w, h, raw) {
   const message = raw.trim().replace(/\s+/g, ' '), m = message.replace(/^@/, '');
-  const match = named(w, m, h), at = match.find(o => m.startsWith(o.n));
-  const rest = at ? m.slice(at.n.length) : '';
-  const direct = at && (message.startsWith('@') || /^(?:님|씨|아|야|형|[,:!~])/.test(rest) || !rest || /^\s/.test(rest) && (!seek.test(rest) || buyHere.test(rest) || productIn(rest) || PL.some(p => p[0].test(rest)) || match.length > 1 || personal.test(rest) && /가[요니냐]?[\s?]*$/.test(rest)));
+  const match = named(w, m, h);
+  let at = match.find(o => m.startsWith(o.n)), len = at?.n.length;
+  if (!at && (message.startsWith('@') || /^[가-힣]{2}\s*(?:님|씨|아|야|형|언니|누나|오빠)(?:[\s,:!~?]|$)/.test(m))) {
+    const short = m.slice(0, 2);
+    const list = [...w.chars.values()].filter(o => o.bi && o.bot === 1 && !o.tmp && o.n?.slice(1) === short);
+    if (list.length === 1 && ![...w.chars.values()].some(o => !o.bot && o.n === short)) {
+      at = list[0]; len = 2;
+    }
+  }
+  const rest = at ? m.slice(len) : '';
+  const direct = at && (message.startsWith('@') || /^\s*(?:님|씨|아|야|형|언니|누나|오빠|[,:!~])/.test(rest) || !rest || /^\s/.test(rest) && (!seek.test(rest) || buyHere.test(rest) || productIn(rest) || PL.some(p => p[0].test(rest)) || match.length > 1 || personal.test(rest) && /가[요니냐]?[\s?]*$/.test(rest)));
   if (message.startsWith('@') && !at || direct && !at.bot) return;
-  const words = direct ? rest.replace(/^(?:님|씨|아|야|형)?[\s,:!~]*/, '') : m;
+  const words = direct ? rest.trimStart().replace(/^(?:님|씨|아|야|형|언니|누나|오빠)(?=[\s,:!~?]|$)|^(?:님|씨|아|야|형)(?=안녕)/, '').replace(/^[\s,:!~]*/, '') : m;
   const subject = match.find(o => !direct || o !== at);
   const last = h.diary?.talk?.[0];
   let c, bd = direct ? Infinity : 6.5;
@@ -255,7 +264,7 @@ function doing(w, c, B) {
   return work[c.j] || (B.path ? '잠깐 바람 쐬러 나왔어요' : '지금은 잠깐 쉬는 중이에요');
 }
 function recognize(w, h, c, t, row) {
-  const event = h.rl?.[c.n]?.[2];
+  const event = h.rl?.[contactKey(h, c)]?.[2];
   if (event) {
     const what = { '갑자기 때림': '뜬금없이 날 때렸잖아요', '쓰러뜨림': '나 쓰러뜨린 사람이잖아', '감염을 고쳐 줌': '제가 감염됐을 때 약 써 주셨죠', '쓰러졌을 때 살려 줌': '제가 쓰러졌을 때 살려 주셨잖아요', '다친 걸 치료해 줌': '저번에 다쳤을 때 치료해 줬잖아요', '돈을 줌': '지난번에 돈 건네주신 분이죠', '싸움에서 구해 줌': '그때 싸움에서 날 구해 줬잖아요', '부탁한 일을 망침': '저번에 맡긴 일이 잘 안 됐잖아요' }[event];
     if (event === '병원에 구급약을 배달함') return '간호사한테 들었어요. 구급약 가져다주셔서 저도 병원비를 덜 냈어요';
@@ -353,7 +362,7 @@ function answer(w, h, req) {
     return give(findPerson(w, c, o, t, false), 'person', o.id);
   }
   if (theirFriend && /걔|그\s*사람|친구|그\s*애/.test(m) && /좋아|취미|자주/.test(m)) {
-    const other = local({ n: p.friend }), place = storyPlace(other);
+    const other = friendProfile(c), place = storyPlace(other);
     return give(place ? josa(p.friend, '은') + ' ' + josa(place[1], '을') + ' 좋아해요' : im(p.friend) + '? 직접 물어보면 더 신나서 얘기할걸요', 'friend', p.friend);
   }
   if (subject && seek.test(m) || last?.[2] === 'person' && !place && (again.test(m) || seek.test(m))) {

@@ -35,7 +35,7 @@ export const upL = c => !!c && c.ko <= 0 && c.ja <= 0 && !c.pf && !c.hin && !c.b
 export const freeL = (w, c) => !c.bot && upL(c) && !c.zb && !c.q && !c.gig && !c.wk && !c.tip && !c.tg && !c.pg && !c.jd && !(c.wt > 0) && !c.bagv && !c.sg && !(c.hot > w.t) && zone(c.z) < 2 && !w.hst?.crew?.includes?.(c.id) && !w.mb?.cr?.includes?.(c.id);
 // 부탁 하나를 권한다: 지도 표시 하나와 한 줄. 한 사람에게 70초에 하나, 같은 종류(k)는 cool 초(보통 300)에 하나. 못 권하면 0
 export function offer(w, c, { k, x, z, t, s = '', n = '부탁', sec = 90, cool = 300 }) {
-  if (!freeL(w, c)) return 0; const L = c._lko ||= {}; if (w.t < (L.any || 0) || w.t < (L[k] || 0)) return 0; L.any = w.t + 70; L[k] = w.t + cool;
+  if (!freeL(w, c) || k === 'dsee' && c._fsc && c._fsc + 20 > w.t) return 0; const L = c._lko ||= {}; if (w.t < (L.any || 0) || w.t < (L[k] || 0)) return 0; L.any = w.t + 70; L[k] = w.t + cool;
   c.tip = { x: r2(x), z: r2(z), r: 1, p: 'ln' + k, n, u: r2(w.t + sec), t, s }; ping(w, c, 'notice'); w.note(c, `${t}. ${s}`, 'big'); return 1;
 }
 export const dropTip = (c, k) => { if (c?.tip?.p === 'ln' + k) c.tip = null; };

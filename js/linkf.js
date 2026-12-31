@@ -143,8 +143,14 @@ const lawTurn = (w, k, v) => { // 법이 막 바뀌었다
   if (k === 'moon') for (const c of makers(w)) w.note(c, v ? '술이 불법이 됐습니다. 걸리면 잡혀가지만 술값이 올랐습니다.' : '술이 합법이 됐습니다. 안 잡혀가지만 술값이 내렸습니다.', v ? 'big' : 'good');
 };
 const lawT = w => { checkPolicies(w); const L = w._flw; w._flw = { ...w.laws }; if (L) for (const k of ['gun', 'moon']) if (!!L[k] !== !!w.laws[k]) lawTurn(w, k, w.laws[k] ? 1 : 0); bm(w); };
+const lobbyReady = (w, b) => LOB.gun.who(w, b) && b.m > 700 && w.t > (b._flT || 0);
+HOOK.lobbyNearby = (w, b) => {
+  if (!w.laws.gun || !lobbyReady(w, b) || elec(w)) return false;
+  const M = mayorOf(w);
+  return !!M && freeL(w, M) && !(M._lko?.any > w.t || M._lko?.flb > w.t) && zone(b.z) === zone(M.z) && D(b, M) < 24;
+};
 const lobT = w => { // 봇이 사람 시장을 찾아온다: 무기상과 두목은 돈을 들고, 경찰은 부탁하러
-  const M = mayorOf(w); if (!M || M.bot || elec(w) || !freeL(w, M)) return; if (w.laws.gun) { const b = closest(w, M, b => LOB.gun.who(w, b) && b.m > 700 && w.t > (b._flT || 0)); if (!b || !hush(w, M, 'flb', 600)) return; b._flT = w.t + 1500; const m = cl(Math.round(b.m * .35 / 50) * 50, 200, 700); return visit(w, b, M, () => { if (w.laws.gun) flob(w, b, M, 'gun', m); }, () => { M._lko.flb = M._lko.any = b._flT = 0; }); }
+  const M = mayorOf(w); if (!M || M.bot || elec(w) || !freeL(w, M)) return; if (w.laws.gun) { const b = closest(w, M, b => lobbyReady(w, b)); if (!b || !hush(w, M, 'flb', 600)) return; b._flT = w.t + 1500; const m = cl(Math.round(b.m * .35 / 50) * 50, 200, 700); return visit(w, b, M, () => { if (w.laws.gun) flob(w, b, M, 'gun', m); }, () => { M._lko.flb = M._lko.any = b._flT = 0; }); }
   const b = closest(w, M, b => w.cop(b) && b.j !== 'mayor'); if (!b || !hush(w, M, 'flb', 600)) return; visit(w, b, M, () => { if (!w.laws.gun) ask(w, b, M, 'flon', 16, { mj: 1, t: `${b.n}: 총기 금지법을 다시 만들어 주세요`, s: '총 든 사람이 너무 많아서 경찰이 다칩니다', a: '만들기', b: '그대로 두기' }); }, () => { M._lko.flb = 0; });
 };
 

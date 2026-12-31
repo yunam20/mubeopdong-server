@@ -1,3 +1,4 @@
+import { residentKey, townRoster } from './residents.js';
 // AI 주민. 진짜 서버처럼 떠들고, 장사하고, 털고, 쫓긴다.
 import { WALKON, DEN, PROPS, PROP, SPOTS, WEAPONS, ENTS, LINES, ADS, BOTS, SHIRTS, DANCE, SILLY_LAWS, LAWS, JOBS, ORES, PIT, landAt, ugz, zone, mnz, moonY, canUse } from './data.js';
 import { local } from './locals.js';
@@ -191,7 +192,7 @@ export class Brain {
   }
   chatter() { // 혼잣말과 광고. 해도 되는 때인지는 HOOK.mumble(speech.js)이 정한다. 사람이 건 말도 거기서 듣는다
     const { w, c } = this; if ((this.sayT -= .25) <= 0) { const L = LINES[c.j] || LINES.citizen, m = c.j === 'addict' || !HOOK.mumble ? fresh(w, L) : HOOK.mumble(w, c, L); this.sayT = m ? rnd(35, 100) : rnd(5, 14); if (m) w.say(c, m); }
-    if ((this.adT -= .25) <= 0) { this.adT = rnd(110, 260); const a = ADS[c.j]; if (a) w.advert(c, pick(a)); }
+    if (ADS[c.j] && (this.adT -= .25) <= 0) this.adT = HOOK.stallAd?.(w, c, ADS[c.j]) ? rnd(320, 460) : rnd(50, 95);
   }
   hunt() { // 중독자: 지하를 돌아다니다가 가까이 온 사람을 덮친다
     const { w, c } = this; c.hu = 90; if (zone(c.z) !== 1) { const d = DEN[c.id % DEN.length]; return this.go(d[0], d[1], null, 1) || (this.wait = 1); }
@@ -257,7 +258,7 @@ export class Brain {
     this.roam();
   }
   area() { // 사는 동네가 있는 사람은 거기서, 나머지도 가끔 새 동네로 놀러 간다
-    const { w, c } = this, h = HOMEA[c.n]; if (w.laws.curfew && !w.gov(c)) return null; if (!h && Math.random() > .3 || h && Math.random() > .86) return null; const near = AREAS.map((a, i) => [i, Math.hypot((a.r[0] + a.r[2]) / 2 - c.x, (a.r[1] + a.r[3]) / 2 - c.z)]).filter(q => q[1] < 85), i = h ? AREAS.findIndex(a => a.id === h) : near.length ? pick(near)[0] : -1, a = AREAS[i]; if (!a) return null;
+    const { w, c } = this, h = HOMEA[residentKey(c)]; if (w.laws.curfew && !w.gov(c)) return null; if (!h && Math.random() > .3 || h && Math.random() > .86) return null; const near = AREAS.map((a, i) => [i, Math.hypot((a.r[0] + a.r[2]) / 2 - c.x, (a.r[1] + a.r[3]) / 2 - c.z)]).filter(q => q[1] < 85), i = h ? AREAS.findIndex(a => a.id === h) : near.length ? pick(near)[0] : -1, a = AREAS[i]; if (!a) return null;
     const S = APOI[a.id]; if (S && Math.random() < .7) return pick(S); const p = openAt(w, rnd(a.r[0] + 2, a.r[2] - 2), rnd(a.r[1] + 2, a.r[3] - 2), 5); return p ? [...p, ''] : null;
   }
   idleAt(A) { const { c, w } = this, k = A[2]; if (typeof k === 'number') { this.look = k; this.wait = rnd(8, 20); return; } if (k === 'dance') { c.em = 'dance'; this.wait = rnd(12, 28); } else if (k === 'bag') { this.look = Math.PI; this.wait = rnd(8, 16); this.hitB = 1; } else if (k === 'sit') { this.wait = rnd(8, 16); c.em = 'sit'; } else this.wait = rnd(2, 8); }
@@ -532,14 +533,15 @@ const HOME = {
 // 옷차림: 봇도 모자, 펫, 스킨을 하고 다닌다
 const RH = Object.keys(HATS).filter(k => HATS[k].r < 4 && !HATS[k].x), RS = Object.keys(SKINS).filter(k => !SKINS[k].x), RP = Object.keys(PETS).filter(k => !PETS[k].x && PETS[k].r < 4), seedR = i => { let s = i * 9301 + 49297; return () => (s = (s * 9301 + 49297) % 233280) / 233280; };
 function dress(c, i) { const r = seedR(i + 3), at = l => l[Math.floor(r() * l.length)]; if (!['police', 'chief', 'mayor'].includes(c.j)) { if (r() < .5) c.hat = at(RH); if (r() < .28) c.pet = at(RP); if (r() < .12) c.bak = 'uke'; } const s = at(RS); if (r() < .6) c.sk = { pistol: s, rifle: s, shotgun: s, smg: s }; }
-export function setBots(w, n) {
-  n = Math.max(0, Math.min(BOTS.length, Math.round(n) || 0)); w.bots = n; const on = new Map([...w.chars.values()].filter(c => c.bot && !c.tmp).map(c => [c.n, c])), keep = new Set(BOTS.slice(0, n).map(b => b[0]));
+export function setBots(w, n, reserve) {
+  const names = townRoster(w, reserve);
+  n = Math.max(0, Math.min(BOTS.length, Math.round(n) || 0)); w.bots = n; const on = new Map([...w.chars.values()].filter(c => c.bot && !c.tmp).map(c => [residentKey(c), c])), keep = new Set(BOTS.slice(0, n).map(b => b[0]));
   for (const [k, c] of on) if (!keep.has(k)) { w.removeChar(c); }
-  BOTS.slice(0, n).forEach(([k, j, ar, gg], i) => { if (on.has(k)) return; const A = ar && AREAS.find(a => a.id === ar), p = A && openAt(w, rnd(A.r[0] + 3, A.r[2] - 3), rnd(A.r[1] + 3, A.r[3] - 3), 6) || HOOK.born?.(w, k, j) || pick(j === 'addict' ? DEN : POI), c = w.addChar({ n: k, j: w.count(j) < JOBS[j].max ? j : 'citizen', bot: 1, m: 300 + Math.floor(rnd(900)), x: p[0], z: p[1], cl: i % SHIRTS.length, hu: rnd(50, 100) }); if (GJ(c.j)) c.gg = gg; dress(c, i); HOME[k]?.(w, c); });
+  BOTS.slice(0, n).forEach(([k, j, ar, gg], i) => { if (on.has(k)) return; const A = ar && AREAS.find(a => a.id === ar), p = A && openAt(w, rnd(A.r[0] + 3, A.r[2] - 3), rnd(A.r[1] + 3, A.r[3] - 3), 6) || HOOK.born?.(w, k, j) || pick(j === 'addict' ? DEN : POI), c = w.addChar({ n: names[i], bi: i + 1, j: w.count(j) < JOBS[j].max ? j : 'citizen', bot: 1, m: 300 + Math.floor(rnd(900)), x: p[0], z: p[1], cl: i % SHIRTS.length, hu: rnd(50, 100) }); if (GJ(c.j)) c.gg = gg; dress(c, i); HOME[k]?.(w, c); });
 }
 // 첫 판: 봇 n 명과 누가 이미 어질러 놓은 동네. 주인 없는 물건은 0번 것이다.
-export function populate(w, n = BOTS.length) {
-  setBots(w, n); HOOK.zones?.(w); HOOK.ensure?.(w); const O = 0, O2 = 0; // 노숙자 판잣집 (뒷골목)
+export function populate(w, n = BOTS.length, reserve) {
+  setBots(w, n, reserve); HOOK.zones?.(w); HOOK.ensure?.(w); const O = 0, O2 = 0; // 노숙자 판잣집 (뒷골목)
   wall(w, 'mattress', -2.6, 20.6, 0, O); wall(w, 'ply', -3.3, 19.3, .2, O, {}); wall(w, 'ply', -2.8, 20.4, .1, O, { f: 1 }, 2.42); wall(w, 'ply', -2.9, 21.9, -.08, O); wall(w, 'chair', -.4, 21, -1.2, O); wall(w, 'barrel', -.2, 19.9, 0, O); wall(w, 'sign', -3.32, 19.18, Math.PI + .2, O, { tx: '사유지임' }, 1.1);
   wall(w, 'toilet', -3, .9, .3, O2, {}, 3.42); wall(w, 'sofa', 6, 7.8, Math.PI, O2); wall(w, 'crate', 7.4, 7.6, .4, O2); wall(w, 'sign', 7.2, 8.4, Math.PI, O2, { tx: '집 구함' }, 1); wall(w, 'chair', -13.2, 3.4, 2, O2, {}, 0);
   wall(w, 'blast', -11.4, -5.2, .15, 0); wall(w, 'blast', 0.4, -5.2, -.1, 0);

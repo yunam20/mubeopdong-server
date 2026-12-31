@@ -1,3 +1,4 @@
+import { residentKey, residentName } from './residents.js';
 const people = new Map();
 const pair = (a, b, first, reply, date) => {
   for (const [p, other, lead] of [[a, b, true], [b, a, false]]) {
@@ -76,8 +77,19 @@ pair(
   '지난번에 드린 모종은 잘 커요?', '하나는 벌써 담 넘었어. 와서 좀 잘라 줘', ['chess', 10, -57, 24]);
 
 const visitor = { index: -1, pace: 1.5, social: 2, nerve: 2 };
-export const local = c => people.get(c.n) || visitor;
-export const friends = (a, b) => !!(a?.bot === 1 && b?.bot === 1 && local(a).friend && local(a).friend === b.n);
+const cards = new WeakMap();
+export function local(c) {
+  const base = people.get(residentKey(c));
+  if (!base || !c.bi) return base || visitor;
+  const friend = residentName(c, base.friend);
+  const card = cards.get(c);
+  if (card && card.index === base.index && card.name === c.n && card.friend === friend) return card;
+  const p = { ...base, name: c.n, friend };
+  cards.set(c, p);
+  return p;
+}
+export const friendProfile = c => people.get(people.get(residentKey(c))?.friend) || visitor;
+export const friends = (a, b) => !!(a?.bot === 1 && b?.bot === 1 && people.get(residentKey(a))?.friend === residentKey(b));
 
 export function gestureFor(c, e) {
   if (c.bot !== 1 || c.zb || e.ch !== 'say') return;

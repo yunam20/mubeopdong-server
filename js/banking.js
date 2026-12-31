@@ -24,7 +24,7 @@ function need(w, c) {
   if (c.cv?.v > 0) return 'bag';
   if (urgent(c)) return 'out';
   if (w.t < 125 + c.id % 29 * 6 || c.diary?.saved?.at > w.t - 360 || c.hu < 40 || c.m < 730 || w.ck < 6 || w.ck > 21) return;
-  if (c.m > reserve(w, c) + 540 + local(c).nerve * 90) return 'in';
+  if (c.m > reserve(w, c) + 540 + local(c).nerve * 90 && !HOOK.lobbyNearby?.(w, c)) return 'in';
 }
 const available = (B, w, c) => ready(w, c) && !zone(c.z) && !c.sg && !c.gb && !c.tfg && !c.bagv && !c.loot && !c.bgs && !c.tk && !c.hy && !c.pcl && !c._reply && !B.own && !B.escort && B.dig === undefined && !B.company && !w.laws.curfew && quiet(w, c);
 function select(B, w, c, op, skip) {

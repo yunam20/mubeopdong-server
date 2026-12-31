@@ -1,3 +1,4 @@
+import { residentFor } from './residents.js';
 // 청부: 청부업자에게만 보이는 목록이 있고, 목록에 있는 사람을 쓰러뜨리면 바로 돈이 들어온다. 의뢰는 주민도 사람도 넣는다
 // 한 사람을 골라 뒤쫓으면 마지막으로 본 자리가 표시된다. 표적이 사람이면 쪽지를 받고 맞선다: 경호, 신고, 헛소문, 뒤집기, 지목. 버티면 돈을 받는다
 // w.ho.l 의뢰들, c.htr 청부업자가 뒤쫓는 의뢰 번호, c.hmk 표적이 받은 쪽지. 방장만 아는 것은 _ 로 시작하는 칸에 둔다
@@ -193,7 +194,7 @@ export const hitMark = (w, me) => { const q = chased(w, me), t = q && w.chars.ge
 HOOK.hitcool = (w, c) => cooling(w, c) || !!c.hmk;
 export function cheatHit(w, me, k) { // 0 청부업자가 되어 목록 채우기, 1 표적 옆으로, 2 내가 표적 되기
   if (k === 1) { const q = chased(w, me) || mineL(w, me)[0], f = q && w.chars.get(q.t); if (!f) return '먼저 청부 목록을 채우세요.'; const p = openAt(w, f.x + 5, f.z + 3, 4) || [f.x + 2, f.z]; me.htr = q.i; return [p[0], p[1], Math.atan2(-(f.x - p[0]), -(f.z - p[1]))]; }
-  if (k === 2) { let h = killer(w); if (!h) { h = w.addChar({ n: '일처리깔끔', bot: 1, j: 'hitman', x: me.x + 30, z: me.z }); } if (w.gov(me) || isH(me)) w.setJob(me, 'citizen'); me.hmk = null; me._hm = null; h.ai ||= new Brain(w, h); w.unwant(h); h.ai.job = 'hit'; h.ai.path = null; h.ai.foe = 0; h.ai.ht = { t: me.id, c: 0, u: w.t + HT.hum, sn: 1 }; target(w, me, h); return '0 을 눌러 쪽지를 보세요.'; }
+  if (k === 2) { let h = killer(w); if (!h) { h = w.addChar({ ...residentFor(w, '일처리깔끔'), bot: 1, j: 'hitman', x: me.x + 30, z: me.z }); } if (w.gov(me) || isH(me)) w.setJob(me, 'citizen'); me.hmk = null; me._hm = null; h.ai ||= new Brain(w, h); w.unwant(h); h.ai.job = 'hit'; h.ai.path = null; h.ai.foe = 0; h.ai.ht = { t: me.id, c: 0, u: w.t + HT.hum, sn: 1 }; target(w, me, h); return '0 을 눌러 쪽지를 보세요.'; }
   if (!isH(me)) w.setJob(me, 'hitman'); const h = H(w); h.warm = 0; for (let i = 0; i < 12; i++) { h.nx = 0; resident(w); } h.warm = 1; h.nx = w.t + 30; return '0 을 눌러 청부 목록을 보세요.';
 }
 export { resident as fillHits };

@@ -2,6 +2,7 @@
 import './rules.mjs'; import { deflateRawSync } from 'node:zlib';
 const { World, clean, TICK, CUSTODY } = await import('../js/sim.js'), { populate, setBots, tickBots } = await import('../js/ai.js'), { PROPS, BOT_SETS, money } = await import('../js/data.js'), { takePos, spotOf, doorsOf, bossOf, trace, heard } = await import('../js/net.js'), R = await import('../js/hostrec.js'), { stamp } = await import('../js/smooth.js'), { opCheat, opOff, opTick, opSpd } = await import('../js/opcheat.js');
 const { lifeState } = await import('../js/caredata.js');
+const { nameResidents } = await import('../js/residents.js');
 const PV = Symbol('pvp'); { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...r) { if (this[PV] === 0 && by && by !== v && !by.bot && !v.bot) return; return o.call(this, v, d, by, ...r); }; }
 const DAY = 86400e3, nameOf = n => clean(String(n ?? ''), 12) || '이름없음', isObj = o => o && typeof o === 'object' && !Array.isArray(o);
 export const SET = { bots: 16, pass: '', max: 16, fresh: true, cash: 500, keep: 7, pvp: true, empty: false, name: '' };
@@ -18,8 +19,8 @@ export class Host {
     const ppl = {}; for (const [id, M] of this.ppl) ppl[id] = { num: M.num, n: M.n, first: M.first, seen: M.seen, sec: Math.round(M.sec), ban: M.ban, own: M.own, cid: M.cid, r: M.r }; return { v: 1, t: this.now(), code: this.code, num: this.num, ppl, w: this.w.save() };
   }
   restore(d) {
-    const w = this.w = new World(); w.load(d.w); this.rig(); this.num = d.num || 0; const own = new Set; for (const id in d.ppl) { if (!/^[0-9a-f]{24}$/.test(id)) continue; const q = d.ppl[id], M = { id, num: q.num, n: nameOf(q.n), first: q.first || 0, seen: q.seen || 0, sec: q.sec || 0, ban: q.ban ? 1 : 0, own: q.own ? 1 : 0, cid: w.chars.has(q.cid) ? q.cid : 0, r: q.r || null, s: null }; this.ppl.set(id, M); this.num = Math.max(this.num, M.num); if (M.cid) own.add(M.cid); if (M.r) { own.add(M.r.id); w.ni = Math.max(w.ni, M.r.id + 1); } }
-    for (const c of [...w.chars.values()]) if (!c.bot) { if (own.has(c.id)) { c.chf = null; delete c.inv.cheat; c.pe = '~'; c.goneT = 1; c._gt = 0; c._gx = 90; c.pfd = 1; } else w.removeChar(c); } else { c.m ||= 500; c.hu ||= 80; w.gear(c); }
+    const w = this.w = new World(); w.load(nameResidents(d.w, Object.values(d.ppl || {}))); this.rig(); this.num = d.num || 0; const own = new Set; for (const id in d.ppl) { if (!/^[0-9a-f]{24}$/.test(id)) continue; const q = d.ppl[id], M = { id, num: q.num, n: nameOf(q.n), first: q.first || 0, seen: q.seen || 0, sec: q.sec || 0, ban: q.ban ? 1 : 0, own: q.own ? 1 : 0, cid: w.chars.has(q.cid) ? q.cid : 0, r: q.r || null, s: null }; this.ppl.set(id, M); this.num = Math.max(this.num, M.num); if (M.cid) own.add(M.cid); if (M.r) { own.add(M.r.id); w.ni = Math.max(w.ni, M.r.id + 1); } }
+    for (const c of [...w.chars.values()]) if (!c.bot) { if (own.has(c.id)) { c.chf = null; delete c.inv.cheat; c.pe = '~'; c.goneT = 1; c._gt = 0; c._gx = 90; c.pfd = 1; } else w.removeChar(c); } else { if (!c.inv?.hand) w.gear(c); }
     for (const p of PROPS) { const o = w.pr[p.id].o; if (o && !own.has(o) && !w.chars.has(o)) w.free(p.id); }
   }
   heal() { try { const n = new World(), s = JSON.parse(JSON.stringify(this.w.save())), live = [...this.w.chars.values()].filter(c => !c.bot); n.load(s); this.w = n; this.rig(); for (const L of this.links) L.sb = null; for (const c of live) { const q = n.chars.get(c.id); if (q) { q.pfd = 1; q._gt = c._gt; } } this.log('동네가 자꾸 멈춰서 저장한 모습으로 다시 세웠습니다.'); } catch (e) { this.log('동네를 다시 세우지 못했습니다: ' + e.message); } }

@@ -1,3 +1,4 @@
+import { residentKey } from './residents.js';
 // 수사: 사건이 나면 흔적이 남는다. 경찰은 흔적을 모으고 용의자 여섯을 만나 범인을 가려낸다. 도둑은 흔적을 지울 수 있다
 // w.cs 는 모두가 보는 사건 기록, w._cs 는 방장만 아는 범인. 사람마다 신발, 지문, 손, 담배 같은 특징이 정해져 있다
 import { milestone, blockAt, street } from './reputation.js';
@@ -29,7 +30,7 @@ export const suspectOf = (w, id) => (w.cs || []).find(q => !q.s && q.sp.some(s =
 
 // ---------- 사건 만들기 ----------
 export function makeCase(w, cul, o) { // o: k 종류, n 곳, p 집, x, z, r 방, dr 문들, took, seen, glv
-  w.cs ||= []; w._cs ||= {}; while (w.cs.length >= 4) { const old = w.cs.find(q => q.s) || w.cs[0]; close(w, old, 2, 1); w.cs = w.cs.filter(q => q !== old && q.i !== old.i); } const i = w._ci = Math.max(w._ci || 0, ...w.cs.map(q => q.i), 0) + 1, KS = KIND[o.k][1], N = cul.n, val = (c, k) => k === 'dirt' ? DIRT[c.j] || '흙' : trait(c.n, k), tr = Object.fromEntries(KS.map(k => [k, val(cul, k)]));
+  w.cs ||= []; w._cs ||= {}; while (w.cs.length >= 4) { const old = w.cs.find(q => q.s) || w.cs[0]; close(w, old, 2, 1); w.cs = w.cs.filter(q => q !== old && q.i !== old.i); } const i = w._ci = Math.max(w._ci || 0, ...w.cs.map(q => q.i), 0) + 1, KS = KIND[o.k][1], N = cul.n, val = (c, k) => k === 'dirt' ? DIRT[c.j] || '흙' : trait(residentKey(c), k), tr = Object.fromEntries(KS.map(k => [k, val(cul, k)]));
   const all = [...w.chars.values()].filter(c => c !== cul && c.bot === 1 && !w.gov(c) && c.j !== 'addict' && KS.some(k => val(c, k) !== tr[k])).sort(() => Math.random() - .5).map(c => [c, KS.filter(k => val(c, k) !== tr[k]).length]).sort((a, b) => a[1] - b[1]), near = [...all.slice(0, 6)].sort(() => Math.random() - .5).slice(0, 3), sp = [cul, ...near.map(q => q[0]), ...all.filter(q => !near.includes(q)).sort(() => Math.random() - .5).slice(0, 2).map(q => q[0])].sort(() => Math.random() - .5);
   const S = { c: cul.id, n: N, tr, ents: [], hm: !cul.bot, vals: Object.fromEntries(sp.map(c => [c.id, Object.fromEntries(KS.map(k => [k, val(c, k)]))])), slip: pick(['item', 'wx', 'way', 'time']), said: {}, bot: 0, t: w.t }; w._cs[i] = S;
   const q = { i, k: o.k, p: o.p || '', n: o.n, x: r2(o.x), z: r2(o.z), at: tod(w.ck), wx: w.wx === 'rain' ? '비' : w.wx === 'fog' ? '안개' : '맑음', took: (o.took || []).map(m => m === 'cash' ? '현금' : m === 'safe' ? '금고 속 돈' : GOODS[m]?.[0]).filter((v, a, l) => v && l.indexOf(v) === a).slice(0, 3), way: o.way || pick(['앞문', '창문', '옥상']), u: r2(w.t + 560), s: 0, sp: sp.map(c => ({ id: c.id, n: c.n, j: c.j, f: Object.fromEntries((c === cul && cul.bot !== 1 ? [] : [...KS].sort(() => Math.random() - .5).slice(0, 1 + (Math.random() < .4))).filter(k => k !== 'dirt' && k !== 'hand').map(k => [k, val(c, k)])), a: '', x: 0 })), f: {}, nc: 0, w: '' };

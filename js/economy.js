@@ -1,5 +1,7 @@
-import { SPOTS, WARE, WARES, money } from './data.js';
-import { ACT, HOOK, r2, touchEnt } from './sim.js';
+import { residentKey } from './residents.js';
+import { SPOTS, WARE, WARES, JOBS, money } from './data.js';
+import { ready, remember } from './company.js';
+import { ACT, HOOK, r2, touchEnt, jobStop } from './sim.js';
 import { on, setL, upL, offer } from './links.js';
 import { blockAt } from './reputation.js';
 import { shipments, inbound, carrying, isCargo, shopBook, readyPrice, supplyName, supplyInfo } from './economydata.js';
@@ -106,6 +108,67 @@ function check(w) {
 }
 on('sec', check);
 on('jail', check);
+
+const previousShop = new WeakSet();
+const originals = new Map([
+  ['라면물끓는중', ['cook', [[-6.6, 6.4, 'ramen']]]],
+  ['총팔아요', ['gundealer', [[-18, -.6, 'pistol'], [-20, -.1, 'pick']]]],
+  ['돌팔이', ['medic', [[6.4, 4.4, 'med']]]]
+]);
+function oldShop(w, c) {
+  const old = originals.get(residentKey(c));
+  if (!old || !c.lj || !['citizen', 'mayor'].includes(c.j)) return;
+  const [j, sites] = old, stock = [];
+  for (const e of w.ents.values()) {
+    if (e.o !== c.id || e.k !== 'stall' || e.d.it || e.d.q) continue;
+    const it = sites.find(([x, z]) => Math.abs(e.x - x) < .02 && Math.abs(e.z - z) < .02)?.[2];
+    if (it) stock.push([e.id, it, 0, e.d.pr || WARES[j][it].price]);
+  }
+  if (stock.length) remember(c, { shopBreak: { j, stock } });
+}
+HOOK.pauseShop = (w, c) => {
+  if (c.bot !== 1 || c.tmp || !Object.hasOwn(WARES, c.j)) return;
+  const stock = [];
+  for (const e of w.ents.values()) {
+    if (e.o !== c.id || e.k !== 'stall' || !Object.hasOwn(WARES[c.j], e.d.it)) continue;
+    const { it, q, pr } = e.d;
+    stock.push([e.id, it, q, pr]);
+    e.d = { ...e.d, it: '', q: 0 };
+  }
+  remember(c, { shopBreak: { j: c.j, stock } });
+  check(w);
+  if (stock.length) HOOK.sig(w, 'shopBreak', { c, j: c.j });
+};
+function resumeShop(w, c, b) {
+  if (c.j === 'mayor') return;
+  if (c.j !== 'citizen' || !Object.hasOwn(WARES, b.j)) return remember(c, { shopBreak: null });
+  if (!ready(w, c) || c.ai.job || c.ai.company || c.ai.escort || c.ai.response || c.cv || c.q || c.pcl || c.bgs || c.ib || jobStop(w, c) || w.count(b.j) >= JOBS[b.j].max) return;
+  for (const e of w.ents.values()) if (e.o === c.id && e.k === 'stall' && (e.d.it || e.d.q)) return;
+  if (!w.setJob(c, b.j)) return;
+  remember(c, { shopBreak: null });
+  c.ai.reset();
+  let open = 0;
+  for (const [id, it, q, pr] of b.stock) {
+    const e = w.ents.get(id);
+    if (e?.k !== 'stall' || e.o !== c.id || e.d.it || e.d.q || !Object.hasOwn(WARES[b.j], it)) continue;
+    e.d = { ...e.d, it, q, pr };
+    const book = shopBook(w, e);
+    record(e, book);
+    wake(w, e, book);
+    if (q > 0) open++;
+  }
+  HOOK.sig(w, 'shopReturn', { c, j: b.j, open });
+}
+on('sec', w => {
+  for (const c of w.chars.values()) {
+    if (c.bot !== 1 || c.tmp) continue;
+    if (!previousShop.has(c)) {
+      previousShop.add(c);
+      if (c.diary?.shopBreak === undefined) oldShop(w, c);
+    }
+    if (c.diary?.shopBreak) resumeShop(w, c, c.diary.shopBreak);
+  }
+});
 
 HOOK.restockStalls = w => {
   check(w);

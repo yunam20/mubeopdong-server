@@ -4,7 +4,7 @@ export { warm }; // 처음 하나를 만들 때 브라우저가 1초쯤 멈춘�
 const now = () => performance.now(), J = JSON.stringify, ask = s => { try { return JSON.parse(s); } catch { } };
 const flat = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
 const open = async b => { const r = new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), l = []; let n = 0; for (; ;) { const { done, value: v } = await r.read(); if (done) break; if ((n += v.length) > 8e6) { r.cancel().catch(() => { }); throw new Error('너무 큼'); } l.push(v); } const z = new Uint8Array(n); let o = 0; for (const v of l) { z.set(v, o); o += v.length; } return z; }; // 풀면 터무니없이 커지는 것은 받지 않는다
-const slim = s => { for (const o of s.ch) if (o.bot) { delete o.am; delete o.inv; delete o.hu; delete o.m; } return s; };
+const slim = s => { for (const o of s.ch) if (o.bot) { delete o.am; delete o.inv; if (o.hu) o.hu = Math.round(o.hu); } return s; };
 export const RATE = { state: .1, quick: .025, all: 48, pos: 60, beat: 2000, dead: 9000 }; // 자리는 방장이 동네가 도는 만큼(1초 40번), 손님이 60번까지. 나머지 바뀐 것은 0.1초마다, 누가 뭘 눌렀으면 바로 다음 틱에. beat: 방장이 살아 있다는 표시
 
 export function directRoom(signal, code) {

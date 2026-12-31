@@ -1,3 +1,4 @@
+import { residentKey } from './residents.js';
 // 사람마다 다른 성격과 말투. 성격은 화면에 적어 주지 않는다. 하는 말을 듣고 알아채야 한다
 // v: 방법마다 얼마나 통하나 (3 아주 잘 통함, 0 그저 그럼, 음수는 화를 돋움)
 export const TEMP = {
@@ -8,7 +9,7 @@ export const TEMP = {
   calc: { v: { soft: 0, hard: 1, joke: 0, logic: 2, money: 3, sad: -1 }, hi: { ask: ['저한테 뭐가 남는데요?', '공짜는 없는 거 아시죠'], beg: ['주면 저한테 뭐가 돌아오죠?', '투자라고 생각하면 되나요?'], shake: ['돈을 내면 뭘 해 주는데요?', '옆 동네는 더 싸게 해 준다던데'], wit: ['보긴 봤죠. 근데 맨입으로요?', '제보하면 얼마 나옵니까'], deal: ['현금이면 얘기가 달라지죠', '딴 데서도 물어봤어요'], pet: ['그래서 저희 가게엔 뭐가 이득이죠?'] }, yes: ['손해는 아니네요. 합시다', '거래 성사네요'], no: ['남는 게 없네요. 그만하죠', '다른 데 알아보겠습니다'] },
 };
 export const TEMPS = Object.keys(TEMP);
-export const tempOf = c => TEMPS[([...String(c.n || '')].reduce((s, q) => (s * 31 + q.charCodeAt(0)) >>> 0, 7) >>> 3) % 5];
+export const tempOf = c => TEMPS[([...String(residentKey(c) || '')].reduce((s, q) => (s * 31 + q.charCodeAt(0)) >>> 0, 7) >>> 3) % 5];
 // 상황마다 고를 수 있는 말 [방법, 글, 드는 돈]
 export const APPR = {
   ask: [['soft', '부탁드립니다. 정말 급해서요'], ['logic', '하나씩 따져 봅시다'], ['joke', '그 옷, 전기세 아끼려고 입었어요?'], ['money', '성의 표시입니다', 20], ['hard', '좋은 말로 할 때 협조하시죠']],

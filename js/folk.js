@@ -1,3 +1,4 @@
+import { residentKey } from './residents.js';
 // 동네 사람들의 하루: 할 일이 없는 봇이 때에 맞는 자리로 흩어진다. 아침에는 가게 앞을 쓸고, 점심과 저녁에는 노점에 줄을 서고, 낮에는 공원과 바닷가와 놀이공원에, 밤에는 술집과 클럽과 편의점에 있다
 // 봇 수는 늘리지 않는다. 다른 규칙(HOOK.plan)이 먼저 고르고, 남은 때에만 여기서 고른다. 새 자리는 사람이 적은 동네부터 채운다
 import { zone, BUILDINGS, AREAS, GANGS, BOTS } from './data.js';
@@ -56,7 +57,7 @@ const HOMEA = Object.fromEntries(BOTS.filter(b => b[2]).map(b => [b[0], b[2]])),
 const taken = (w, s, me) => { for (const c of w.chars.values()) if (c !== me && (c.ai?.fk === s && c.ai.fkU > w.t || c.ko <= 0 && Math.abs(c.x - s.x) < .7 && Math.abs(c.z - s.z) < .7)) return 1; return 0; };
 // 지금 갈 만한 자리 하나. 가까울수록, 둘레에 사람이 적을수록, 자기 동네일수록 잘 고른다. 사람(플레이어)이 있는 동네도 조금 더 고른다: 봇 수가 같아도 지나는 길이 덜 비어 보인다. far 1: 거리를 안 따진다(처음 자리 잡을 때)
 export function site(w, c, far = 0) {
-  const h = hour(w), rain = w.wx === 'rain', L = [], man = [...w.chars.values()].filter(o => !o.bot && !o.zb && o !== c && !zone(o.z)); let sum = 0; const own = HOMEA[c.n], turf = GANGS[c.gg]?.z;
+  const h = hour(w), rain = w.wx === 'rain', L = [], man = [...w.chars.values()].filter(o => !o.bot && !o.zb && o !== c && !zone(o.z)); let sum = 0; const own = HOMEA[residentKey(c)], turf = GANGS[c.gg]?.z;
   for (const s of SITES) {
     const d = DO[s.k]; if (!on(d, h) || rain && !s.in || s.k === 'sweep' && !CLEAN.has(c.j) || s === c.ai?.fkL) continue; let v = d.w, n = 0; for (const o of w.chars.values()) if (o !== c && !zone(o.z)) { const q = o.ai?.fk && o.ai.fkU > w.t ? o.ai.fk : o; if (Math.abs(q.x - s.x) < 20 && Math.abs(q.z - s.z) < 20) n++; }
     v *= preference(w, c, s, n); v /= s.k === 'chess' || s.k === 'line' ? 1 + n * .4 : 1 + n * n * .5; if (!far) v *= .3 + .7 * Math.exp(-Math.hypot(s.x - c.x, s.z - c.z) / 80); if (man.some(o => { const q = Math.hypot(o.x - s.x, o.z - s.z); return q > 5 && q < 50; })) v *= 3.4; if (own && s.a === own) v *= 4; if (turf) v *= turf.includes(s.a) ? 3 : .7; if (HOOK.tense?.(w, s.x, s.z, 14, 25) || taken(w, s, c)) continue; L.push([s, v]); sum += v;
