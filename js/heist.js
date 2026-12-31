@@ -5,7 +5,7 @@ import { needOf, HWAY, HMOD, LTYPE, lootV, lootQ, SPOTS, HP, HPREP, HGEAR, LOOT,
 import { ACT, DONE, HOOK, rnd, pick, r2, spend, inRect, topOf, stars, calmIn } from './sim.js';
 import { ping, ach, gain, lvl, own, owns, fling, openCrate } from './play3.js';
 import { openAt } from './play4.js'; import './play7.js';
-import { guard as guard0, squad, dismiss, HOSTILE } from './guard.js';
+import { guard as guard0, postOpen, squad, dismiss, HOSTILE } from './guard.js';
 const r4 = v => Math.round(v * 1e4) / 1e4; // 틱마다 조금씩 쌓는 값. r2 로 하면 틱이 잦을수록 어긋난다
 const dif = w => HDIF[w.hst?.df || 0], guard = (w, k, x, z, o = {}) => { const d = w.hst?.s === 'run' ? dif(w) : HDIF[0], c = guard0(w, k, x, z, { ...o, pw: (o.pw || 1) * d.pw }); if (d.hp > 1) { c.hp = Math.round(c.hp * d.hp); c.ar = Math.round(c.ar * d.hp); } return c; };
 const up = c => c && c.ko <= 0 && c.ja <= 0 && !c.brd, D = (a, x, z) => Math.hypot(a.x - x, a.z - z), crew = w => (w.hst?.crew || []).map(i => w.chars.get(i)).filter(c => c && c.hin), lead = w => w.chars.get(w.hst?.by);
@@ -85,7 +85,7 @@ HOOK.hitEnt = (o => (w, e, dmg, by) => { // 폭발물 수송차
 })(HOOK.hitEnt);
 
 // ---------- 침투 ----------
-const HUB = [[-6, 110.4, 0], [6, 110.4, 0], [0, 113, 0], [-7.6, 116, 0], [7.6, 117.4, 0], [0, 118, 0], [-2.6, 121.6, 0], [3.2, 121.4, 0], [-22, 110.6, 0], [-13, 113.4, 0], [14, 112.6, 0], [21.6, 114.2, 0], [-20.4, 122, 0], [21.4, 120, 0], [17, 106.4, 0], [23, 104, 0], [-4, 109.6, 0], [4, 116.6, 0], [-18, 111, 0], [18.8, 110.4, 0]];
+const HUB = [[-6, 110.4, 0], [6, 110.4, 0], [0, 113, 0], [-7.6, 116, 0], [7.6, 117.4, 0], [0, 118, 0], [-2.6, 121.6, 0], [3.2, 121.4, 0], [-22, 110.6, 0], [-13, 113.4, 0], [14, 112.6, 0], [21.6, 114.2, 0], [-20.4, 122, 0], [21.4, 120, 0], [17, 107.1, 0], [23, 104, 0], [-4, 109.6, 0], [4, 116.6, 0], [-18, 111, 0], [18.8, 110.4, 0]];
 const REAR = [[-24.6, 113.6], [-12, 110.8], [24.6, 114.4], [12.4, 111.4], [25, 104.4], [15.8, 106.8]]; // 지원 병력이 나오는 문
 function begin(w) {
   const h0 = w.hst, L = lead(w), l = h0.crew.map(i => w.chars.get(i)).filter(c => c && !w.gov(c) && !w.busy(c) && !c.brd); if (!L || !l.includes(L)) { w.hst = null; return; } const g = L.hz.g || {}; if (l.length < 2 && !g.delay) { w.note(L, '혼자서는 열쇠 두 개를 동시에 못 돌립니다. 사람을 더 모으거나 자동 열쇠 장치를 사세요.', 'bad'); return; }
@@ -97,13 +97,31 @@ function begin(w) {
 }
 function reset(w) { for (const e of [...w.ents.values()]) if (['pdril', 'hdrill', 'hcash', 'hgold', 'hdia', 'hcrate', 'hc4', 'hboat', 'hbag', 'hcard', 'hboom', 'htrk', 'swtrk', 'swbar', 'swgen', 'swcar', 'swgas'].includes(e.k)) w.kill(e); for (const [k] of FIX) { const e = find(w, k); if (e) { e.d = {}; } } w.dirty = true; }
 const open = (w, k) => { const e = find(w, k); if (e) { e.d = { ...e.d, op: 1e9 }; w.dirty = true; } };
-const mob = (w, n, k, at, o = {}) => { const C = crew(w).filter(up); for (let i = 0; i < n; i++) { const l = at.filter(p => !C.some(c => D(c, ...p) < 6 || w.clear(c.x, c.y + 1.6, c.z, p[0], 1.4, p[1], 'wall'))), p = pick(l.length ? l : at); guard(w, Array.isArray(k) ? k[i % k.length] : k, p[0] + rnd(-.5, .5), p[1] + rnd(-.5, .5), { sq: 'hst', ...o }); } };
+function reinforce(w, at, k, o, dx = .5, dz = .5) {
+  const first = pick(at);
+  const x = first[0] + rnd(-dx, dx), z = first[1] + rnd(-dz, dz);
+  if (postOpen(w, x, z)) return guard(w, k, x, z, o);
+  for (const [a, b] of [first, ...at]) {
+    for (const [u, v] of [[0, 0], [dx, dz], [-dx, dz], [dx, -dz], [-dx, -dz]]) {
+      if (postOpen(w, a + u, b + v)) return guard(w, k, a + u, b + v, o);
+    }
+  }
+}
+function mob(w, n, k, at, o = {}) {
+  const C = crew(w).filter(up);
+  const hidden = at.filter(p => !C.some(c => D(c, ...p) < 6 || w.clear(c.x, c.y + 1.6, c.z, p[0], 1.4, p[1], 'wall')));
+  for (let i = 0; i < n; i++) {
+    const type = Array.isArray(k) ? k[i % k.length] : k;
+    if (hidden.length && reinforce(w, hidden, type, { sq: 'hst', ...o })) continue;
+    reinforce(w, at, type, { sq: 'hst', ...o });
+  }
+}
 const lifeAt = h => h.out && h.st === 'out' ? [HP.up[0], HP.up[1], 0] : h.st === 'drill' ? [-23, 94.6, 0] : [-23, 104.8, 0];
 const step = (w, st, m, s = 'win') => { w.hst.st = st; w._h.wt = 12; w._h.wv = 0; tell(w, m, 'big', s); for (const c of crew(w)) gain(w, c, 120); };
 const STAGE = {
   drill(w, h, H, dt) {
     const Q = h.ap === 'quiet'; if (h.on && !h.jam) { h.p = Math.min(100, r4(h.p + dt * 100 / (Q ? 46 : 85) * (h.md === 'old' ? 1.5 : 1))); if (!Q && (H.jm -= dt) <= 0) { H.jm = rnd(13, 21); h.jam = 1; tell(w, '드릴이 걸렸습니다! 다시 고치세요.', 'bad', 'bad'); } }
-    if (h.on && !mode(h) && (H.wt -= dt) <= 0 && squad(w, 'hst').length < 9) { H.wt = 23; H.wv++; const n = 2 + Math.ceil(crew(w).length / 2) - 1 + (H.wv > 2 ? 1 : 0); for (let i = 0; i < n; i++) { const p = pick([[-6, 91.6], [3, 92], [20, 93], [25, 92.4], [-4.5, 88]]); guard(w, 3, p[0] + rnd(-1, 1), p[1] + rnd(-.6, .6), { sq: 'hst', hunt: 1 }); } if (H.wv < 3) tell(w, '역에 경비가 들어왔습니다!', 'bad', null); }
+    if (h.on && !mode(h) && (H.wt -= dt) <= 0 && squad(w, 'hst').length < 9) { H.wt = 23; H.wv++; const n = 2 + Math.ceil(crew(w).length / 2) - 1 + (H.wv > 2 ? 1 : 0); for (let i = 0; i < n; i++) reinforce(w, [[-6, 91.6], [3, 92], [20, 93], [25, 92.4], [-4.5, 88]], 3, { sq: 'hst', hunt: 1 }, 1, .6); if (H.wv < 3) tell(w, '역에 경비가 들어왔습니다!', 'bad', null); }
     if (h.p >= 100) { open(w, 'hwall'); const e = find(w, 'hdrill') || find(w, 'pdril'), M = mode(h); if (e) w.kill(e); if (M) w.snd('hatch', ...HP.wall); else { w.emit('boom', { x: HP.wall[0], y: 1, z: 102, r: 3 }); w.snd('breach', ...HP.wall); } w.spawn('hcrate', HP.box[0], 0, HP.box[1], .2, 0, {}); step(w, 'laser', M === 'guise' ? '문이 열렸습니다. 레이저는 꺼져 있습니다. 직원처럼 걸어서 보안문까지 가세요.' : M ? '벽을 떼어 냈습니다. 레이저에 닿으면 경보가 울립니다.' : '벽이 뚫렸습니다! 레이저를 피해 복도 끝 보안문까지 가세요.'); }
   },
   laser(w, h) { },

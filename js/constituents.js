@@ -18,14 +18,22 @@ function receipt(a) {
   return `시에서 ${a.k === 'meal' ? '식비' : '진료비'} ${money(a.m)} 돌려받았어요`;
 }
 export function cityReceipt(w, b) {
-  const a = resident(b) && record(w, b).benefit;
-  return a && office(w) ? receipt(a) : '';
+  if (!resident(b)) return '';
+  const a = record(w, b).benefit;
+  if (a && office(w)) return receipt(a);
+  const work = w.lnk?.work;
+  for (const q of [work?.run, work?.last]) {
+    if (!q?.who || q.k !== 'meal' && q.k !== 'care' || q.by === w.gv.id && q.since === w.gv.since || (q.end ?? q.u) + 90 <= w.t) continue;
+    const m = q.paid?.[b.id];
+    if (m > 0) return `${q.who} 시장 때 편성한 예산으로 ${q.k === 'meal' ? '식비' : '진료비'} ${money(m)} 돌려받았어요`;
+  }
+  return '';
 }
 
 const places = { bank: '은행', hall: '시청' };
 function scene(w, k, stage, after = 'alarm') {
   if (!places[k]) return;
-  if (after === 'lost' && (k === 'bank' ? w.bkr?.al : w.ctr?.al)) return;
+  if (after === 'lost' && (k === 'bank' ? w.bkr?.al : w.ctr?.al && !w.ctr.dn)) return;
   for (const b of w.chars.values()) {
     const q = record(w, b).scene;
     if (q?.k !== k || w.t - q.t > 480 || q.stage !== after) continue;

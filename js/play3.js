@@ -1,4 +1,5 @@
 // 놀거리 3: 레벨과 퍼크, 의뢰, 은행과 주식, 살 것과 상자, 장난 무기와 날아가는 것, 가게와 놀이
+import { tellerText } from './teller.js';
 import { isOldV } from './ridedata.js'; import { DEN, SPOTS, AREAS, FLOORS, WEAPONS, GEAR, ENTS, JOBS, PROPS, PROP, PERKS, PERK_IDS, LVMAX, extraPts, jobPoints, rbk, FISH, COLK, lvOf, pkv, needXp, JOBSQ, SKINS, HATS, BACKS, PETS, VEHS, CRATES, DUP, STOCKS, FOODS, RACE, HPREP, HGEAR, FERRIS, seatAt, fwSit, WRECKS, RAR, waterAt, floorAt, landAt, mnz, ugz, zone, money, TRACKS, canUse, cantUse, fuelOf, GJ } from './data.js';
 import { doors } from './world.js';
 import { readLedger } from './reputation.js';
@@ -165,7 +166,7 @@ ACT.bank = (w, c, op, n) => {
   if (op !== 'in' && op !== 'out') return;
   const atm = w.atSpot(c, 'atm', 3);
   if (atm && HOOK.brokenATM?.(w, c) && !HOOK.bankok?.(w, c)) return w.note(c, '고장 난 인출기입니다. 다른 기계나 창구를 이용하세요.', 'bad');
-  if (!atm && !HOOK.bankok?.(w, c)) { if (!w.atSpot(c, 'bank', 4.5)) return; if (w.bkr) return w.note(c, '강도 사건으로 창구 업무가 중단됐습니다. 현금 인출기를 이용하세요.', 'bad'); } n = Math.floor(num(n, 0, 1e9)); if (op === 'in') { n = Math.min(n, c.m); if (n < 1) return; c.m -= n; c.bk = (c.bk || 0) + n; } else { n = Math.min(n, c.bk || 0); if (n < 1) return; c.bk -= n; c.m += n; } ping(w, c, 'cash'); w.note(c, `${op === 'in' ? '예금' : '출금'} ${money(n)}. 잔고 ${money(c.bk)}`, 'good'); if (c.bk + c.m >= 1e6) ach(w, c, 'rich2'); };
+  if (!atm && !HOOK.bankok?.(w, c)) { if (!w.atSpot(c, 'bank', 4.5)) return; if (w.bkr) return w.note(c, tellerText(w), 'bad'); } n = Math.floor(num(n, 0, 1e9)); if (op === 'in') { n = Math.min(n, c.m); if (n < 1) return; c.m -= n; c.bk = (c.bk || 0) + n; } else { n = Math.min(n, c.bk || 0); if (n < 1) return; c.bk -= n; c.m += n; } ping(w, c, 'cash'); w.note(c, `${op === 'in' ? '예금' : '출금'} ${money(n)}. 잔고 ${money(c.bk)}`, 'good'); if (c.bk + c.m >= 1e6) ach(w, c, 'rich2'); };
 ACT.sellcoin = (w, c) => { const n = c.coin || 0; if (n < .001) return; const v = Math.floor(n * w.sp[5]); c.coin = 0; c.m += v; ping(w, c, 'cash'); w.note(c, `무법코인 ${n.toFixed(2)}개를 ${money(v)}에 팔았습니다.`, 'good'); };
 function market(w, dt) {
   if ((w.stT = (w.stT ?? 6) - dt) > 0) return; w.stT = 8; const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;

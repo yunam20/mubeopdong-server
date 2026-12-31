@@ -7,7 +7,7 @@ import { customerMeal, customerShop, customerStall } from './customers.js';
 import { observe, engaged, release } from './company.js';
 import { patrolArea } from './reputation.js';
 import { doors, doorCol, staticsAt, findPath, near, clearWalk, cutBy, cell } from './world.js'; import { footY } from './shipdata.js';
-import { ACT, HOOK, stars, World, rnd, pick, fresh, inView, EYE, propAt, inRect, dims, giveWare, inside, doorInUse } from './sim.js';
+import { ACT, HOOK, stars, World, rnd, pick, fresh, r2, inView, EYE, propAt, inRect, dims, giveWare, inside, doorInUse } from './sim.js';
 import { bag, mine, usePort } from './play.js'; import { brawl, looking, lostSight, aligned, clearAim } from './brawl.js';
 import { followPort, startPatrol, patrol } from './patrol.js';
 import './play2.js'; import { MORE, HURT } from './talk.js'; for (const k in MORE) LINES[k] = [...(LINES[k] || []), ...MORE[k]];
@@ -24,6 +24,8 @@ const wall = (w, k, x, z, yaw, o, d = {}, y = 0) => {
 };
 const Q = Math.PI / 2;
 
+const assignments = new Set(['gig', 'shift', 'saving', 'patient', 'bankr', 'freight']);
+export const onAssignment = c => !!(c.pg || c.cv || assignments.has(c.ai?.job) || c.ai?.gc && c.ai.w?.chars.get(c.ai.gc)?.gig?.f === c.id);
 export const BJOB = { patrol }; // 다른 파일에서 얹는 할 일: 갱단 싸움, 경호, 강도
 export const hotB = B => !!(B.foe || B.al > B.w.t || B.raidP || B.job === 'rstare' || B.job === 'rwarn' || B.job === 'pgrd' || B.job === 'raid' || B.c.hunt); // 지금 싸우거나 겨누는 중. 화면은 이때만 총을 올려 든다
 export class Brain {
@@ -445,7 +447,12 @@ function clearBody(w, c) {
   }
   return Math.hypot(c.x - x, c.z - z);
 }
-const nudge = (w, b, vx, vz, dt) => { const x = b.x, z = b.z; if (w.slide(b, vx, vz, dt, .3, 1.7)) clearBody(w, b); if (b.ai) b.ai.nud = (b.ai.nud || 0) + Math.hypot(b.x - x, b.z - z); };
+const nudge = (w, b, vx, vz, dt) => {
+  const x = b.x, z = b.z;
+  if (w.slide(b, vx, vz, dt, .3, 1.7)) clearBody(w, b);
+  if (b.ai?.canShift && !b.ai.canShift(x, z)) { b.x = x; b.z = z; return; }
+  if (b.ai) b.ai.nud = (b.ai.nud || 0) + Math.hypot(b.x - x, b.z - z);
+};
 function aside(w, a, c, nx, nz, d, L, dt) { // a 가 c 를 비켜 간다. (nx, nz) 는 a 에서 c 쪽
   const mv = a.fl & 3, hx = -Math.sin(a.yw), hz = -Math.cos(a.yw), f = mv ? hx * nx + hz * nz : 0, over = L - d; let vx = 0, vz = 0; if (over > 0) { const v = Math.min(1.1, over * 5 + .15) * (mv ? .6 : c.fl & 3 ? .3 : .5), k = mv ? 1 : 0, along = -(hx * nx + hz * nz) * v; vx = -nx * v; vz = -nz * v; if (k && along < 0) { vx -= hx * along * .8; vz -= hz * along * .8; } }
   if (f > .35) {
@@ -501,6 +508,10 @@ export function tickBots(w, dt) {
   w.dr.forEach((d, i) => { if (d.rl && !d.o) { d.rl = 0; d.l = 1; } });
   if ((w.raidT -= dt) <= 0) { w.raidT = rnd(110, 200); HOOK.raids?.(w); }
   if ((w.rsT = (w.rsT || 0) - dt) <= 0) { w.rsT = 30; restock(w); }
+  for (const c of w.chars.values()) if (!c.bot && c.gig && c.wk?.h && c.wk.f) {
+    const q = c.wk, f = w.chars.get(q.f);
+    if (f && Math.hypot(f.x - q.x, f.z - q.z) > .5) c.wk = { ...q, x: r2(f.x), z: r2(f.z) };
+  }
 }
 function restock(w) {
   HOOK.restockStalls?.(w);

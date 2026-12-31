@@ -1,3 +1,4 @@
+import { statement } from './justice.js';
 // 사람처럼 반응하는 주민: 떨어진 돈을 줍고, 눈앞의 무기에 놀라고, 본 것을 경찰에 신고한다. 은행, 경찰서, 시청에서는 무기를 못 꺼낸다
 import { WEAPONS, GJ, zone } from './data.js';
 import { World, ACT, DONE, HOOK, rnd, pick, r2, inRect, stars, EYE, activeOfficer } from './sim.js';
@@ -52,11 +53,11 @@ const TEL = new Set(['citizen', 'medic', 'cook', 'miner', 'scient', 'boxer', 'gu
 export function call(w, b, o, why, sec, lv) {
   const C = w._cal ||= {}, q = C[o.id];
   if (q && w.chars.get(q.b)?.ai?.cq === q) {
-    if (q.b === b.id && lv > q.lv) Object.assign(q, { lv, why, sec, x: o.x, z: o.z });
+    if (q.b === b.id && lv > q.lv) Object.assign(q, { lv, ...statement(o, why), sec, x: o.x, z: o.z });
     return 0;
   }
   if (!able(b)) return 0;
-  const B = b.ai, n = C[o.id] = { b: b.id, o: o.id, why, sec, lv, s: 0, u: w.t + 4.5, x: o.x, z: o.z }; set(B, 'call', { cq: n }); away(w, B, o, 9); talk(w, b, why === '살인' ? ['악! 사람 죽었어요!', '사람이 쓰러졌어! 경찰 불러!'] : ['어머, 저 사람 봐!', '저, 저거 신고해야 돼', '봤어. 내가 다 봤어', '경찰 부를 거야!'], 'yell'); if (!o.bot) { w.note(o, `${b.n} 님이 보고 경찰에 전화하러 갑니다. 전화를 마치기 전에 막으면 신고가 안 들어갑니다.`, 'bad'); ping(w, o, 'notice'); } return 1;
+  const B = b.ai, n = C[o.id] = { b: b.id, o: o.id, ...statement(o, why), sec, lv, s: 0, u: w.t + 4.5, x: o.x, z: o.z }; set(B, 'call', { cq: n }); away(w, B, o, 9); talk(w, b, why === '살인' ? ['악! 사람이 쓰러졌어요!', '사람이 쓰러졌어! 경찰 불러!'] : ['어머, 저 사람 봐!', '저, 저거 신고해야 돼', '봤어. 내가 다 봤어', '경찰 부를 거야!'], 'yell'); if (!o.bot) { w.note(o, `${b.n} 님이 보고 경찰에 전화하러 갑니다. 전화를 마치기 전에 막으면 신고가 안 들어갑니다.`, 'bad'); ping(w, o, 'notice'); } return 1;
 }
 const hang = (w, B, how) => {
   const q = B.cq;
@@ -150,7 +151,8 @@ HOOK.witness = (w, c, why, sec, lv) => { // 경찰이 못 본 범죄: 주민은 
 function offer(w, q, c, why, sec, lv) {
   if (q.pg?.k === 'rcall' && q.pg.a !== c.id || q.q?.k === 'rep' && q.q.v !== c.id) return;
   if (q._wit?.id === c.id && (q.pg?.k === 'rcall' || w.t - q._wit.t < 14) && q._wit.lv > lv) return;
-  q._wit = { id: c.id, why, sec, lv, t: w.t, x: r2(c.x), z: r2(c.z) };
+  q._wit = { id: c.id, ...statement(c, why), sec, lv, t: w.t, x: r2(c.x), z: r2(c.z) };
+  why = q._wit.why;
   if (q.q?.k === 'rep' && q.q.v === c.id) q.q.t = `${c.n} 님: ${why}`;
   if (!LAW(q) || q.wt > 0 || q.gg && q.gg === c.gg || q._rpO?.[c.id] > w.t || c.hxb === q.id && w.t - (c.hxT ?? -99) < 20) return; (q._rpO ||= {})[c.id] = w.t + 60;
   if (why === '밀주 판매' && q._brB === w.t) return; // 방금 산 사람이 신고할 리는 없다

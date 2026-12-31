@@ -1,3 +1,4 @@
+import { violentCrime, mortal } from './justice.js';
 // 폭정: 시장이 세금과 법으로 괴롭히면 불만이 쌓인다. 수군거림 → 시청 앞 시위 → 암살 의뢰 → 내쫓는 투표. 시장은 어떻게 죽든 자리를 잃는다
 import { JOBS, LAWS, money, josa, zone, canUse } from './data.js';
 import { World, ACT, HOOK, rnd, pick, r2, num, spend } from './sim.js';
@@ -44,9 +45,9 @@ HOOK.topple = (w, v, by, how) => {
   const g = w.gv, H = plot(w), ty = mad(w), out = Object.keys(HARD).filter(k => w.laws[k]), tx = w.tax > 20, K = by && by !== v && !by.zb && w.chars.has(by.id) ? by : null, seen = K && !w.gov(K) && seenBy(w, K, ty);
   for (const k of JOBS.mayor.gear || []) delete v.inv[k]; v.j = 'citizen'; v.lj = w.t; w.elT = 20; for (const k of out) w.laws[k] = 0; w.cfU = 0; if (tx) w.tax = 10; if (g.t0) w.text = w.text.filter(t => g.t0.includes(t) || !cruel(t));
   const L = [out.length ? `없어진 법: ${out.map(k => LAWS[k].replace(/\..*$/, '')).join(', ')}.` : '', tx ? '세금은 10%로 돌아갑니다.' : ''].filter(Boolean).join(' '), tail = `${L ? ' ' + L : ''} 곧 새 시장을 뽑습니다.`;
-  if (ty && K) w.all(`${seen || w.gov(K) ? `${josa(K.n, '이')} ` : ''}폭정을 부리던 ${v.n} 시장을 암살했습니다!${tail}`.replace(/^폭정/, '누군가 폭정'), 'big'); else w.all(`${v.n} 시장이 ${K || !how ? '' : `${how} 때문에 `}쓰러져 자리에서 물러났습니다.${tail}`, 'big');
+  if (ty && K) w.all(`${seen || w.gov(K) ? `${josa(K.n, '이')} ` : ''}폭정을 부리던 ${v.n} 시장을 ${mortal(w, v) ? '공격해 끌어내렸습니다' : '암살했습니다'}!${tail}`.replace(/^폭정/, '누군가 폭정'), 'big'); else w.all(`${v.n} 시장이 ${K || !how ? '' : `${how} 때문에 `}쓰러져 자리에서 물러났습니다.${tail}`, 'big');
   if (!v.bot) w.note(v, ty && K ? '폭정 때문에 암살당해 시장 자리에서 쫓겨났습니다.' : '쓰러져서 시장 자리를 잃었습니다.', 'bad');
-  if (K && !w.gov(K)) { w._hh = [K.id, w.t, seen ? 0 : 1, ty ? 1 : 0, v.id]; if (seen) w.crime(K, ty ? '시장 암살' : '시장 살해', 220, 1); else if (ty) w.note(K, '본 사람이 없습니다. 아무도 당신인 줄 모릅니다.', 'good'); }
+  if (K && !w.gov(K)) { w._hh = [K.id, w.t, seen ? 0 : 1, ty ? 1 : 0, v.id]; if (seen) violentCrime(w, K, v, ty ? '시장 암살' : '시장 살해', 220, 1); else if (ty) w.note(K, '본 사람이 없습니다. 아무도 당신인 줄 모릅니다.', 'good'); }
   if (H) {
     g.ht = null; g.htN = r2(w.t + HTGAP); if (K && !w.gov(K)) { const m = Math.round(H.m * (HJ2(K) ? 1.5 : 1)); K.m += m; if (!K.bot) { w.note(K, `암살 의뢰 완료 +${money(m)}${HJ2(K) ? ` (${K.j === 'ninja' ? '닌자' : '청부업자'}라 절반을 더 받았습니다)` : ''}`, 'big'); ping(w, K, 'bigwin'); gain(w, K, 60); } for (const i of H.who) { const c = w.chars.get(i); if (c && c !== K) w.note(c, '다른 사람이 먼저 의뢰를 끝냈습니다.'); } } else { g.ht = H; drop(w, '시장이 의뢰와 상관없이 쓰러졌습니다.'); }
   }

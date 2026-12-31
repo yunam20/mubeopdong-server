@@ -1,7 +1,7 @@
 // 투기장 규칙: 다 같이 규칙을 고르고, 돈을 걸고, 싸운다. 이긴 사람은 걸린 돈을 받고 그만두거나 더 센 상대와 이어서 싸운다. 방장 쪽에서만 돈다
 import { PIT, LINES, money, josa, ugz } from './data.js';
 import { ACT, HOOK, World, rnd, pick, r2, num, nearSpot, spend, inRect, calmIn } from './sim.js';
-import { Brain } from './ai.js';
+import { Brain, onAssignment } from './ai.js';
 import { ping, gain, track, PROF } from './play3.js';
 import { DEAL } from './deal.js';
 export * from './arenadata.js'; import { ROOM, CX, CZ, SIDE, inRoom, RULES, HAB, HK, FOES, LADDER, SOLO, KEEP, HOUSE, HCAP, HTEN, BMAX, CANP, prizeOf } from './arenadata.js';
@@ -17,7 +17,7 @@ ACT.pitjoin = (w, c, st) => {
   const no = pitNo(w, c); if (no) return w.note(c, no, 'bad'); A.q.push(c.id); c._ps = Math.round(num(st, 0, 1000)); if (!w.pit) w.pitT = Math.min(w.pitT ?? 9, folk(w).some(o => o !== c) ? 4 : 1.5); w.note(c, w.pit ? '이번 경기가 끝나면 나갑니다. 투기장에서 기다리세요.' : '곧 시작합니다. 맨손으로 싸우고, 끝나면 체력은 들어가기 전으로 돌아갑니다.', 'good'); ping(w, c, 'notice');
 };
 const folk = w => [...w.chars.values()].filter(c => !c.bot && inRoom(c)); // 투기장 안의 사람들
-const idle = b => b.bot === 1 && b.ai && b.ko <= 0 && b.ja <= 0 && b.wt <= 0 && !b.pf && !b.zb && !b.tmp && !b.sg && !b.st && !b.ai.raidP && !b.ai.foe && !['raid', 'flee', 'chase', 'seize', 'pit', 'come', 'loot'].includes(b.ai.job);
+const idle = b => b.bot === 1 && b.ai && !onAssignment(b) && !b.vh && !b.rd && b.ko <= 0 && b.ja <= 0 && b.wt <= 0 && !b.pf && !b.zb && !b.tmp && !b.sg && !b.st && !b.ai.raidP && !b.ai.foe && !['raid', 'flee', 'chase', 'seize', 'pit', 'come', 'loot'].includes(b.ai.job);
 
 // ---------- 이길 확률과 배당 ---------- 점수는 tools/arena.mjs fit 으로 실제 규칙을 돌려 맞췄다
 export const RK = { kim: 16, oh: -24, park: 126, choi: -205, jang: 57, twin: -180, ma: 80, gi: 274, zo: -112 }, RLV = 107, RLK = { gi: 220, zo: 120 }, RM = { mon: { kim: 80, oh: 40, choi: 75, park: -75 }, duo: { oh: 40, choi: -30, park: -40 }, bat: { choi: 25, jang: -20 } }, RG = { fist: 1, bat: .8, duo: 1, last: .8, mon: 1 };

@@ -50,7 +50,7 @@ const waitT = s => s >= 60 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초`
 export function finish(w, c, k = 1) {
   if (HOOK.gigwin?.(w, c, k)) return;
   const J = JOBW[c.j], q = c.wk; if (!q) return; const m = Math.round(workPay(c, q.m) * k); c.m += m; if (!q.main) c.wn = Math.min(99, (c.wn || 0) + 1); c.wk = null; if (!q.main) rest(w, c); w.emit('snd', { to: c.id, n: 'cash', job: 1 }); w.note(c, `${q.v} +${money(m)}${!q.main && c.wn > 1 ? ` (${c.wn}번 연속)` : ''}`, 'good'); if (!q.main && c.wo && !J.ore && c.jx?.[c.j] > 0) w.note(c, `다음 일감은 ${waitT(Math.ceil(c.wkT - w.t))} 뒤에 들어옵니다.`); gain(w, c, 14); track(w, c, 'work'); HOOK.work?.(w, c); if (m > 0 && !J.cr) communityWork(w, c, q, HOOK);
-  if (J.cr && !q.f) w.crime(c, J.cr, 60); const R = Math.random();
+  if (J.cr && !q.f && !q.gig) w.crime(c, J.cr, 60); const R = Math.random();
   if (c.j === 'mayor') w.tr = Math.min(9000, w.tr + 80); if (c.j === 'scient') c.coin = Math.round(((c.coin || 0) + .012) * 1e4) / 1e4; if (c.j === 'addict' && !(c.hot > w.t)) c.hp = Math.min(100, c.hp + 25);
   if ((c.j === 'hobo' || c.j === 'hoboking') && R < .1) { const g = pick(['med', 'pick']); giveWare(c, g); w.note(c, `${{ med: '구급상자', pick: '락픽' }[g]}도 주웠습니다.`, 'good'); }
   if (c.j === 'pirate' && R < .1) { const v = 150 + Math.floor(rnd(200)); c.m += v; ping(w, c, 'win'); w.note(c, `묻혀 있던 상자 +${money(v)}`, 'big'); } if (c.j === 'gnome' && R < .07) { c.m += 200; ping(w, c, 'win'); w.note(c, '금화 항아리 +$200', 'big'); }
@@ -65,7 +65,7 @@ export function canWorkAt(w, c, q, r = 3.6) {
   if (!q) return false;
   const f = q.f && q.h && w.chars.get(q.f), e = q.e && w.ents.get(q.e), p = f || e || q;
   if (w.dist(c, p) > r) return false;
-  if (q.f && q.h) return !!f && f.ko <= 0 && Math.abs(c.y - f.y) < 2 && w.reach(c, f, 'spot');
+  if (q.f && q.h) return !!f && f.ko <= 0 && (q.f !== c.gig?.f || !(f.ja > 0 || f.il)) && Math.abs(c.y - f.y) < 2 && w.reach(c, f, 'spot');
   if (q.e) return !!e && Math.abs(c.y - e.y) < 2 && w.canTake(c, e);
   const y = Math.max(0, floorAt(q.x, q.z)), eye = c.y + eyeOf(c);
   return Math.abs(c.y - y) < 2 && (w.clear(c.x, eye, c.z, q.x, y + 1.05, q.z, 'spot', .2) || w.clear(c.x, eye, c.z, q.x, y + 1.8, q.z, 'spot', .2));

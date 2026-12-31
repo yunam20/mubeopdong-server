@@ -82,9 +82,14 @@ function resumeCase(w, q, file, away) {
   }
   return a;
 }
+HOOK.publicCases = w => {
+  const hidden = q => !q.acc && q.s !== 1 && !Object.keys(q.f).length && w._cs?.[q.i]?.hm && q.sp.filter(s => !w.chars.get(s.id)?.bot).length < 2;
+  return w.cs?.some(hidden) ? w.cs.map(q => hidden(q) ? { ...q, sp: [] } : q) : w.cs;
+};
 export function saveCaseWorld(w) {
   const s = w.save(), rows = {};
   for (const q of w.cs || []) if (!q.s && w._cs?.[q.i]?.vals) rows[q.i] = w._cs[q.i];
+  s.cs = w.cs;
   s.caseFile = { i: w._ci || 0, rows };
   return s;
 }
@@ -102,9 +107,19 @@ export function loadCaseWorld(w, s, people = []) {
 
 export function makeCase(w, cul, o) { // o: k 종류, n 곳, p 집, x, z, r 방, dr 문들, took, seen, glv
   w.cs ||= []; w._cs ||= {}; while (w.cs.length >= 4) { const old = w.cs.find(q => q.s) || w.cs[0]; close(w, old, 2, 1); delete w._cs[old.i]; w.cs = w.cs.filter(q => q !== old && q.i !== old.i); } const i = w._ci = Math.max(w._ci || 0, ...w.cs.map(q => q.i), 0) + 1, KS = KIND[o.k][1], N = cul.n, val = (c, k) => k === 'dirt' ? DIRT[c.j] || '흙' : trait(residentKey(c), k), tr = Object.fromEntries(KS.map(k => [k, val(cul, k)]));
-  const all = [...w.chars.values()].filter(c => c !== cul && c.bot === 1 && !w.gov(c) && c.j !== 'addict' && KS.some(k => val(c, k) !== tr[k])).sort(() => Math.random() - .5).map(c => [c, KS.filter(k => val(c, k) !== tr[k]).length]).sort((a, b) => a[1] - b[1]), near = [...all.slice(0, 6)].sort(() => Math.random() - .5).slice(0, 3), sp = [cul, ...near.map(q => q[0]), ...all.filter(q => !near.includes(q)).sort(() => Math.random() - .5).slice(0, 2).map(q => q[0])].sort(() => Math.random() - .5);
+  const all = [...w.chars.values()].filter(c => c !== cul && c.bot === 1 && (cul.bot || up(c) && !(cul.hya === c.id && w.t - cul.hyT < 5 && ['shoot', 'hit', 'slay'].includes(o.k))) && !w.gov(c) && c.j !== 'addict' && KS.some(k => val(c, k) !== tr[k])).sort(() => Math.random() - .5).map(c => [c, KS.filter(k => val(c, k) !== tr[k]).length]).sort((a, b) => a[1] - b[1]), near = [...all.slice(0, 6)].sort(() => Math.random() - .5).slice(0, 3), sp = [cul, ...near.map(q => q[0]), ...all.filter(q => !near.includes(q)).sort(() => Math.random() - .5).slice(0, 2).map(q => q[0])].sort(() => Math.random() - .5);
+  if (!cul.bot) {
+    const observer = HOOK.casewit?.(w, cul, o, sp);
+    const others = [...w.chars.values()].filter(c => c !== cul && c !== observer && !c.bot && !c.zb && !c.tmp && !c.goneT &&
+      up(c) && !(cul.hya === c.id && w.t - cul.hyT < 5) && !c.pf && !c.hin && !w.gov(c) && zone(c.z) === zone(o.z) && KS.some(k => val(c, k) !== tr[k]));
+    if (others.length) {
+      const slots = sp.filter(c => c.bot);
+      if (sp.length === 6) sp.splice(sp.indexOf(pick(slots)), 1);
+      sp.splice(Math.floor(rnd(sp.length + 1)), 0, pick(others));
+    }
+  }
   const S = { c: cul.id, n: N, tr, ents: [], hm: !cul.bot, vals: Object.fromEntries(sp.map(c => [c.id, Object.fromEntries(KS.map(k => [k, val(c, k)]))])), slip: pick(['item', 'wx', 'way', 'time']), said: {}, bot: 0, t: w.t }; w._cs[i] = S;
-  const q = { i, k: o.k, p: o.p || '', n: o.n, x: r2(o.x), z: r2(o.z), at: tod(w.ck), wx: w.wx === 'rain' ? '비' : w.wx === 'fog' ? '안개' : '맑음', took: (o.took || []).map(m => m === 'cash' ? '현금' : m === 'safe' ? '금고 속 돈' : GOODS[m]?.[0]).filter((v, a, l) => v && l.indexOf(v) === a).slice(0, 3), way: o.way || pick(['앞문', '창문', '옥상']), u: r2(w.t + 560), s: 0, sp: sp.map(c => ({ id: c.id, n: c.n, j: c.j, f: Object.fromEntries((c === cul && cul.bot !== 1 ? [] : [...KS].sort(() => Math.random() - .5).slice(0, 1 + (Math.random() < .4))).filter(k => k !== 'dirt' && k !== 'hand').map(k => [k, val(c, k)])), a: '', x: 0 })), f: {}, nc: 0, w: '' };
+  const q = { i, k: o.k, p: o.p || '', n: o.n, x: r2(o.x), z: r2(o.z), at: tod(w.ck), wx: w.wx === 'rain' ? '비' : w.wx === 'fog' ? '안개' : '맑음', took: (o.took || []).map(m => m === 'cash' ? '현금' : m === 'safe' ? '금고 속 돈' : GOODS[m]?.[0]).filter((v, a, l) => v && l.indexOf(v) === a).slice(0, 3), way: o.way || pick(['앞문', '창문', '옥상']), u: r2(w.t + 560), s: 0, sp: sp.map(c => ({ id: c.id, n: c.n, j: c.j, f: Object.fromEntries((!c.bot ? [] : [...KS].sort(() => Math.random() - .5).slice(0, 1 + (Math.random() < .4))).filter(k => k !== 'dirt' && k !== 'hand').map(k => [k, val(c, k)])), a: '', x: 0 })), f: {}, nc: 0, w: '' };
   let ks = KS.filter(k => !(k === 'smoke' && !tr.smoke) && !(k === 'print' && o.glv)); if (o.quiet) ks = ks.filter(k => k !== 'dirt'); if (o.only) ks = ks.filter(k => o.only.includes(k)); if (!cul.bot && ks.length > 3) ks = ks.sort(() => Math.random() - .5).slice(0, 4);
   const wt0 = [...w.chars.values()].filter(c => c.bot === 1 && !w.gov(c) && !sp.includes(c) && !zone(c.z)).sort((a, b) => D2(a, o.x, o.z) - D2(b, o.x, o.z))[0], wt = cul.bot ? wt0 : HOOK.casewit?.(w, cul, o, sp); if (wt && ks.length > 1) { S.w = wt.id; const k = pick(ks.filter(k => k !== 'print' && k !== 'blood') || ks); if (k) { S.wk = k; ks = ks.filter(j => j !== k); q.w = wt.n; } }
   ks.forEach((k, a) => { const p = tracePosition(w, o, place(w, o, k, a)); if (!p) return; const e = w.spawn('clue', r2(p[0]), r2(p[2] || 0), r2(p[1]), r2(rnd(6.28)), 0, { c: i, k, i: a + 1, m: k }); S.ents.push(e.id); }); q.nc = S.ents.length; w.cs = [...w.cs, q]; HOOK.casenew?.(w, q, cul);

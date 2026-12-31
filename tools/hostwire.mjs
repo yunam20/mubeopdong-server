@@ -1,3 +1,4 @@
+import { deliver } from './hostview.mjs';
 import { channel } from '../js/room-signal.js';
 import http from 'node:http'; import path from 'node:path'; import { gzip } from 'node:zlib'; import { promisify } from 'node:util'; import { readFile } from 'node:fs/promises'; import { createHash, randomBytes } from 'node:crypto'; import { networkInterfaces } from 'node:os';
 const zip = promisify(gzip), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.json': 'application/json' };
@@ -19,7 +20,29 @@ export function lanLink({ root, port, open, info, more = process.env.MAIN }) {
     s.on('data', b => { L.in += b.length; if (buf.length + b.length > 40000) return die(); buf = Buffer.concat([buf, b]); for (; ;) { if (buf.length < 2) return; const op = buf[0] & 15; let n = buf[1] & 127, o = 2; if (n === 127 || !(buf[1] & 128) || !(buf[0] & 128)) return die(); if (n === 126) { if (buf.length < 4) return; n = buf.readUInt16BE(2); o = 4; } if (n > 20000) return die(); if (buf.length < o + 4 + n) return; const now = Date.now(); bk = Math.min(200, bk + (now - bt) * .1); bt = now; if (--bk < 0) return die(); const m = buf.subarray(o, o + 4), d = Buffer.from(buf.subarray(o + 4, o + 4 + n)); for (let i = 0; i < n; i++) d[i] ^= m[i & 3]; buf = buf.subarray(o + 4 + n); if (op === 8) return die(); if (op === 9) s.write(frame(d.subarray(0, 125), 10)); if (op === 1) on(d.toString()); } });
     s.on('close', () => { clearTimeout(t); C.delete(me.peer); });
   });
-  Object.assign(L, { peers: () => [...C.values()].filter(c => c.presence), count: () => C.size, kick(p) { C.get(p)?.s.end(); C.delete(p); }, send(o) { cur = { ...cur, ...o }; if (!C.size) return; let f = null, all = null; for (const c of C.values()) { if (c.s.writableLength > 5e5) { c.full = 1; continue; } const b = c.full ? all ||= frame(JSON.stringify({ peer: SRV, m: cur })) : f ||= frame(JSON.stringify({ peer: SRV, m: o })); c.full = 0; L.out += b.length; c.s.write(b); } }, close: () => new Promise(f => { for (const c of C.values()) c.s.end(frame('', 8)); srv.close(f); srv.closeAllConnections?.(); setTimeout(f, 400); }),
+  Object.assign(L, { peers: () => [...C.values()].filter(c => c.presence), count: () => C.size, kick(p) { C.get(p)?.s.end(); C.delete(p); }, send(o, routes) {
+    if (o.k) cur = { k: o.k };
+    let shared = null;
+    const encode = m => frame(JSON.stringify({ peer: SRV, m }));
+    for (const c of C.values()) {
+      if (c.s.writableLength > 5e5) { c.full = 1; continue; }
+      const allowed = routes?.has(c.peer);
+      if (c.full === 1 && allowed) {
+        c.full = 2;
+        L.sb = L.dr = L.lf = null;
+        L.t = 0;
+        continue;
+      }
+      if (c.full && allowed && !o.g) continue;
+      let m = deliver(o, routes, c.peer);
+      if (c.full) m = allowed ? { ...cur, ...m } : cur;
+      c.full = 0;
+      if (!m) continue;
+      const b = m === o ? shared ||= encode(m) : encode(m);
+      L.out += b.length;
+      c.s.write(b);
+    }
+  }, close: () => new Promise(f => { for (const c of C.values()) c.s.end(frame('', 8)); srv.close(f); srv.closeAllConnections?.(); setTimeout(f, 400); }),
     start: host => new Promise((ok, no) => { srv.once('error', no); srv.listen(port, host, () => { srv.off('error', no); srv.on('error', () => { }); ok(srv.address().port); }); }) }); return L;
 }
 export const lanIps = () => Object.entries(networkInterfaces()).filter(([n]) => !/vethernet|virtual|vmware|vbox|wsl|docker|tailscale|zerotier/i.test(n)).flatMap(([, l]) => l).filter(l => l.family === 'IPv4' && !l.internal && !l.address.startsWith('169.254.')).map(l => l.address);

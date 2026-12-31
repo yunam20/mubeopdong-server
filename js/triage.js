@@ -1,6 +1,7 @@
-import { CLINIC_BEDS, DEN, zone, WEAPONS } from './data.js';
+import { resolveInjury } from './justice.js';
+import { CLINIC_BEDS, DEN, money, zone, WEAPONS } from './data.js';
 import { woundOf } from './hand.js';
-import { HOOK, clinicBase, hospFee, downT, r2 } from './sim.js';
+import { ACT, HOOK, clinicBase, hospFee, downT, r2 } from './sim.js';
 import { present, ready, remember, within } from './company.js';
 
 const wounds = new Map([
@@ -88,23 +89,32 @@ export function emergencyTime(w, v) {
   return `시한 ${left}초 · ${H.team ? '지원대' : '구조대'} ${s}초`;
 }
 
-function begin(w, v, { by = 0, how = '', hd = false }, alert) {
+function begin(w, v, { by = 0, how = '', hd = false, purse }, alert) {
   if (!eligible(w, v) || !(v.ko > 0) || critical(v) || w.chars.get(v.id) !== v) return false;
   const source = w.chars.get(by), cause = typeof how === 'string' && how.replace(/^(?:뒷덜미에 |(?:몰래 )?뒤에서 )/, ''), k = wounds.get(cause);
   if (!k || source?.zb || source?.tmp || source?.pf || source?.hin || source?.rg) return false;
   const watch = v.diary?.observedUntil > w.t || v.diary?.settled != null && v.diary.settled + 120 > w.t;
+  if (purse && (watch || !source || source.bot || source === v)) {
+    v.m += purse.d.v;
+    w.kill(purse);
+    purse = null;
+  }
   const local = HOOK.precinct?.(w, v.x, v.z);
   const risk = local?.heat >= 3 && !local.calmed && !local.active ? 4 : 0;
   const dist = Math.hypot(v.x - 22, v.z + 20), budget = support(w);
   const extra = (zone(v.z) ? 5 : 0) + risk - 3 * budget;
   const route = r2(w.t + 23 + Math.min(16, Math.round(dist / 7)) + extra), site = r2(w.t + 26 + extra);
   const grace = hd && k === 'shot' ? 32 : highRisk.has(cause) || how.startsWith('몰래 뒤에서 ') ? 36 : k === 'cut' || k === 'bone' ? 50 : 45;
-  remember(v, { critical: { by, how, t: w.t, until: w.t + grace, route, site, gap: 11 - 2 * budget, hold: 16 } });
+  remember(v, { critical: { by, how, x: r2(v.x), z: r2(v.z), t: w.t, until: w.t + grace, route, site, gap: 11 - 2 * budget, hold: 16 } });
   v.ko = grace;
   v.st = null;
   v._hb = [by, v.hxb && w.t - v.hxT < 90 ? v.hxb : 0];
   v._kt = w.t;
   v.hlp = { critical: 1, s: 1, w: k, p: watch ? 0 : Math.min(30, emergencyPay(v)), eta: route, ...(watch ? { watch: 1 } : {}) };
+  if (purse) {
+    purse.d = { v: purse.d.v, patient: v.id, a: 0 };
+    v.hlp.d = [purse.id];
+  }
   const load = schedule(w, true);
   if (!watch && clinicBase(w) && !w.lnk?.relief && (load >= 3 || emergencyPay(v) < hospFee(w))) HOOK.sig?.(w, 'shortage');
   alert(w, v);
@@ -116,7 +126,37 @@ function begin(w, v, { by = 0, how = '', hd = false }, alert) {
   return true;
 }
 
+function wallet(w, v) {
+  const e = w.ents.get(v?.hlp?.d?.[0]);
+  return e?.k === 'cash' && e.d.patient === v.id ? e : null;
+}
+
+function collect(w, v, e, owner) {
+  w.kill(e);
+  owner.m += e.d.v;
+  const { d, ...rest } = v.hlp;
+  v.hlp = rest;
+}
+
+ACT.purse = (w, c, id, steal) => {
+  const v = w.chars.get(id);
+  if (v?.hlp?.critical !== 1 || !present(w, c) || c.pg || c.bot || !within(w, c, v, 3)) return;
+  const e = wallet(w, v);
+  if (!e || !w.canTake(c, e) || Math.hypot(c.x - e.x, c.z - e.z) > 3 || Math.abs(c.y - e.y) > 2) return;
+  if (steal === 1) {
+    if (c.j !== 'thief' || v.hlp.watch || v.hlp.s !== 1) return;
+    collect(w, v, e, c);
+    w.note(c, `지갑을 훔쳤습니다. +${money(e.d.v)}`);
+    w.crime(c, '절도', 60);
+  } else {
+    collect(w, v, e, v);
+    w.note(c, `${v.n} 님의 지갑을 챙겨 드렸습니다.`, 'good');
+  }
+};
+
 function release(w, v) {
+  const e = wallet(w, v);
+  if (e) collect(w, v, e, v);
   for (const h of w.chars.values()) {
     if (h.q?.k === 'mcall' && h.q.v === v.id) h.q = null;
     if (h.pg?.a === v.id && ['msave', 'mpress', 'mstop'].includes(h.pg.k)) h.pg = null;
@@ -127,11 +167,45 @@ function release(w, v) {
     }
   }
 }
-function clear(w, v) {
+function clear(w, v, outcome) {
   release(w, v);
   const waiting = !critical(v).bed;
+  if (outcome !== 'death') resolveInjury(w, v, critical(v), outcome === 'saved' ? false : null, HOOK.news);
   remember(v, { critical: null });
   if (waiting) schedule(w);
+}
+
+export function rescuePlan(v) {
+  const q = critical(v);
+  if (!q || !v.hlp?.critical) return;
+  return [q.t, q.until, q.route, q.site, q.gap, q.hold, q.delayed || 0, q.help || 0, q.agreed || 0, +(q.violent || !!q.by && q.by !== v.id)];
+}
+
+export function resumePatient(w, v, plan) {
+  const H = v.hlp;
+  if (!H?.critical || critical(v)) return;
+  if (!eligible(w, v) || !(v.ko > 0) || !Number.isFinite(H.eta) || H.critical !== 1 && H.critical !== 2) {
+    release(w, v);
+    v.hlp = null;
+    v.ko = Math.max(0, Math.min(v.ko || 0, downT(w, v)));
+    return;
+  }
+  const valid = Array.isArray(plan) && plan.length === 10 && plan.every(Number.isFinite) &&
+    plan[0] <= w.t + .01 && plan[4] >= 1 && plan[4] <= 16 && plan[5] >= 0 && plan[5] <= 16;
+  const [t, until, route, site, gap, hold, delayed, help, agreed, violent] = valid ? plan :
+    [w.t, w.t + v.ko, H.eta, H.eta, 11 - 2 * support(w), 0, 1, 0, w.t, 0];
+  const bed = H.critical === 2 ? H.eta : 0;
+  const q = { t, until, route, site, gap, hold, delayed, agreed, violent, bed, by: 0, how: H.w, x: v.x, z: v.z };
+  if (help && help !== v.id && w.chars.has(help)) q.help = help;
+  v._kt = t;
+  remember(v, { critical: q });
+  if (bed || !H.by) return;
+  const d = w.chars.get(H.by);
+  if (d?.j === 'medic' && present(w, d)) {
+    const active = H.s === 2 && d.pg?.k === 'msave' && d.pg.a === v.id;
+    if (active || H.s === 1 && !d.bot) return;
+  }
+  v.hlp = { ...H, s: 1, by: 0, dn: '' };
 }
 
 export function creditPressure(w, v, h, seconds) {
@@ -146,7 +220,7 @@ export function creditPressure(w, v, h, seconds) {
 export function saved(w, v, H) {
   const q = critical(v);
   if (!q) return;
-  clear(w, v);
+  clear(w, v, 'saved');
   if (!H.watch) remember(v, { observedUntil: r2(w.t + 120) });
   v.gr = w.t + 8;
   v.w = 'hand';
@@ -233,9 +307,9 @@ function progress(w, v, dt, revive) {
     }
   }
   if (w.t >= q.until && !H.watch) {
-    clear(w, v);
+    clear(w, v, 'death');
     v.hlp = null;
-    HOOK.dieResident?.(w, v, { by: q.by, how: q.how });
+    HOOK.dieResident?.(w, v, { by: q.by, how: q.how, injury: q });
   }
   return true;
 }

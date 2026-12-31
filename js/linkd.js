@@ -3,7 +3,7 @@
 // c.lnk: dw 요즘 90초 안에 본 [쫓기는 사람 id], dh 노숙자 입을 막음 { u 언제까지, m: n 모른 척 | l 엉뚱한 데, x, z, n }, de 탈옥한 뒤 쫓기는 때까지, dc 내가 본 사건 { i, h 돈을 받음 }(범인은 방장만 안다), dk 내 사건을 본 사람 { i, w }
 // w.lnk.dn 신문에 난 돈 많은 사람 { i, n, u }
 import { attackVictim } from './react.js'; import './casino.js'; import './news.js'; import './hobocamp.js'; // 감쌀 것들을 먼저 읽는다. 늦게 읽히면 감싼 것이 덮인다
-import { JOBS, GJ, PROP, PROPS, zone, money, josa } from './data.js';
+import { JOBS, GJ, PROP, PROPS, WEAPONS, zone, money, josa } from './data.js';
 import { ACT, HOOK, rnd, pick, r2, nearChar, spend, inRect } from './sim.js';
 import { ping } from './play3.js'; import { ask, DEAL } from './deal.js'; import { openTalk, inView } from './gigs.js';
 import { on, offer, onceL, grant, mayHit, setL, upL, freeL } from './links.js';
@@ -102,21 +102,42 @@ ACT.dhush = (w, c, id) => {
 DEAL.dhsh = { yes(w, f, c, q) { if (!spend(w, c, q.m)) return w.note(f, `${c.n} 님에게 돈이 없습니다.`, 'bad'); f.m += q.m; (f._dpr ||= {})[c.id] = w.t + 300; if (f.lnk?.dc && culOf(w, f.lnk.dc) === c.id) setL(f, 'dc', { ...f.lnk.dc, h: 1 }); if (f.tip?.p === 'lndsee' || f.tip?.p === 'lndcas') f.tip = null; ping(w, f, 'cash'); w.note(f, `못 본 걸로 하기로 했습니다. +${money(q.m)}`, 'good'); w.note(c, `${f.n} 님이 입을 다물기로 했습니다. -${money(q.m)}`, 'good'); }, no(w, f, c) { w.note(c, `${f.n} 님이 거절했습니다.`, 'bad'); } };
 
 // ---------- 사건을 본 사람 ----------  사람이 저지른 일도 정말로 본 사람이 있으면 흔적 하나가 그 사람 입에 남는다
+function caseSight(c, b, w, scene) {
+  const seen = c._dws?.[b.id];
+  return seen?.some(d => {
+    if (scene.k === 'burg' && scene.p) {
+      const r = PROP[scene.p]?.r;
+      return d.k === 'theft' && w.t - d.t < 75 && r && inRect(r, d.x, d.z);
+    }
+    if (scene.k !== d.k || w.t - d.t >= (d.k === 'theft' ? 75 : 5)) return false;
+    return D(d, scene.x, scene.z) < (d.k === 'theft' ? 6 : 4);
+  });
+}
 { const o = HOOK.witness; HOOK.witness = (w, c, why, ...r) => {
   const x = o?.(w, c, why, ...r);
   if (c.bot || !upL(c) || zone(c.z)) return x;
-  const v = attackVictim(w, c, why);
+  const v = attackVictim(w, c, why) || why === '총기 발사' && c.hyT === w.t && w.chars.get(c.hya);
+  const k = /^(절도|금고 털기)$/.test(why) ? 'theft' : why === '총기 발사' ? 'shoot' : !v ? '' :
+    c.rd || c.vh ? 'hit' : WEAPONS[v.hwp || c.w]?.gun ? 'shoot' : 'slay';
+  if (!k) return x;
+  const point = v || c, spot = { k, t: w.t, x: point.x, z: point.z };
   for (const b of w.chars.values()) {
     if (b === c || b.zb || !upL(b) || w.gov(b) || w.dist(b, c) >= 16 || v && b !== v && !w.sees(b, v)) continue;
-    if (b.bot ? b.bot === 1 && w.sees(b, c) : inView(w, b, c, 18, .1, !v)) (c._dws ||= {})[b.id] = w.t;
+    if (b.bot ? b.bot === 1 && w.sees(b, c) : inView(w, b, c, 18, .1, !v)) {
+      const list = (c._dws ||= {})[b.id] ||= [];
+      const same = list.findIndex(d => d.k === k && D(d, point.x, point.z) < .5);
+      if (same >= 0) list.splice(same, 1);
+      list.push(spot);
+      if (list.length > 8) list.shift();
+    }
   }
   return x;
 }; }
 const mateOf = (w, b, c) => !!(b.gg && b.gg === c.gg) || b.hir?.[0] === c.id || (b.bot ? (HOOK.trust?.(w, c, b) || 0) > 45 || GJ(b.j) || ['thief', 'hitman', 'addict'].includes(b.j) : 0);
-HOOK.casewit = (w, c, o, sp) => { const L = Object.keys(c._dws || {}).filter(i => w.t - c._dws[i] < 75).map(i => w.chars.get(+i)).filter(b => b && b !== c && upL(b) && !w.gov(b) && !sp.includes(b) && !bum(b) && !mateOf(w, b, c)); return L.find(b => !b.bot) || L.sort((a, b) => D(a, o.x, o.z) - D(b, o.x, o.z))[0] || null; };
+HOOK.casewit = (w, c, o, sp) => { const L = all(w).filter(b => caseSight(c, b, w, o) && b !== c && upL(b) && !w.gov(b) && !sp.includes(b) && !bum(b) && !mateOf(w, b, c)); return L.find(b => !b.bot) || L.sort((a, b) => D(a, o.x, o.z) - D(b, o.x, o.z))[0] || null; };
 const culOf = (w, d) => w._cs?.[d.i]?.c, noWit = (w, i, by) => { w.cs = w.cs.map(q => q.i === i ? { ...q, w: '', ...(by ? { ws: by } : {}) } : q); };
 { const o = HOOK.casenew; HOOK.casenew = (w, q, c, ...r) => {
-  o?.(w, q, c, ...r); const S = w._cs?.[q.i]; if (!S?.hm) return; S.bw = all(w).some(b => bum(b) && (w.t - (c._dws?.[b.id] ?? -999) < 75 || sight(b, c.id, w, 40))) ? 1 : 0; const f = S.w && w.chars.get(S.w); if (!f) return; setL(c, 'dk', { i: q.i, w: f.id });
+  o?.(w, q, c, ...r); const S = w._cs?.[q.i]; if (!S?.hm) return; S.bw = all(w).some(b => bum(b) && caseSight(c, b, w, q)) ? 1 : 0; const f = S.w && w.chars.get(S.w); if (!f) return; setL(c, 'dk', { i: q.i, w: f.id });
   w.later(4, () => { if (w._cs?.[q.i]?.w === f.id) leak(w, c, `${f.n} 님이 봤습니다. 경찰에게 말하기 전에 찾아가 입을 막으세요.`); }); if (f.bot) return; setL(f, 'dc', { i: q.i }); const k = near(w, f, all(w).filter(b => w.cop(b) && upL(b))), m = `${q.n}에서 달아나는 ${c.n} 님을 봤습니다. 경찰에게 말하면 증거가 됩니다`; if (!k || !offer(w, f, { k: 'dcas', x: k.x, z: k.z, n: k.n, t: '범인을 봤습니다', s: m })) w.note(f, `${m}.`, 'big');
 }; }
 function tellCase(w, f, p) { // f 가 경찰 p 에게 말한다

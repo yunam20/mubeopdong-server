@@ -44,8 +44,8 @@ ACT.hdone = (w, c, q, round, mask) => {
 ACT.hbad = (w, c, n, round) => {
   const p = c.pg; if (!p?.h || p.at || round !== undefined && round !== p.s || w.t - (c.skT || -9) < .25) return; c.skT = w.t; p.bad = (p.bad || 0) + 1; const x = ['pick', 'pry', 'hdoor'].includes(p.k) ? doors[p.a] : p.k === 'hack' ? w.ents.get(p.a) : null, X = x || c;
   w.snd({ frod: 'squeak', lock: 'locked', code: 'beepno', pry: 'im_wood', dial: 'locked', pan: 'pop', mix: 'glass', ptplate: 'im_metal', ptcash: 'im_metal', ptrock: 'im_metal' }[p.h] || 'bad', X.x, X.z); HOOK.noise?.(w, c, { lock: 14, pry: 26, code: 8, dial: 10 }[p.h] || 4);
-  if (p.h === 'lock' && Math.random() < .22) { c.inv.pick--; if (!(c.inv.pick > 0)) { delete c.inv.pick; c.pg = null; return w.note(c, '락픽이 모두 부러졌습니다.', 'bad'); } w.note(c, `락픽이 부러졌습니다. ${c.inv.pick}개 남음`, 'bad'); }
-  if ((p.h === 'lock' || p.h === 'code' || p.h === 'pry') && Math.random() < .3) w.crime(c, p.k === 'hack' ? '키패드 해킹' : '무단 침입 시도', 70);
+  if (p.k !== 'gig' && p.h === 'lock' && Math.random() < .22) { c.inv.pick--; if (!(c.inv.pick > 0)) { delete c.inv.pick; c.pg = null; return w.note(c, '락픽이 모두 부러졌습니다.', 'bad'); } w.note(c, `락픽이 부러졌습니다. ${c.inv.pick}개 남음`, 'bad'); }
+  if (p.k !== 'gig' && (p.h === 'lock' || p.h === 'code' || p.h === 'pry') && Math.random() < .3) w.crime(c, p.k === 'hack' ? '키패드 해킹' : '무단 침입 시도', 70);
   if (p.h === 'dial' && p.bad >= 2) { HOOK.dialbad?.(w, c, p); } if (p.h === 'code' && n === 2) { c.pg = null; w.note(c, '키패드가 잠겼습니다. 조금 뒤에 다시 하세요.', 'bad'); if (p.k === 'hack') { w.alarm(w.ents.get(p.a)?.o, '키패드 비밀번호를 여러 번 틀렸습니다!'); w.snd('alarm', X.x, X.z); } }
   HOOK.hbad?.(w, c, p, n);
 };

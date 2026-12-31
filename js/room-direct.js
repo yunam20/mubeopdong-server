@@ -1,10 +1,11 @@
 // 이어지지 않은 사람은 far 표시가 붙고, 방장은 그 사람을 아직 없는 사람으로 친다. 줄이 끊기면 그 자리에서 계속 다시 잇는다.
+import { memberFrame } from './memberview.js';
+import { HOOK } from './sim.js';
 import { Link, Hub, canRtc, text, warm } from './rtc.js'; import { svPeer } from './room-address.js'; import { isSv, follow, patch, calm, packF, openF } from './hostrec.js'; import { spotOf, bossOf, feed, heard } from './net.js'; import { stamp } from './smooth.js';
 export { warm }; // 처음 하나를 만들 때 브라우저가 1초쯤 멈춘다. 놀다가 멈추지 않게 들어가는 중에 미리 한 번 만든다
 const now = () => performance.now(), J = JSON.stringify, ask = s => { try { return JSON.parse(s); } catch { } };
 const flat = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
 const open = async b => { const r = new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), l = []; let n = 0; for (; ;) { const { done, value: v } = await r.read(); if (done) break; if ((n += v.length) > 8e6) { r.cancel().catch(() => { }); throw new Error('너무 큼'); } l.push(v); } const z = new Uint8Array(n); let o = 0; for (const v of l) { z.set(v, o); o += v.length; } return z; }; // 풀면 터무니없이 커지는 것은 받지 않는다
-const slim = s => { for (const o of s.ch) if (o.bot) { delete o.am; delete o.inv; if (o.hu) o.hu = Math.round(o.hu); } return s; };
 export const RATE = { state: .1, quick: .025, all: 48, pos: 60, beat: 2000, dead: 9000 }; // 자리는 방장이 동네가 도는 만큼(1초 40번), 손님이 60번까지. 나머지 바뀐 것은 0.1초마다, 누가 뭘 눌렀으면 바로 다음 틱에. beat: 방장이 살아 있다는 표시
 
 export function directRoom(signal, code) {
@@ -51,9 +52,25 @@ export function directRoom(signal, code) {
   function beam(N, dt) { // 이어진 손님들에게 자리와 세상을 보낸다
     const ls = hub.list(), w = N.w; since += dt; if (!ls.length) { B = null; return; } const all = ++fn % RATE.all === 0 || ls.some(l => l.all); if (FM.size > 400) FM.clear(); const spots = [...w.chars.values()].map(c => spotOf(c, N.tw)), ts = stamp(N.tw), old = ls.some(l => !l.v); let f = packF(spots, FM, all, ts, 0, calm(w, fn)), f1 = ''; if (old) f1 = packF(spots, FO, all, ts, 1); else FO.clear(); if (w.mb || w.rit || w.sb) bs = w.mb ? 120 : 264; else if (bs > 0) bs--; const extra = bossOf(w, bs > 0 && fn % 2); f += extra; f1 += extra; // 보스가 있을 때는 예고를 같이 보낸다
     if (f.length > 1) for (const l of ls) if (l.fast(all ? 'F' : 'f', l.v ? f : f1)) l.all = 0; /* 옛 화면으로 들어온 손님(l.v 없음)에게는 옛 모양으로 */ due -= dt; if (N.hot) due = Math.min(due, RATE.quick - since); if (due > 1e-6 && !ls.some(l => l.need && l.jam < 16000) || busy) return;
-    N.hot = 0; due = RATE.state; soft = (soft + since); since = 0; const s = slim(w.save()); if (!B) { B = { c: new Map, e: new Map, o: {}, es: s.es }; ver = Math.random() * 4e9 >>> 0; num = 0; for (const l of ls) l.need = 1; } const d = follow(B, s, soft < .6); if (soft >= .6) soft = 0; num++;
-    const a = [], g = []; for (const l of ls) if (l.need ? l.jam < 16000 : l.jam < 96000) (l.need ? g : a).push([l, N.sq.get(l.peer) || 0]); else l.need = 1; const pk = (z, q) => { const b = new Uint8Array(z.length + 12); b.set(new Uint8Array(new Uint32Array([ver, num, q]).buffer)); b.set(z, 12); return b; }, n = num, v = ver; busy = true; // 밀린 사람은 쉬었다가 처음부터 다시 받는다
-    for (const [l] of g) l.need = 0; Promise.all([a.length ? flat(J(d)) : null, g.length ? flat(J(s)) : null]).then(([x, y]) => { if (v === ver && n === num) { for (const [l, q] of a) l.send('D', pk(x, q)); for (const [l, q] of g) l.send('G', pk(y, q)); } busy = false; }, e => { console.warn('세상 보내기', e); B = null; busy = false; });
+    N.hot = 0; due = RATE.state; soft = (soft + since); since = 0; const { snapshot: s, forPeer } = memberFrame(w, HOOK.handoffSeat, N.sq), es = B?.es; if (!B) { B = { c: new Map, e: new Map, o: {}, es: s.es }; ver = Math.random() * 4e9 >>> 0; num = 0; for (const l of ls) l.need = 1; } const d = follow(B, s, soft < .6); if (soft >= .6) soft = 0; num++;
+    const pending = [], shared = new Map();
+    for (const l of ls) {
+      if (l.jam >= (l.need ? 16000 : 96000)) { l.need = 1; continue; }
+      const full = !!l.need, body = forPeer(l.peer, l, full ? null : d, es);
+      if (!shared.has(body)) shared.set(body, flat(J(body)));
+      pending.push([l, full ? 'G' : 'D', N.sq.get(l.peer) || 0, shared.get(body)]);
+      l.need = 0;
+    }
+    const pk = (z, q) => { const b = new Uint8Array(z.length + 12); b.set(new Uint8Array(new Uint32Array([ver, num, q]).buffer)); b.set(z, 12); return b; }, n = num, v = ver; busy = true; // 밀린 사람은 쉬었다가 처음부터 다시 받는다
+    Promise.all(pending.map(p => p[3])).then(data => {
+      if (v === ver && n === num && mine.h && !gone) {
+        pending.forEach(([l, kind, q], i) => {
+          if (hub.L.get(l.peer) === l && l.near) l.send(kind, pk(data[i], q));
+          else l.need = 1;
+        });
+      }
+      busy = false;
+    }, e => { console.warn('세상 보내기', e); B = null; busy = false; });
   }
 
   // ---------- 살피기 ----------

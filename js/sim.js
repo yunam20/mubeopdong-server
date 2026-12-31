@@ -1,3 +1,4 @@
+import { violentCrime, charge } from './justice.js';
 import { bindResident } from './residents.js';
 // 게임 규칙. 방장(호스트)의 브라우저에서만 돌고, 다른 사람은 결과를 받아 그린다.
 import { PLACED, josa, ONEH, zone, DEN, BUILDINGS, landAt, SPAWN, ROOMS, SECRETS, floorAt, PROPS, PROP, SPOTS, JOBS, WEAPONS, ENTS, MAX_ENTS, GEAR, WARES, WARE, LAWS, SILLY_LAWS, CELLS, CLINIC_BEDS, JAIL_OUT, LINES, mnz, moonY, DAY_SECONDS, TRACKS, EMOTES, FURN, ORES, money, ugz, isz, pkv, rbk, canUse, cantUse, needXp, STOCKS, jrank } from './data.js';
@@ -105,7 +106,7 @@ export class World {
     const timers = [], drT = {};
     for (const [at, , key, args] of this.tm) if (key) timers.push([at, key, args]);
     this.dr.forEach((d, i) => { if (d.t || d.rl) drT[i] = [r2(d.t || 0), d.rl || 0]; });
-    return { timers, drT, srT: r2(this.srT), raidT: r2(this.raidT), swT: r2(this.swT), mbT: r2(this.mbT), isl: this.isl, vip: this.vip, vipT: this.vipT, iod: this.iod, esb: this.esb, gsh: this.gsh && ritPub(this.gsh), lnk: this.lnk, nj: this.nj, gnm: this.gnm, t: r2(this.t), ck: r2(this.ck), ch, en, dr: this.dr.map(d => d.o + d.l * 2).join(''), pr: this.pr, blocks: this.blocks, laws: this.laws, text: this.text, tax: this.tax, tr: Math.round(this.tr), sb: HOOK.saveSb?.(this) || null, sbc: this.sbc, ev: this.ev.slice(this.mb || this.rit || this.sb ? -44 : -16), es: this.es, ni: this.ni, vote: this.vote, lotto: this.lotto, tk: this.tk, pay: r2(this.pay), score: this.score, bots: this.bots, roster: this.roster, lives: this.lives, or: this.or, px: this.px, pit: this.pit, bd: this.bd, tkT: r2(this.tkT), whN: r2(this.whN), mp: this.mp, cin: this.cin, mx: this.mx, cas: this.cas, brw: this.brw, hs: this.hs, stash: this.stash, bm: this.bm, ar: this.ar, ag: this.ag, sp: this.sp, sh: this.sh, evt: this.evt, dark: r2(this.dark), ecl: this.ecl, fly: this.fly, dj: this.dj, wrk: this.wrk, mor: this.mor, rcb: this.rcb, tgt: this.tgt, bvT: r2(this.bvT), mfl: this.mfl, hst: this.hst, hcT: r2(this.hcT), ho: this.ho, bkr: this.bkr, ctr: this.ctr, vaultT: r2(this.vaultT), mb: this.mb, mbs: this.mbs, mbZ: r2(this.mbZ), mbW: this.mbW, gv: this.gv, cs: this.cs, hm: this.hm, fc: this.fc, pty: this.pty, yd: this.yd, sea: this.sea, rit: this.rit && ritPub(this.rit), rta: this.rta, amu: this.amu, nws: this.nws, kch: this.kch, fsh: this.fsh, aft: this.aft, arn: this.arn, gg2: this.gg2, shf: this.shf, pcb: this.pcb, skm: this.skm, hob: this.hob, lab: this.lab, rp: pub(this.rp) };
+    return { timers, drT, srT: r2(this.srT), raidT: r2(this.raidT), swT: r2(this.swT), mbT: r2(this.mbT), isl: this.isl, vip: this.vip, vipT: this.vipT, iod: this.iod, esb: this.esb, gsh: this.gsh && ritPub(this.gsh), lnk: this.lnk, nj: this.nj, gnm: this.gnm, t: r2(this.t), ck: r2(this.ck), ch, en, dr: this.dr.map(d => d.o + d.l * 2).join(''), pr: this.pr, blocks: this.blocks, laws: this.laws, text: this.text, tax: this.tax, tr: Math.round(this.tr), sb: HOOK.saveSb?.(this) || null, sbc: this.sbc, ev: this.ev.slice(this.mb || this.rit || this.sb ? -44 : -16), es: this.es, ni: this.ni, vote: this.vote, lotto: this.lotto, tk: this.tk, pay: r2(this.pay), score: this.score, bots: this.bots, roster: this.roster, lives: this.lives, or: this.or, px: this.px, pit: this.pit, bd: this.bd, tkT: r2(this.tkT), whN: r2(this.whN), mp: this.mp, cin: this.cin, mx: this.mx, cas: this.cas, brw: this.brw, hs: this.hs, stash: this.stash, bm: this.bm, ar: this.ar, ag: this.ag, sp: this.sp, sh: this.sh, evt: this.evt, dark: r2(this.dark), ecl: this.ecl, fly: this.fly, dj: this.dj, wrk: this.wrk, mor: this.mor, rcb: this.rcb, tgt: this.tgt, bvT: r2(this.bvT), mfl: this.mfl, hst: this.hst, hcT: r2(this.hcT), ho: this.ho, bkr: this.bkr, ctr: this.ctr, vaultT: r2(this.vaultT), mb: this.mb, mbs: this.mbs, mbZ: r2(this.mbZ), mbW: this.mbW, gv: this.gv, cs: HOOK.publicCases?.(this) ?? this.cs, hm: this.hm, fc: this.fc, pty: this.pty, yd: this.yd, sea: this.sea, rit: this.rit && ritPub(this.rit), rta: this.rta, amu: this.amu, nws: this.nws, kch: this.kch, fsh: this.fsh, aft: this.aft, arn: this.arn, gg2: this.gg2, shf: this.shf, pcb: this.pcb, skm: this.skm, hob: this.hob, lab: this.lab, rp: pub(this.rp) };
   }
   moonPrice() { return this.mp; }
   hidden(ax, ay, az, bx, by, bz) { // 연막에 가려졌나
@@ -342,7 +343,7 @@ export class World {
       if (!seen) return;
     }
     if (!seen) for (const w of this.chars.values()) if (w !== c && w.ko <= 0 && w.ja <= 0 && zone(w.z) === zone(c.z) && (this.cop(w) || armed(w)) && this.dist(w, c) < 16 && this.sees(w, c)) { seen = 1; break; }
-    if (!seen) return HOOK.witness?.(this, c, why, sec, lv); const prior = c.wr, was = stars(c), L = Math.max(was, lv); if (!was) c._gdk = 0; if (lv > 2) c._gdk = !/^(경찰|경비) 살해$/.test(why) || was > 2 && !c._gdk ? 0 : 1; if (lv >= was) c.wr = why; c.wl = L; c.wt = Math.max(was ? c.wt : 0, WSEC[lv]);
+    if (!seen) return HOOK.witness?.(this, c, why, sec, lv); const prior = c.wr, was = stars(c), L = Math.max(was, lv); if (!was) c._gdk = 0; if (lv > 2) c._gdk = !/^(경찰|경비) 살해$/.test(why) || was > 2 && !c._gdk ? 0 : 1; why = charge(c, why, HOOK.reportAt?.(c), lv >= was); if (lv >= was) c.wr = why; c.wl = L; c.wt = Math.max(was ? c.wt : 0, WSEC[lv]);
     if (!c.bot && !c.zb) {
       disturbance(this, c, lv, was, HOOK.news, HOOK);
       if (was && L === was && prior !== why && !(c._reasonT > this.t)) {
@@ -368,12 +369,14 @@ export class World {
   }
   knock(v, by, how, o = {}) {
     if (v.ko > 0 || this.forceLevel(by, v) < 2) return;
-    const L = stars(v), reason = v.wr, hin = v.hin, role = v.j; if (HOOK.downed?.(this, v, by, how, o)) return; v.koJ = role !== v.j ? role : ''; v.hp = 0; v.ko = downT(this, v); v.em = ''; v.pg = null; v.vh = ''; v.fw = 0; const mb = this.mb?.cr.includes(v.id), drop = v.pf || v.hin || mb ? 0 : v.bot ? this.botCash(v, by) : Math.floor(Math.min(v.m * .12, 600 + v.m * .01) * (1 - .3 * pkv(v, 'insure'))); if (drop > 4) { v.m -= drop; this.spawn('cash', v.x, v.y, v.z, rnd(6), 0, { v: drop, a: 1 }); }
+    const L = stars(v), reason = v.wr, hin = v.hin, role = v.j; if (HOOK.downed?.(this, v, by, how, o)) return; v.koJ = role !== v.j ? role : ''; v.hp = 0; v.ko = downT(this, v); v.em = ''; v.pg = null; v.vh = ''; v.fw = 0; const mb = this.mb?.cr.includes(v.id), drop = v.pf || v.hin || mb ? 0 : v.bot ? this.botCash(v, by) : Math.floor(Math.min(v.m * .12, 600 + v.m * .01) * (1 - .3 * pkv(v, 'insure')));
+    let purse;
+    if (drop > 4) { v.m -= drop; purse = this.spawn('cash', v.x, v.y, v.z, rnd(6), 0, { v: drop, a: 1 }); }
     this.emit('ko', { id: v.id, by: by ? by.id : 0, n: v.n, bn: by ? HOOK.hush?.(this, v, by) ? '누군가' : by.n : '', w: how, yw: r2(o.yw ?? (by ? Math.atan2(v.x - by.x, v.z - by.z) : 0)), f: r2(o.f ?? 2), hd: o.hd ? 1 : 0 });
     if (v.rg) HOOK.offRange?.(this, v);
     if (v.pf) return HOOK.pitko?.(this, v, by); if (!v.hin && !mb) this.dropGun(v, o.yw); 
     if (v.loot) { this.spawn('cash', v.x + .4, v.y, v.z, 0, 0, { v: v.loot }); v.loot = 0; } if (v.bagv) { this.spawn('loot', v.x + .5, v.y, v.z, rnd(6), 0, { v: v.bagv, ...(v.bagSrc ? { parts: v.bagSrc } : {}), ...HOOK.cargoSource?.(this, v) }); v.bagv = 0; v.bagSrc = null; this.all(`${v.n} 님이 메고 가던 돈 자루가 떨어졌습니다!`, 'bad'); } v.fs = null;
-    if (by && by !== v && !this.cop(by) && !by.zb) { if (armed(v) || this.cop(v)) { if (!by.hin) { const k = this.cop(v) ? '경찰 살해' : '경비 살해'; stars(by) > 1 ? this.crime(by, k, 220, 1) : this.crime(by, k, 120, 1); } } else if (!v.zb && v.j !== 'addict') this.crime(by, '살인', 140); }
+    if (by && by !== v && !this.cop(by) && !by.zb) { if (armed(v) || this.cop(v)) { if (!by.hin) { const k = this.cop(v) ? '경찰 살해' : '경비 살해'; violentCrime(this, by, v, k, stars(by) > 1 ? 220 : 120, 1); } } else if (!v.zb && v.j !== 'addict') violentCrime(this, by, v, '살인', 140); }
     if (L) {
       const source = by || o.blastBy;
       if (by && by !== v && this.cop(by)) { const f = [0, 60, 100, 250][L]; by.m += f; this.note(by, `수배자 제압 수당 ${money(f)}`, 'good'); }
@@ -384,7 +387,7 @@ export class World {
       this.unwant(v);
     }
     HOOK.calm?.(this, v);
-    if (this.lives?.enabled === 1 && v.bot === 1 && v.bi && v.ko > 0 && !hin && !mb) HOOK.critical?.(this, v, { by: by?.id || o.blastBy?.id || 0, how, hd: !!o.hd });
+    if (this.lives?.enabled === 1 && v.bot === 1 && v.bi && v.ko > 0 && !hin && !mb) HOOK.critical?.(this, v, { by: by?.id || o.blastBy?.id || 0, how, hd: !!o.hd, purse });
   }
   // 쓰러지면 들고 있던 무기를 놓친다. 바닥에 구르다 곧 사라지고 아무도 못 줍는다
   dropGun(v, yw = v.yw + Math.PI) {
@@ -671,7 +674,7 @@ export const ACT = {
     while (c.und?.length) { const [id, t] = c.und.pop(), e = w.ents.get(id); if (e?.o !== c.id) continue; const p = ENTS[e.k].price || 0, b = Math.round(p * (w.t - t < 30 ? 1 : .5)) + (e.d.c || 0); w.kill(e); c.m += b; w.snd('placem', e.x, e.z); return w.note(c, `${ENTS[e.k].n} 되돌림 +${money(b)}`); } w.note(c, '되돌릴 물건이 없습니다.'); },
   text(w, c, id, t) { const e = w.ents.get(id); if (e?.o === c.id && ENTS[e.k].text) e.d.tx = clean(t, 24) || '간판'; },
   take(w, c, id) { // 떨어진 돈, 프린터의 현금
-    const e = nearEnt(w, c, id); if (!e || !w.canTake(c, e)) return; if (e.k === 'cash') { c.m += e.d.v; w.note(c, `${money(e.d.v)} 주움`, 'good'); w.emit('snd', { n: 'cash', to: c.id }); w.kill(e); return; }
+    const e = nearEnt(w, c, id); if (!e || !w.canTake(c, e)) return; if (e.k === 'cash') { if (e.d.patient) return; c.m += e.d.v; w.note(c, `${money(e.d.v)} 주움`, 'good'); w.emit('snd', { n: 'cash', to: c.id }); w.kill(e); return; }
     if (e.k === 'wdrop') { if (e.d.g) return; const k = e.d.w, had = c.inv[k]; if (!WEAPONS[k]) return w.kill(e); if (!c.zb && !canUse(c.j, k)) return w.note(c, cantUse(c.j, k), 'bad'); w.kill(e); if (!had) c.inv[k] = e.d.j ? 2 : 1; if (WEAPONS[k].gun) c.am[k] = (c.am[k] || 0) + (e.d.a || 0); w.snd(had ? 'reload' : 'grabg', c.x, c.z); if (!had && !c.bagv && !c.pf && (c.w === 'hand' || c.bot)) c.w = k; w.note(c, had ? `${WEAPONS[k].n} 탄약 ${e.d.a || 0}발 챙김` : `${WEAPONS[k].n} 주움`, 'good'); if (!c.bot) w.emit('sel', { to: c.id }); return; }
     if (e.k === 'loot') { const v = e.d.v; w.kill(e); w.snd('place', c.x, c.z); if (w.gov(c)) { const f = Math.round(v * .25); c.m += f; returnBag(w, v, v - f, e.d.parts); w.note(c, `돈 자루를 시청에 돌려줬습니다. 수당 ${money(f)}`, 'good'); return; } if (!c.bagv) c.bagSrc = null; c.bagv = (c.bagv || 0) + v; for (const [tag, part] of e.d.parts || []) HOOK.bagged?.(w, c, tag, part); c.w = 'hand'; w.note(c, `돈 자루 ${money(v)}. 지하 암시장에서 바꾸세요. 경찰이 자루를 보면 바로 수배됩니다.`, 'big'); w.crime(c, '훔친 돈 자루', 120); return; }
     if (c.gg && e.o !== c.id && w.chars.get(e.o)?.gg === c.gg) return w.note(c, '같은 갱단 물건입니다.', 'bad'); if (ENTS[e.k].pr && e.d.c) { const v = e.d.c; e.d.c = 0; c.m += v; w.emit('snd', { n: 'cash', to: c.id }); w.note(c, `프린터에서 ${money(v)}`, 'good'); if (e.o !== c.id) { w.crime(c, '절도', 90); w.alarm(e.o, '누가 프린터에서 돈을 꺼내 갔습니다!'); if (c.bot) c.loot = (c.loot || 0) + v; } }

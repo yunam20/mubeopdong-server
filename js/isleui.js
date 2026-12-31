@@ -1,6 +1,6 @@
 // 교도소 섬(화면): 바라보는 것마다 할 수 있는 일, 왼쪽 위 상자, 갈 곳 표시, 지도, 치트 단추
 import { goal } from './islefol.js'; import { isz, zone, money, BUILDINGS, josa } from './data.js'; import { h, kbd } from './dom.js'; import { doors } from './world.js';
-import * as I from './isledata.js'; import { GOODS, good, wtOf, busyAt, DR, canOut } from './isle.js'; import { FARE, ROW, cheatIsle } from './islesea.js'; import { canSlip, locked } from './isle2.js'; import { canFire, need, team } from './isle3.js'; import { JOBD } from './isleduty.js'; import { dutyAim, dutyCtx, dutyBox, dutyMark, dutyTown } from './isledutyui.js';
+import * as I from './isledata.js'; import { GOODS, good, wtOf, busyAt, workTarget, DR, canOut } from './isle.js'; import { FARE, ROW, cheatIsle } from './islesea.js'; import { canSlip, locked } from './isle2.js'; import { canFire, need, team } from './isle3.js'; import { JOBD } from './isleduty.js'; import { dutyAim, dutyCtx, dutyBox, dutyMark, dutyTown } from './isledutyui.js';
 import { LOAD_TOLERANCE } from './isleload.js';
 const D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), sec = t => Math.max(0, Math.ceil(t)), NF = { '조달꾼': 'dealer', '빨래방 노인': 'oldman', '주방장': 'cook', '빚진 교도관': 'debt', '교도소장': 'warden' }, HD = '짐배';
 const boatman = w => { const f = [...w.ents.values()].find(e => e.k === 'ifer' && !e.d.pr); return f || null; }, held = w => [...w.chars.values()].filter(c => c.il && !c.il.es), side = (e, a, b) => { const c = Math.cos(e.yw), s = Math.sin(e.yw); return [e.x + a * c + b * s, e.z + b * c - a * s]; };
@@ -15,7 +15,8 @@ export function isleAim(w, me, b, dir, eye, t) {
   for (const f of EXT.aim) f(w, me, b, go, 1); for (const c of w.chars.values()) { if (c === me || c.ko > 0 || !isz(c.z) || c.ib) continue; const y = c.y + (c.em === 'sit' ? .9 : 1.2); if (q) { const k = NF[c.n]; if (k && c.lk) go({ k: 'folk', c, f: k }, c.x, y, c.z, 3.3); else if (c.il && !c.il.so || c.lk === 'pris') go({ k: 'mate', c }, c.x, y, c.z, 2.8); } else if (c.lk === 'pguard' && v && !v.ck && D2(c, 4.2, 573.1) < 2.5) go({ k: 'gate', c }, c.x, y, c.z, 3); else if (c.il && v && I.inI(I.VISITO, b.x, b.z, .3)) go({ k: 'glass', c }, c.x, y, c.z, 4.4, .05, 0); }
   if (q && !q.so) {
     doors.forEach((d, i) => { if (isz(d.z) && !w.dr[i].o && D2(b, d.x, d.z) < 3) go({ k: 'idoor', i }, d.x, 1.2, d.z, 2.8, 0, 0); });
-    for (const k in I.WORKS) I.WORKS[k].at.forEach((p, i) => go({ k: 'work', w: k, i }, p[0] - Math.sin(p[2]) * .9, .95, p[1] - Math.cos(p[2]) * .9, 2.6)); for (const [k, p] of Object.entries(I.TAKE)) go({ k: 'take', i: k }, p[0], 1, p[1], 2.1, .02);
+    for (const k in I.WORKS) I.WORKS[k].at.forEach((p, i) => go({ k: 'work', w: k, i }, ...workTarget(p), 2.6, D2(b, ...p) <= 2 ? 0 : -.2));
+    for (const [k, p] of Object.entries(I.TAKE)) go({ k: 'take', i: k }, p[0], 1, p[1], 2.1, .02);
     I.LANES.forEach((p, i) => go({ k: 'lane', i }, p[0], 1.3, p[1] + .9, 2.8)); if (b.x < -12) go({ k: 'serve' }, -12.2, 1.1, Math.max(616.4, Math.min(621.6, b.z)), 2); { const c = I.CELLN[q.c]; go({ k: 'bunk' }, c.side < 0 ? c.x0 + .8 : c.x1 - .8, .7, c.z0 + 1.9, 2.6); const p = I.hideP(q.c)[1]; if (q.it || q.sh || q.pt) go({ k: 'toil' }, p[0], .6, p[1], 2.3); }
     go({ k: 'ledger' }, 18.2, 1.05, 582.5, 2.1); if (I.packsHere(w)) for (const i of [0, 1, 2]) go({ k: 'crate', i }, I.PACK[i][0], .7, I.PACK[i][1], 2.6, .03);
     const S = w.isl, T = S?.rt, near = (p, r) => D2(b, p[0], p[1]) < r, at = (k, p, y = 1, r = 2.6, z = 0, o = {}) => near(p, r) && go({ k, ...o }, p[0], y, p[1] + z, r + 1, .06, 0);
@@ -26,7 +27,17 @@ export function isleAim(w, me, b, dir, eye, t) {
   dutyAim(w, me, b, go);
   if (!q && !me.ig) { const f = boatman(w); if (D2(b, ...I.FERRY.isle) < 6.5) go({ k: 'back', e: f?.d.a && !f.d.g ? f : null }, ...(f?.d.a && !f.d.g ? [f.x, 1, f.z] : [I.FERRY.isle[0], 1, I.FERRY.isle[1]]), 6, .05, 0); }
   if (me.fl & 32 || b.swim || q?.es) for (const e of w.ents.values()) if (e.k === 'idgy' && D2(e, b.x, b.z) < 4.2) go({ k: 'climb', e }, e.x, e.y + .4, e.z, 4.2, .3, 0);
-  if (!L.length) return q && w.isl?.rt && !w.isl.rt.sf && !q.es && !q.so ? { isl: { k: 'join' } } : q?.it === 'uni' && !q.so ? { isl: { k: 'uni' } } : null; L.sort((p, q) => q[0] - p[0]); return { isl: L[0][1] };
+  if (!L.length) return q && w.isl?.rt && !w.isl.rt.sf && !q.es && !q.so ? { isl: { k: 'join' } } : q?.it === 'uni' && !q.so ? { isl: { k: 'uni' } } : null;
+  L.sort((p, q) => q[0] - p[0]);
+  const top = L[0][1];
+  if (top.k === 'crate' && w.isl?.p === 1 && q.wk < I.CUT.work) {
+    const work = L.find(([, o]) => o.k === 'work' && o.w === 'load' && D2(b, ...I.WORKS.load.at[o.i]) <= 2)?.[1];
+    if (work && !busyAt(w, me, work.w, work.i)) {
+      if (!top.i || q.cl & 1 || !w.isl.bx[top.i] && q.it !== 'board') return { isl: work };
+      top.work = work;
+    }
+  }
+  return { isl: top };
 }
 export function isleCtx(t, X, add) {
   const { w, me, ui, act, free } = X, o = t.isl, S = w.isl, q = me.il, R = (n, d = '') => ({ n, d }), k = o.k; if (!o) return null;
@@ -51,7 +62,11 @@ export function isleCtx(t, X, add) {
   if (k === 'bunk') return bunk(w, me, S, q, act, add, R); if (k === 'toil') { const n = q.sh || q.pt; if (n && q.hs !== 1) add('E', '숨긴 것 여기로 옮기기', () => act('ihide', 1)); else if (q.it || q.sh) add('E', q.sh ? `${I.ITEMS[q.sh].n} ${q.it ? '바꿔 들기' : '꺼내기'}` : `${I.ITEMS[q.it].n} 숨기기`, () => act('istash', 1)); return R('변기 뒤', q.hs === 1 && n ? hidT(q) : '벽 틈에 물건을 숨길 수 있습니다'); }
   const nxt = nextK(o, X, add, R, S, q); if (nxt !== undefined) return nxt;
   if (k === 'ledger') { if (q.kb > w.t) return R('입항 장부', `${HD}는 ${sec(q.kb - w.t)}초 뒤에 닿습니다`); add('E', '훔쳐보기', () => act('iledger')); return R('입항 장부', '오늘 짐배가 언제 닿는지 적혀 있습니다'); }
-  if (k === 'crate') return crate(w, me, S, q, o.i, act, add, R); if (k === 'uni') { add('Z', '간수 옷 걸치기', () => act('iwear')); return R('간수 옷', '50초 동안 가까이만 안 가면 모릅니다'); } return null;
+  if (k === 'crate') {
+    if (o.work) add('F', I.WORKS.load.v, () => act('iwork', 'load', o.work.i));
+    return crate(w, me, S, q, o.i, act, add, R);
+  }
+  if (k === 'uni') { add('Z', '간수 옷 걸치기', () => act('iwear')); return R('간수 옷', '50초 동안 가까이만 안 가면 모릅니다'); } return null;
 }
 const PARTN = q => [q.pt & 1 ? '이불 줄' : '', q.pt & 2 ? '접은 뗏목' : '', q.sh ? I.ITEMS[q.sh].n : ''].filter(Boolean).join(', '), hidT = q => `숨긴 것: ${PARTN(q)}`;
 function bunk(w, me, S, q, act, add, R) { // 내 침대: 눕기, 만들기, 숨기기, 빠져나가기

@@ -56,11 +56,11 @@ G('hitman',
   { id: 'rival', n: '먼저 온 사람', lv: 3, s: [{ k: 'talk', at: 'poi', p: 'r', who: ['다른 청부업자'], look: 'hitman', say: '이 구역은 내가 먼저 받았어. 반씩 나누든가, 여기서 끝을 보든가.', o: [['반씩 나누자', { go: 'half' }], ['끝을 보지', { go: 'duel' }], ['가위바위보로 정하자', { go: pick(['half', 'duel']), say: '...프로답지 못하군' }]] }, { k: 'fight', id: 'duel', x: 1, p: 'r', hp: 120, dm: 11, wp: ['dagger', 'machete'], cry: ['선택은 네가 했다', '깔끔하게 끝내지'], go: 'end' }, { k: 'do', id: 'half', x: 1, p: 'r', v: '구역 나누기', d: 1.6, sn: 'paper', line: ['큰길 건너는 네 거다. 넘어오지 마'], go: 'end' }], end: [] });
 
 // ---------- 가게 손님: 값을 두고 이야기한다. 단골은 더 자주, 더 후하게 산다 ----------
-{ const settle = DEAL.sell.yes; DEAL.sell.yes = (w, c, b, q) => {
-  const error = saleIssue(w, c, b, q);
+{ const settle = DEAL.sell.yes; DEAL.sell.yes = (w, c, b, q, resume) => {
+  const error = saleIssue(w, c, b, q, resume?.offer);
   if (error) return w.note(c, error, 'bad');
   const W = WARES[c.j][q.it], t = HOOK.trust?.(w, c, b) || 0;
-  let v = q.m, n = 0;
+  let v = resume?.offer ?? q.m, n = resume?.round ?? 0;
   b.ai.job = 'wait'; b.ai.vis = { t: c.id, order: q }; b.ai.wait = 2;
   const end = () => {
     if (b.ai?.vis?.order !== q) return;
@@ -96,8 +96,9 @@ G('hitman',
     ].filter(Boolean), 1);
     c._t.order = q;
     c._t.offer = v;
+    c._t.round = n;
   };
   const name = W.n + (q.c > 1 ? ` ${q.c}개` : '');
-  show(b.diary?.shops?.some(r => r.id === c.id && r.it === q.it) ? `${name} 또 사러 왔어요. ${money(v)} 맞죠?` : `${name}, ${money(v)}에 되나요?`);
+  show(resume ? `아까 말씀드린 ${name}, ${money(v)}에 파실 거죠?` : b.diary?.shops?.some(r => r.id === c.id && r.it === q.it) ? `${name} 또 사러 왔어요. ${money(v)} 맞죠?` : `${name}, ${money(v)}에 되나요?`);
 }; }
 void DONE; void up; void inView; void persuade; void priceK; void WEAPONS; void ACT;

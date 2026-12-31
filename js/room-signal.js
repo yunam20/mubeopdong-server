@@ -28,6 +28,7 @@ export function channel({ url = ROOMS, code, list = '', requireOpen = false, joi
   }
   function close() {
     stopped = true;
+    if (!joined) reject?.(new Error('cancelled'));
     api.on = false;
     clearTimeout(retry);
     clearTimeout(limit);
@@ -84,7 +85,8 @@ export function channel({ url = ROOMS, code, list = '', requireOpen = false, joi
       if (Date.now() - last > (api.on ? 60000 : 15000)) ws?.close();
       else if (api.on) write('ping');
     }, 20000);
-    open();
+    try { open(); }
+    catch (e) { reject(e); close(); }
     return ready;
   }
   return api;
@@ -172,6 +174,12 @@ export async function signalRoom(code, options = {}) {
   };
   const timer = setInterval(flush, 100);
   globalThis.addEventListener?.('pagehide', leave);
-  try { await conn.start(); } catch (e) { leave(); throw e; }
+  const signal = options.signal;
+  try {
+    if (signal?.aborted) throw new Error('cancelled');
+    signal?.addEventListener('abort', leave, { once: true });
+    await conn.start();
+  } catch (e) { leave(); throw e; }
+  finally { signal?.removeEventListener('abort', leave); }
   return api;
 }

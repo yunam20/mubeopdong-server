@@ -1,3 +1,4 @@
+import { resolveInjury } from './justice.js';
 import { BOTS, JOBS } from './data.js';
 import { HOOK, r2 } from './sim.js';
 import { on, setL } from './links.js';
@@ -58,13 +59,14 @@ function delay(w, c) {
   return (short ? 90 : 160) + c.bi % 5 * 7 + Math.min(240, prior * 80);
 }
 
-export function dieResident(w, c, { by, how } = {}) {
+export function dieResident(w, c, { by, how, injury } = {}) {
   const l = w.lives;
   if (l?.enabled !== 1 || !c || w.chars.get(c.id) !== c || c.bot !== 1 || !c.bi || c.zb || c.tmp || !BOTS[c.bi - 1] ||
       !(c.ko > 0) || c.ja > 0 || c.il || c.pf || c.hin || c.goneT || l.vacancies?.some(q => q.bi === c.bi)) return false;
-  const r = { id: c.id, bi: c.bi, n: c.n, j: c.koJ || c.j, at: r2(w.t), k: cause(c, by, how), area: placeName(c.x, c.z) };
+  const r = { id: c.id, bi: c.bi, n: c.n, j: c.koJ || c.j, at: r2(w.t), k: injury?.violent ? 'violence' : cause(c, by, how), area: Number.isFinite(injury?.x) && Number.isFinite(injury.z) ? placeName(injury.x, injury.z) : placeName(c.x, c.z) };
   const v = { bi: c.bi, id: c.id, u: r2(w.t + delay(w, c)) };
   w.lives = { ...l, records: [r, ...l.records].slice(0, 24), vacancies: [...l.vacancies, v] };
+  resolveInjury(w, c, injury, true, HOOK.news);
   HOOK.sig(w, 'deceased', { c, r });
   part(w, c);
   w.removeChar(c);

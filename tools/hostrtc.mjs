@@ -9,7 +9,7 @@ export function rtcLink({ dir, me, mail, log = () => { }, list = browsers(), sta
   const tok = randomBytes(24).toString('hex'), prof = path.join(dir, 'bridge'), N = new Map, C = new Map, L = { gap: .025, rate: .1, out: 0, in: 0, on: false, ms: 0 }; let ws = null, ch = null, stop = false, tries = 0, up0 = 0, tm = null, said = 0;
   const wipe = () => { try { fs.rmSync(prof, { recursive: true, force: true, maxRetries: 3 }); } catch { } }, tell = o => { if (ws && !ws.destroyed) { const b = frame(JSON.stringify(o)); L.out += b.length; ws.write(b); } };
   const HTML = `<!DOCTYPE html><meta charset="utf-8"><title>무법동 서버 다리</title><script type="module" src="hostpage.js"></script>`, CSP = "default-src 'none'; script-src 'self'; connect-src 'self' ws://127.0.0.1:*";
-  const srv = http.createServer((q, r) => { const f = { [`/${tok}/`]: 0, [`/${tok}/hostpage.js`]: path.join(HERE, 'hostpage.js'), [`/${tok}/rtc.js`]: path.join(HERE, '../js/rtc.js') }[q.url]; if (f === undefined || q.method !== 'GET') { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': f ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8', 'content-security-policy': CSP, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }); r.end(f ? fs.readFileSync(f) : HTML); });
+  const srv = http.createServer((q, r) => { const f = { [`/${tok}/`]: 0, [`/${tok}/hostpage.js`]: path.join(HERE, 'hostpage.js'), [`/${tok}/memberview.js`]: path.join(HERE, '../js/memberview.js'), [`/${tok}/rtc.js`]: path.join(HERE, '../js/rtc.js') }[q.url]; if (f === undefined || q.method !== 'GET') { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': f ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8', 'content-security-policy': CSP, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }); r.end(f ? fs.readFileSync(f) : HTML); });
   srv.on('upgrade', (q, s) => {
     s.on('error', () => { }); if (q.url !== `/${tok}/ws` || q.headers.origin !== `http://127.0.0.1:${srv.address().port}` || !q.headers['sec-websocket-key']) return s.destroy(); s.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + createHash('sha1').update(q.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64') + '\r\n\r\n'); s.setNoDelay(true);
     ws?.destroy(); ws = s; N.clear(); L.on = true; up0 = Date.now(); if (!said) log('멀리 있는 손님을 받을 준비가 됐습니다.'); said = 1; let buf = Buffer.alloc(0), acc = [];
@@ -17,7 +17,7 @@ export function rtcLink({ dir, me, mail, log = () => { }, list = browsers(), sta
     s.on('close', () => { if (ws !== s) return; ws = null; L.on = false; N.clear(); });
   });
   function take(t) { // 다리가 전한 것. 손님이 쓴 글이 그대로 들어 있으므로 크기와 모양을 다시 본다
-    let m; try { m = JSON.parse(t); } catch { return; } if (!okP(m?.p)) return; const p = m.p; if (m.t === 'a') return void mail.answer(p, door ? door.dress(m.s) : m.s); if (m.t === 'u') { if (!m.n) N.delete(p); else { const q = N.get(p); if (q) q.ms = m.ms; else if (N.size < 60) N.set(p, { peer: p, ms: m.ms, presence: {} }); const c = C.get(p); if (c) c.met = 1; } return; }
+    let m; try { m = JSON.parse(t); } catch { return; } if (!okP(m?.p)) return; const p = m.p; if (m.t === 'a') return void mail.answer(p, door ? door.dress(m.s) : m.s); if (m.t === 'u') { if (!m.n) N.delete(p); else { const q = N.get(p); if (q) q.ms = m.ms; else if (N.size < 60) N.set(p, { peer: p, lane: m.lane, ms: m.ms, presence: {} }); const c = C.get(p); if (c) c.met = 1; } return; }
     const q = N.get(p); if (m.t !== 'm' || !q || typeof m.d !== 'string') return; let d; try { d = JSON.parse(m.d); } catch { return; } if (m.k === 'p') { if (m.d.length <= 200 && Array.isArray(d)) q.presence = { ...q.presence, p: d }; } else if (!d || typeof d !== 'object' || Array.isArray(d)) return; else if (m.k === 'a') { if (m.d.length <= 10000) q.presence = { ...q.presence, a: d }; } else if (m.k === 'n' && m.d.length <= 200 && typeof d.n === 'string') q.presence = { ...q.presence, n: d.n, c: d.c, b: d.b };
   }
   function open() { // 부모(서버)가 어떻게 죽든 관(pipe)이 끊기면 브라우저가 스스로 꺼진다
@@ -28,7 +28,11 @@ export function rtcLink({ dir, me, mail, log = () => { }, list = browsers(), sta
   mail.inbox = (p, s) => { if (!okP(p) || !s || s.t !== me || !L.on) return; const c = C.get(p); if (!c) { if (C.size > 200) C.clear(); C.set(p, { at: Date.now(), met: 0 }); } tell({ t: 'o', p, s }); };
   return Object.assign(L, { at: tok,
     near: p => N.get(p)?.presence.n !== undefined, peers: () => [...N.values()].filter(q => q.presence.n !== undefined), count: () => N.size, get pid() { return ch?.pid; }, avg: () => N.size ? Math.round([...N.values()].reduce((s, q) => s + q.ms, 0) / N.size) : 0,
-    kick(p) { N.delete(p); tell({ t: 'x', p }); }, send({ f, ...o }) { if (!N.size) return; if (Object.keys(o).length) tell({ t: 's', d: JSON.stringify(o), y: o.k || o.dr ? 0 : 1 }); if (f) tell({ t: 'f', d: f }); },
+    kick(p) { N.delete(p); tell({ t: 'x', p }); }, send({ f, ...o }, routes) {
+      if (!N.size) return;
+      if (Object.keys(o).length) tell({ t: 's', d: JSON.stringify(o), p: [...(routes || [])], y: o.k || o.dr ? 0 : 1 });
+      if (f) tell({ t: 'f', d: f });
+    },
     start: () => new Promise((ok, no) => { if (!list.length) return no(new Error('크롬이나 엣지가 없습니다')); srv.once('error', no); srv.listen(0, '127.0.0.1', () => { if (start) open(); ok(srv.address().port); }); }),
     async close() { stop = true; clearTimeout(tm); mail.inbox = null; const p = ch; if (p) { const end = new Promise(f => p.once('exit', f)); try { p.stdio[3].write('{"id":1,"method":"Browser.close"}\0'); } catch { } await Promise.race([end, new Promise(f => setTimeout(f, 1500))]); if (p.exitCode === null) p.kill(); await Promise.race([end, new Promise(f => setTimeout(f, 500))]); } ws?.destroy(); srv.close(); srv.closeAllConnections?.(); wipe(); }
   });

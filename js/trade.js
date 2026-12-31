@@ -102,11 +102,19 @@ ACT.tsell = (w, c, id, k) => {
 ACT.twant = (w, c, id, k) => {
   const t = tradeTarget(w, c, id); if (!t || t.bot || !sellsOf(t.j).includes(k) || tooFull(w, c, k)) return;
   if (!canUse(c.j, k)) return w.note(c, cantUse(c.j, k), 'bad'); if (rankOf(t.j, k) > jrank(t)) return w.note(c, `${t.n} 님은 아직 이 물건을 못 떼 옵니다.`, 'bad'); const p = askP(w, c, t, k), st = HOOK.gshas?.(w, t, k) ? 1 : 0, cs = st ? 0 : shopCost(t, k); if (HOOK.gsno?.(w, t, k)) return w.note(c, `${t.n} 님 가게에 지금은 없습니다.`, 'bad'); if (c.m < p) return w.note(c, `돈이 부족합니다. ${money(p)} 필요.`, 'bad'); if (c._twT > w.t) return w.note(c, '대답을 기다리세요.'); if (t.q) return w.note(c, `${t.n} 님이 지금 바쁩니다.`, 'bad'); c._twT = w.t + 6;
-  if (ask(w, c, t, 'order', 15, { it: k, m: p, cs, st, t: `${c.n}: ${nameOf(k)}, ${money(p)}에 살게요`, s: st ? '가게 상자에 있는 것을 내줍니다' : `떼 오는 값 ${money(cs)}, ${money(p - cs)} 남습니다`, a: '팔기', b: '안 팔기' })) w.note(c, `${t.n} 님에게 물어봤습니다.`);
+  if (ask(w, c, t, 'order', 15, { it: k, m: p, cs, st, job: t.j, t: `${c.n}: ${nameOf(k)}, ${money(p)}에 살게요`, s: st ? '가게 상자에 있는 것을 내줍니다' : `떼 오는 값 ${money(cs)}, ${money(p - cs)} 남습니다`, a: '팔기', b: '안 팔기' })) w.note(c, `${t.n} 님에게 물어봤습니다.`);
 };
+export function orderValid(w, c, b, q) {
+  if (!b || c === b || b.bot || c.bot || b.id !== q.f || q.done || !(q.u > w.t) || tradeTarget(w, c, b.id) !== b) return false;
+  if (q.job && q.job !== c.j || !sellsOf(c.j).includes(q.it) || !canUse(b.j, q.it) || rankOf(c.j, q.it) > jrank(c)) return false;
+  if (q.st ? !HOOK.gshas?.(w, c, q.it) : HOOK.gsno?.(w, c, q.it)) return false;
+  return q.m === askP(w, b, c, q.it) && q.cs === (q.st ? 0 : shopCost(c, q.it));
+}
 DEAL.order = {
   yes(w, c, b, q) { if (!tradeTarget(w, c, b.id)) return w.note(c, '상대가 멀어져 거래를 취소했습니다.', 'bad'); if (c.m < q.cs) return w.note(c, `물건 떼 올 돈이 부족합니다. ${money(q.cs)} 필요.`, 'bad'); if (b.m < q.m) return w.note(c, `${b.n} 님이 돈이 없습니다.`, 'bad'); if (q.st && !HOOK.gshas?.(w, c, q.it)) return w.note(c, '총 상자가 가까이 있어야 내줄 수 있습니다.', 'bad');
-    if (!sellsOf(c.j).includes(q.it) || tooFull(w, b, q.it) || !hand(w, b, q.it)) return w.note(c, `${b.n} 님이 물건을 받을 수 없습니다.`, 'bad');
+    if (!orderValid(w, c, b, q)) return w.note(c, '거래 조건이 달라졌습니다. 다시 주문해 주세요.', 'bad');
+    if (tooFull(w, b, q.it) || !hand(w, b, q.it)) return w.note(c, `${b.n} 님이 물건을 받을 수 없습니다.`, 'bad');
+    q.done = true;
     if (q.st) HOOK.gstake(w, c, q.it); b.m -= q.m; c.m += q.m - q.cs; ping(w, c, 'cash'); ping(w, b, 'cash'); w.note(c, q.st ? `${josa(nameOf(q.it), '을')} ${money(q.m)}에 팔았습니다.` : `${nameOf(q.it)} 팔고 ${money(q.m - q.cs)} 남겼습니다.`, 'good'); w.note(b, `${c.n} 님에게서 ${nameOf(q.it)} 구입 -${money(q.m)}`, 'good'); gain(w, c, 12); skill(w, c); },
   no(w, c, b, q, late) { w.note(b, late ? `${c.n} 님이 대답하지 않았습니다.` : `${c.n} 님이 안 팔겠답니다.`, 'bad'); },
 };

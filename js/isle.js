@@ -1,7 +1,7 @@
 // 교도소 섬(규칙) 1: 형기와 하루, 교도관, 작업, 몸수색, 섬 사람, 면회실, 상자. 탈것과 바다는 islesea.js, 자리와 숫자는 isledata.js
 // c.il 은 모두에게 보이는 상태, _ 로 시작하는 것과 w._is 는 방장만 안다
 import { ENTS, WEAPONS, isz, money, josa } from './data.js';
-import { World, ACT, DONE, HOOK, rnd, pick, r2, num, spend, tied } from './sim.js';
+import { World, ACT, DONE, HOOK, eyeOf, rnd, pick, r2, num, spend, tied } from './sim.js';
 import { doors, box, rayBox } from './world.js';
 import { LOAD_TOLERANCE, loads, loadPass } from './isleload.js';
 import { Brain } from './ai.js';
@@ -144,7 +144,7 @@ export function grab(w, c, why, g) {
 
 // ---------- 섬 사람과 봇 죄수 ----------
 const KEYF = { dealer: 'pdealer', oldman: 'pold', cook: 'pcook', debt: 'pdebt', warden: 'pwarden' };
-const mateSpot = (w, i) => { const S = w.isl, L = { 0: () => lineP([9, 4, 8, 3, 7][i]), 1: () => [[27, 594.6, 0], [27, 606.2, 0], [34, 588, Q], [27, 590.4, 0], [6, 610, 0]][i], 2: () => [[-31.4, 616.1, Math.PI, 'sit'], [-26.6, 618.7, 0, 'sit'], [-21.8, 616.1, Math.PI, 'sit'], [-17, 623.7, 0, 'sit'], [-21.8, 621.1, Math.PI, 'sit']][i], 3: () => [[HOOP[0] + 1.6, HOOP[1] + 4, 0], [HOOP[0] - 1.4, HOOP[1] + 4.6, 0], [BENCHY[0][0] + .9, BENCHY[0][1], Q], [PICNIC[0][0], PICNIC[0][1] + 1.4, 0, 'sit'], [-9.4, 602, Q, 'sit']][i], 4: () => { const p = cellP([9, 4, 8, 3, 7][i]); return [p[0], p[1], 0, 'sit']; } }; return L[S.p](); };
+const mateSpot = (w, i) => { const S = w.isl, L = { 0: () => lineP([9, 4, 8, 3, 7][i]), 1: () => [[25.8, 594.6, 0], [28, 606.2, 0], [33.2, 588, -Q], [28.2, 590.4, 0], [6, 610, 0]][i], 2: () => [[-31.4, 616.1, Math.PI, 'sit'], [-26.6, 618.7, 0, 'sit'], [-21.8, 616.1, Math.PI, 'sit'], [-17, 623.7, 0, 'sit'], [-21.8, 621.1, Math.PI, 'sit']][i], 3: () => [[HOOP[0] + 1.6, HOOP[1] + 4, 0], [HOOP[0] - 1.4, HOOP[1] + 4.6, 0], [BENCHY[0][0] + .9, BENCHY[0][1], Q], [PICNIC[0][0], PICNIC[0][1] + 1.4, 0, 'sit'], [-9.4, 602, Q, 'sit']][i], 4: () => { const p = cellP([9, 4, 8, 3, 7][i]); return [p[0], p[1], 0, 'sit']; } }; return L[S.p](); };
 const NM = ['두꺼비', '칠복이', '메기', '벽돌', '새우젓'];
 function people(w) { if (w.isl.rt) return; // 있어야 할 사람을 세우고, 방장이 바뀌면 새로 세운다
   const h = H(w), S = w.isl, zero = { id: 0 }, make = (n, x, z, lk, ai, o = {}) => { const q = npc(w, zero, 7, n, x, z, { tag: 'citizen', dn: 0, lk, ...o }); q.ai = ai(q); return q; };
@@ -185,9 +185,12 @@ function one(w, S, h, c, dt) { // 갇힌 사람 하나
 
 // ---------- 작업 ---------- 하루에 줄일 수 있는 시간은 정해져 있다. 잘하면 담배도 생긴다
 const WLAB = { wash: ['iwash', '빨래 나누는 중', 5], saw: ['isaw', '판자 자르는 중', 5], pot: ['ipot', '솥 젓는 중', 7], load: ['iload', '상자 무게 맞추는 중', 5] };
+const visible = (w, c, x, y, z) => w.clear(c.x, c.y + eyeOf(c), c.z, x, y, z, 'wall', .3);
+export const workTarget = p => [p[0] - Math.sin(p[2]) * .9, .95, p[1] - Math.cos(p[2]) * .9];
+const canTalk = (w, c, t) => !c.ib && !t.ib && !t.ko && visible(w, c, t.x, t.y + (t.em === 'sit' ? .9 : 1.2), t.z);
 export const busyAt = (w, c, k, i) => [...w.chars.values()].some(o => o !== c && !o.bot && o.pg?.k === 'iwk' && o.pg.a === `${k}|${i}`);
 ACT.iwork = (w, c, k, i) => {
-  const W = Object.hasOwn(WORKS, k) && WORKS[k], S = w.isl, q = c.il, p = W ? W.at[i] : null; if (!Array.isArray(p) || !S || !q || c.pg || q.es || q.so) return; if (D2(c, p[0], p[1]) > 2) return no(w, c, '작업대에 더 가까이 가세요.'); if (S.p !== 1) return no(w, c, '작업 시간이 아닙니다.'); if (q.wk >= CUT.work) return w.note(c, '오늘 몫은 다 했습니다.'); if (busyAt(w, c, k, i)) return no(w, c, '다른 사람이 쓰고 있습니다.');
+  const W = Object.hasOwn(WORKS, k) && WORKS[k], S = w.isl, q = c.il, p = W ? W.at[i] : null; if (!Array.isArray(p) || !S || !q || c.pg || q.es || q.so) return; if (D2(c, p[0], p[1]) > 2 || !visible(w, c, ...workTarget(p))) return no(w, c, '작업대에 더 가까이 가세요.'); if (S.p !== 1) return no(w, c, '작업 시간이 아닙니다.'); if (q.wk >= CUT.work) return w.note(c, '오늘 몫은 다 했습니다.'); if (busyAt(w, c, k, i)) return no(w, c, '다른 사람이 쓰고 있습니다.');
   const L = WLAB[k], t = R$(rnd(70, 130)), lv = 1 + Math.min(3, Math.floor(q.wk / 30)); set(c, { bz: L[1] }); w.progress(c, 'iwk', 9, `${k}|${i}`, L[1], { h: L[0], mn: L[2], lv, o: k === 'load' ? { t, l: loads(t, Math.min(9, 6 + lv)), b: 0, n: '상자' } : undefined });
 };
 DONE.iwk = (w, c, a, kg) => { const k = String(a).split('|')[0], q = c.il, s = num(c.hq ?? .8, 0, 1, .5); if (!q || !Object.hasOwn(WORKS, k)) return; if (w.isl?.p !== 1) return no(w, c, '작업 시간이 끝났습니다.');
@@ -197,7 +200,7 @@ DONE.iwk = (w, c, a, kg) => { const k = String(a).split('|')[0], q = c.il, s = n
   }
   if (k === 'load' && (s < loadPass || w.hands && !Number.isFinite(kg))) return no(w, c, `목표 무게에서 ±${LOAD_TOLERANCE}kg 이내로 맞춰야 합니다. 감형 없이 작업이 끝났습니다.`);
   if (k === 'pot') w.isl.fd = R$(w.isl.fd * .5 + s * 50); const n = Math.min(CUT.work - q.wk, 8 + 18 * s); if (n > 0) { set(c, { wk: r2(q.wk + n), wp: k }); cut(w, c, n, `${WORKS[k].v}, ${R$(s * 100)}점.`); w.emit('snd', { to: c.id, n: 'ding', job: 1 }); gain(w, c, 3); } if (n > 0 && s >= .8 && (c._icg = (c._icg || 0) + 1) <= 4) { set(c, { cg: c.il.cg + 1 }); ok(w, c, '일을 잘해서 담배 한 개비를 받았습니다.'); } };
-ACT.itake = (w, c, k) => { const T = Object.hasOwn(TAKE, k) && TAKE[k], q = c.il; if (!T || !q || c.pg || q.es || q.so || D2(c, ...T) > 2.2) return; if (w.isl.p !== 1) return no(w, c, '작업 시간에만 챙길 수 있습니다.'); if (q.wp !== ITEMS[k].w) return no(w, c, '여기서 일을 한 판 해야 손댈 틈이 납니다.'); if (q.it) return no(w, c, `이미 ${josa(ITEMS[q.it].n, '을')} 숨기고 있습니다.`); set(c, { bz: '슬쩍하는 중' }); w.progress(c, 'itk', 2.4, k, `${ITEMS[k].n} 숨기는 중`); };
+ACT.itake = (w, c, k) => { const T = Object.hasOwn(TAKE, k) && TAKE[k], q = c.il; if (!T || !q || c.pg || q.es || q.so || D2(c, ...T) > 2.2 || !visible(w, c, T[0], 1, T[1])) return; if (w.isl.p !== 1) return no(w, c, '작업 시간에만 챙길 수 있습니다.'); if (q.wp !== ITEMS[k].w) return no(w, c, '여기서 일을 한 판 해야 손댈 틈이 납니다.'); if (q.it) return no(w, c, `이미 ${josa(ITEMS[q.it].n, '을')} 숨기고 있습니다.`); set(c, { bz: '슬쩍하는 중' }); w.progress(c, 'itk', 2.4, k, `${ITEMS[k].n} 숨기는 중`); };
 DONE.itk = (w, c, k) => { const q = c.il; if (!q || q.it || !ITEMS[k]) return; set(c, { it: k, hd: 0 }); w.snd('cloth', c.x, c.z); ok(w, c, `${josa(ITEMS[k].n, '을')} 숨겼습니다. 식당 앞 몸수색을 조심하세요.`); };
 // 몸수색: 두 줄 가운데 하나를 고른다. 소장이 바라보는 쪽 줄이 깐깐하다
 export { cut, place, talk, no, ok, Post, cig, role2 }; export const strict = (w, i) => H(w).ln[i];
@@ -248,7 +251,7 @@ ACT.ibox = (w, c, i) => { const q = c.il, S = w.isl, b = S?.bx[i]; if (!q || c.p
 DONE.ibox = (w, c, i) => { const b = w.isl.bx[i]; if (!c.il || !b || b.in || !X.dock(w)) return; b.in = c.id; c.pg = null; w.teleport(c, ...PACK[i]); c.ib = { k: 'box', s: i, e: 0 }; set(c, { es: 1, rt: 1, wr: 0, bz: '' }); w.snd('im_wood', c.x, c.z); ok(w, c, '상자 속에 숨었습니다. 저울을 지나 배에 실릴 때까지 기다리세요.'); };
 
 // ---------- 말 걸기 ----------
-const nearF = (w, c, k) => { const f = role2(w, k); return f && w.dist(c, f) < 3.6 ? f : null; };
+const nearF = (w, c, k) => { const f = role2(w, k); return f && w.dist(c, f) < 3.6 && canTalk(w, c, f) ? f : null; };
 const talk = (w, c, f, s, o) => { openTalk(w, c, f, s, o, 1); if (c._t) c._t.jl = 1; }, cig = (w, c, n) => { if (c.il.cg < n) { no(w, c, `담배가 부족합니다. ${n}개비 필요합니다.`); return 0; } set(c, { cg: c.il.cg - n }); ping(w, c, 'swap'); return 1; };
 export const SHOP = { board: 8, coat: 6, head: 6, uni: 6, sheet: 5, knife: 5, grease: 4 };
 ACT.italk = (w, c, k) => {
@@ -264,7 +267,7 @@ ACT.italk = (w, c, k) => {
 // 주사위 내기: 담배를 건다
 function dice(w, a, b, side) { const v = 1 + Math.floor(rnd(6)), win = v % 2 === 1 === (side === 0), st = 2; if (a.il?.cg < st || !b.bot && !(b.il?.cg >= st)) return no(w, a, '담배가 부족합니다.'); w.snd('dice', a.x, a.z); w.later(1.1, () => { for (const [c, d] of [[a, win ? 1 : -1], [b, win ? -1 : 1]]) if (c.il) { set(c, { cg: Math.max(0, c.il.cg + st * d) }); w.note(c, `${v}, ${v % 2 ? '홀' : '짝'}. 담배 ${st}개비를 ${d > 0 ? '땄습니다' : '잃었습니다'}.`, d > 0 ? 'good' : 'bad'); } }); }
 ACT.imate = (w, c, id) => { // 다른 죄수: 내기와 물건 주고받기
-  const t = w.chars.get(id), q = c.il; if (!t || t === c || !q || q.so || q.es || c.pg || w.dist(c, t) > 3 || !(t.il && !t.il.so || t.lk === 'pris')) return; const bet = k => { if (t.bot) { if ((t._idc = t._idd === w.isl.d ? t._idc : 0) >= 3) return w.say(t, '오늘은 그만할래.', 'say'); t._idd = w.isl.d; t._idc = (t._idc || 0) + 1; return dice(w, c, t, k); } w.note(c, `${t.n} 님에게 물었습니다.`); talk(w, t, c, `담배 2개비 내기. 저는 ${k ? '짝' : '홀'}입니다.`, [['받기', { f: () => c.il && dice(w, c, t, k) }], ['안 하기', { f: () => w.note(c, '거절했습니다.') }]]); };
+  const t = w.chars.get(id), q = c.il; if (!t || t === c || !q || q.so || q.es || c.pg || w.dist(c, t) > 3 || !canTalk(w, c, t) || !(t.il && !t.il.so || t.lk === 'pris')) return; const bet = k => { if (t.bot) { if ((t._idc = t._idd === w.isl.d ? t._idc : 0) >= 3) return w.say(t, '오늘은 그만할래.', 'say'); t._idd = w.isl.d; t._idc = (t._idc || 0) + 1; return dice(w, c, t, k); } w.note(c, `${t.n} 님에게 물었습니다.`); talk(w, t, c, `담배 2개비 내기. 저는 ${k ? '짝' : '홀'}입니다.`, [['받기', { f: () => c.il && dice(w, c, t, k) }], ['안 하기', { f: () => w.note(c, '거절했습니다.') }]]); };
   const o = [['홀에 담배 2개비', { f: () => bet(0) }], ['짝에 담배 2개비', { f: () => bet(1) }]]; X.matex?.(w, c, t, o); if (!t.bot && q.it) o.push([`${ITEMS[q.it].n} 건네기`, { f: () => { if (!c.il?.it || !t.il) return; if (t.il.it) return no(w, c, '이미 하나 숨기고 있습니다.'); const k = c.il.it; set(t, { it: k }); set(c, { it: '' }); ok(w, t, `${c.n} 님이 ${josa(ITEMS[k].n, '을')} 줬습니다.`); } }]); if (!t.bot && q.cg > 0) o.push(['담배 모두 건네기', { f: () => { if (!t.il || !c.il) return; const n = c.il.cg; set(t, { cg: t.il.cg + n }); set(c, { cg: 0 }); ok(w, t, `${c.n} 님이 담배 ${n}개비를 줬습니다.`); } }]); talk(w, c, t, t.bot ? pick(['한 판 할래?', '조용히 해. 간수 온다.', '여기 밥은 진짜 별로야.']) : '무엇을 할까요?', o);
 };
 

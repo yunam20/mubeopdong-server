@@ -3,7 +3,7 @@ import { AREAS, GANGS, GANGK, GJ, JOBS, PROPS, money, josa } from './data.js';
 import { ACT, HOOK, jobStop, rnd, pick, r2, inRect, propAt } from './sim.js';
 import { flagAt } from './play4.js';
 import { ping } from './play3.js';
-import { BJOB, Brain } from './ai.js';
+import { BJOB, Brain, onAssignment } from './ai.js';
 const alive = c => c.ko <= 0 && c.ja <= 0 && !c.brd && !c.pf && !c.hin, near = (c, x, z, r) => Math.hypot(c.x - x, c.z - z) < r;
 export const FLR = 5; // 깃발에서 이만큼 안에 서야 한다
 export const members = (w, g) => [...w.chars.values()].filter(c => c.gg === g && !c.zb), bossOf = (w, g) => { for (const c of w.chars.values()) if (c.gg === g && c.j === 'mobboss') return c; return null; }, zonesOf = (w, g) => AREAS.filter(a => w.ar[a.id]?.g === g);
@@ -56,7 +56,7 @@ BJOB.war = (B, w, c) => {
 export const order = (w, g, i, sec, by) => { (w.ag ||= {})[g] = [i, r2(w.t + sec), by || 0]; };
 // 사람에게 말을 걸러 가거나 대답을 기다리거나 사람 일을 돕는 중인 봇은 싸움터로 불려 가지 않는다
 export const mine2 = c => !!c.hir || ['esc', 'visit', 'wait', 'gig', 'call', 'mhlp', 'mhold', 'mgo', 'grab', 'gjheld', 'hcrew', 'rhands', 'jtr', 'phand', 'cas', 'ckq', 'pvgang'].includes(c.ai?.job);
-const rally = (w, c) => !c.pg && !['shift', 'saving', 'patient', 'bankr'].includes(c.ai?.job) && !c.cv && !(c.diary?.standDown > w?.t);
+const rally = (w, c) => !onAssignment(c) && !c.vh && !c.rd && !(c.diary?.standDown > w?.t);
 export const idle = c => rally(c.ai?.w, c) && c.bot === 1 && c.ai && c.ko <= 0 && c.ja <= 0 && !c.pf && !c.ai.raidP && !c.ai.foe && !['war', 'raid', 'chase', 'seize', 'mug', 'hunt', 'beat'].includes(c.ai.job) && !c.ai.own && !mine2(c);
 export const send = (w, L, i, n, sec) => { const [x, z] = flagAt(w, i); L.filter(b => rally(w, b)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, n).forEach(b => b.ai.war(i, sec)); };
 ACT.order = (w, c, i) => { // 두목은 갱단원을, 서장은 경찰을 보낸다
