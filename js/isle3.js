@@ -7,7 +7,7 @@ import { gain } from './play3.js';
 import { npc } from './play6.js';
 import { flees, Post, X, H, D2, pris, set, retake, no, ok, cig, talk, phase, SNEAK, iguard } from './isle.js';
 import { spawnB, alarm, ents, riders, gone, boatY } from './islesea.js';
-import { GATEI, QDOOR, FIREP, FIREAT, PATB, PATG, SWATB, SWATT, SEAL, BENCHY, HOOP, BEDS, ITEMS, RIDE, isz as onI, land, ROCKS, inFog, LANDZ } from './isledata.js';
+import { GATEI, QDOOR, FIREP, FIREAT, PATB, PATG, SWATB, SWATT, SEAL, BENCHY, HOOP, BEDS, ITEMS, RIDE, isz as onI, land, ROCKS, inFog, fogReach, LANDZ } from './isledata.js';
 
 const near = (c, p, r) => D2(c, p[0], p[1]) < r, up = c => c && !(c.ko > 0), busyC = c => !c.il || c.pg || c.il.so || c.ib, men = w => [...w.chars.values()].filter(c => !c.bot && isz(c.z));
 export const NEED = 3, need = w => X.need?.(w) ?? NEED; // 나 말고 있어야 할 편. 시장이 정한 섬 예산에 따라 달라진다(islebud.js)
@@ -88,7 +88,7 @@ export function swBoat(w, e) { const k = Math.min(1, (w.t - e._t0) / 14), i = 1 
 export const moored = w => ents(w, 'ipat').find(e => e.d.mo) || null, docked = e => Math.hypot(e.x - PATB[0], e.z - PATB[1]) < 3.4;
 export const SHOT = [5, 8.5]; // 경비정 총알 한 발에 깎이는 힘
 const freeS = (w, e, a = 0) => { const u = new Set(riders(w, e).map(c => c.ib.s)); for (let i = a; i < 6; i++) if (!u.has(i)) return i; return -1; };
-ACT.ihelm = (w, c) => { const e = moored(w); if (!e || !up(c) || c.ib || c.pg || !(near(c, PATG, 3.4) || D2(c, e.x, e.z) < 4.8)) return; const reb = c.il?.es && (w.isl.rt || c.il.rt === 4) || c.ifk?.ok; if (!reb && !c.ig) return; if (e.d.hp <= 0) return no(w, c, '엔진이 멎었습니다.'); if (riders(w, e).some(o => flees(o) !== flees(c))) return no(w, c, '다른 편이 타고 있습니다.'); const s = freeS(w, e); if (s < 0) return no(w, c, '자리가 없습니다.'); c.em = ''; c.st = null; w.teleport(c, e.x, e.z, boatY(e)); c.ib = { k: 'ipat', e: e.id, s }; if (!s) c.yw = e.yw; w.snd('iboat', e.x, e.z); w.note(c, s ? '경비정에 탔습니다.' : flees(c) ? '키를 잡았습니다. 북쪽 동네 바닷가까지 달리세요. 안개와 바위가 총알을 막아 줍니다.' : '키를 잡았습니다. 부두에 다시 대면 내릴 수 있습니다.', 'big'); };
+ACT.ihelm = (w, c) => { const e = moored(w); if (!e || !up(c) || c.ib || c.pg || !(docked(e) && near(c, PATG, 3.4) && D2(c, e.x, e.z) < 6 || D2(c, e.x, e.z) < 4.8)) return; const reb = c.il?.es && (w.isl.rt || c.il.rt === 4) || c.ifk?.ok; if (!reb && !c.ig) return; if (e.d.hp <= 0) return no(w, c, '엔진이 멎었습니다.'); if (riders(w, e).some(o => flees(o) !== flees(c))) return no(w, c, '다른 편이 타고 있습니다.'); const s = freeS(w, e); if (s < 0) return no(w, c, '자리가 없습니다.'); c.em = ''; c.st = null; w.teleport(c, e.x, e.z, boatY(e)); c.ib = { k: 'ipat', e: e.id, s }; if (!s) c.yw = e.yw; w.snd('iboat', e.x, e.z); w.note(c, s ? '경비정에 탔습니다.' : flees(c) ? '키를 잡았습니다. 북쪽 동네 바닷가까지 달리세요. 안개와 바위가 총알을 막아 줍니다.' : '키를 잡았습니다. 부두에 다시 대면 내릴 수 있습니다.', 'big'); };
 ACT.ioff = (w, c) => { const e = w.ents.get(c.ib?.e); if (e?.k !== 'ipat' || !e.d.mo) return; if (!docked(e)) return no(w, c, '부두에 대고 내리세요.'); c.ib = null; w.teleport(c, PATG[0] + rnd(-.6, .6), PATG[1]); if (!riders(w, e).length) { [e.x, e.z, e.yw] = PATB; e.d.m = 'dock'; } };
 ACT.iseat = (w, c) => { const e = w.ents.get(c.ib?.e); if (e?.k !== 'ipat' || !e.d.mo || c.ib.s > 1) return; const s = c.ib.s ? 0 : 1; if (riders(w, e).some(o => o.ib.s === s && !o.bot)) return no(w, c, '그 자리에 사람이 있습니다.'); c.ib = { ...c.ib, s }; if (!s) { c.x = e.x; c.z = e.z; c.yw = e.yw; } c.tp++; };
 export function helmTick(w, e, R, dt) { // 사람이 모는 경비정
@@ -97,11 +97,11 @@ export function helmTick(w, e, R, dt) { // 사람이 모는 경비정
     const k = Math.exp(-dt * .7), x = e.x + e._vx * dt, z = e.z + e._vz * dt; if (land(x, z) || ROCKS.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 2)) e._vx = e._vz = 0; else { e.x = x; e.z = z; e._vx *= k; e._vz *= k; } } if (!D && !R.length) { e._em = (e._em || 0) + dt; if (e.d.m !== 'dock' && e._em > 12 && !men(w).some(c => D2(c, e.x, e.z) < 26)) return gone(w, e); } e.d.a = r2(L && !L.bot ? L.yw : e.yw + Math.sin(w.t * .7) * .5);
   gunBoat(w, e, R, dt);
 }
-export function gunBoat(w, e, R, dt, how = SHOT) { // 가까운 경비정이 달아나는 배의 엔진을 쏜다. 안개와 바위가 막아 준다
-  const T = R.filter(flees); if (!T.length) return; let bd = 99, b = null; for (const p of ents(w, 'ipat')) { if (p === e || p.d.mo) continue; const d = Math.hypot(p.x - e.x, p.z - e.z); if (d < bd) { bd = d; b = p; } } if (!b || bd > 34) return; if ((e._sh = (e._sh || 0) - dt) > 0) return; e._sh = rnd(.3, .5);
-  if (hidden(b, e, bd)) return; const s = w.chars.get(b._cr?.[1] ?? b._cr?.[0]); if (Math.random() < .85) { const hit = Math.random() < Math.max(.25, 1.05 - bd / 38); if (s) w.emit('f', { id: s.id, w: 'rifle', h: [[r2(e.x + rnd(-1, 1)), hit ? 0 : -.9, r2(e.z + rnd(-1, 1)), hit ? 1 : 0]] }); if (hit) { e.d.hp = Math.max(0, Math.round(e.d.hp - rnd(...how))); if (e.d.hp <= 0 && !e._dd) { e._dd = 1; for (const c of T) no(w, c, '엔진이 멎었습니다.'); w.snd('boom2', e.x, e.z); } } }
+export function gunBoat(w, e, R, dt, how = SHOT, pursuer) { // 가까운 경비정이 달아나는 배의 엔진을 쏜다. 안개와 바위가 막아 준다
+  const T = R.filter(flees); if (!T.length) return; let bd = 99, b = null; for (const p of ents(w, 'ipat')) { if (p === e || p.d.mo || p.d.sw || pursuer && p !== pursuer) continue; const d = Math.hypot(p.x - e.x, p.z - e.z); if (d < bd) { bd = d; b = p; } } if (!b || bd > 34) return; if ((e._sh = (e._sh || 0) - dt) > 0) return; e._sh = rnd(.3, .5);
+  if (hidden(b, e, bd)) return; const s = w.chars.get(b._cr?.[1] ?? b._cr?.[0]); if (Math.random() < .85) { const hit = Math.random() < Math.max(.25, 1.05 - bd / 38); if (s) w.emit('f', { id: s.id, w: 'rifle', h: [[r2(e.x + rnd(-1, 1)), hit ? 0 : -.9, r2(e.z + rnd(-1, 1)), hit ? 1 : 0]] }); if (hit) { e.d.hp = Math.max(0, Math.round(e.d.hp - rnd(...how))); if (e.d.hp <= 0 && !e._dd) { e._dd = 1; for (const c of T) no(w, c, e.d.mt ? '엔진이 고장 났습니다. 느리게라도 안개나 바위 뒤로 피하세요.' : '엔진이 멎었습니다. 경비정이 붙기 전에 물로 뛰어드세요.'); w.snd('boom2', e.x, e.z); } } }
 }
-const hidden = (a, b, d) => inFog(b.x, b.z) && d > 9 || ROCKS.some(([x, z, r]) => { const X = b.x - a.x, Z = b.z - a.z, k = Math.max(0, Math.min(1, ((x - a.x) * X + (z - a.z) * Z) / (d * d || 1))); return Math.hypot(a.x + X * k - x, a.z + Z * k - z) < r - .3; });
+const hidden = (a, b, d) => d > 9 && (inFog(b.x, b.z) || fogReach(a.x, a.z, (b.x - a.x) / d, (b.z - a.z) / d, d) < d) || ROCKS.some(([x, z, r]) => { const X = b.x - a.x, Z = b.z - a.z, k = Math.max(0, Math.min(1, ((x - a.x) * X + (z - a.z) * Z) / (d * d || 1))); return Math.hypot(a.x + X * k - x, a.z + Z * k - z) < r - .3; });
 SNEAK.add('ifr'); void iguard; void onI; void RIDE; void LANDZ; void tied;
 Object.assign(HOOK.jailAct, Object.fromEntries(['ihoop', 'ilift', 'ifire', 'irjoin', 'iram', 'ihelm', 'ioff', 'iseat'].map(k => [k, 1])));
 X.gun = gunBoat;

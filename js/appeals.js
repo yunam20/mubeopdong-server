@@ -1,5 +1,5 @@
 import { ACT, HOOK } from './sim.js';
-import { bOf, onOf, costOf } from './gov.js';
+import { bOf, servedLevel, noRecipients, costOf } from './gov.js';
 import { canGovern } from './cityhall.js';
 import { MAX_BACKERS, stages, pending, title, appeals, blocked, obstacle, conversation } from './appealdata.js';
 import { on, setL } from './links.js';
@@ -109,7 +109,7 @@ ACT.appeal = (w, c, id, since, op, k, target) => {
   w.note(c, `${title(q)} 청원 ${stages[next.state]}`);
 };
 
-function funded(w) {
+function funded(w, { kits } = {}) {
   const rows = appeals(w);
   if (!rows.length) return;
   const M = w.chars.get(w.gv.id);
@@ -117,7 +117,7 @@ function funded(w) {
   let dirty = false;
   const next = rows.map(q => {
     if (q.state === 'done' || q.state === 'reject') return q;
-    const done = onOf(w, q.k) >= q.target && costOf(w, q.k, q.target) > 0;
+    const done = servedLevel(w, q.k) >= q.target && costOf(w, q.k, q.target) > 0;
     if (!done && q.state !== 'plan' && bOf(w, q.k) < q.target) return q;
     const reason = done ? '' : w.gv.ct?.includes(q.k) ? '예산이 부족해 지급하지 못했습니다.' :
       bOf(w, q.k) < q.target ? '집행 전에 예산이 줄었습니다.' : '지급 대상자가 없어 집행하지 못했습니다.';
@@ -128,7 +128,8 @@ function funded(w) {
     if (!M.bot) {
       const c = w.chars.get(q.by);
       const thank = done && c?.bot === 1 && !c.ja && (q.k !== 'gear' && q.k !== 'pay' || w.cop(c)) && (q.k !== 'dole' || !w.gov(c));
-      w.note(M, thank ? `${c.n} “${petitions[q.k][1]}”` : `${title(q)} 청원 ${stages[result.state]}`);
+      const reply = q.k === 'gear' && !(kits?.get(c?.id) & 1) ? '경찰 장비 예산이 집행됐어요. 고맙습니다' : petitions[q.k][1];
+      w.note(M, thank ? `${c.n} “${reply}”` : `${title(q)} 청원 ${stages[result.state]}`);
     }
     return result;
   });
@@ -193,12 +194,17 @@ HOOK.appealResult = (w, M, request) => {
 };
 
 const points = { done: 1, reject: -1, miss: -2 };
+const score = (w, q) => {
+  if (q.state === 'done' && servedLevel(w, q.k) < q.target) return 0;
+  if (q.state === 'miss' && noRecipients(w, q.k)) return 0;
+  return points[q.state] || 0;
+};
 HOOK.appealMood = (w, add) => {
-  const n = appeals(w).reduce((v, q) => v + (points[q.state] || 0), 0);
+  const n = appeals(w).reduce((v, q) => v + score(w, q), 0);
   if (n) add('주민 청원 처리', Math.max(-4, Math.min(4, n)));
 };
 HOOK.appealOpinion = (w, b) => {
-  const rows = appeals(w).filter(q => q.ids.includes(b.id) && points[q.state]);
+  const rows = appeals(w).filter(q => q.ids.includes(b.id) && score(w, q));
   if (!rows.length) return;
   const q = rows.sort((a, b) => points[a.state] - points[b.state])[0];
   const cause = q.k === 'hosp' || q.k === 'dole' ? q.k : 'cop';
@@ -219,7 +225,8 @@ HOOK.appealTalk = (w, b) => {
     const request = q.why && q.target === 1 ? '“' + petitions[q.k][0] + '”' : title(q);
     return `${request} 청원으로 예산을 올려 뒀어요. 다음 월급날 집행 예정이에요`;
   }
-  if (q.state === 'done') return head + (onOf(w, q.k) >= q.target ? '. 월급날부터 시행됐어요' : '. 처음엔 시행됐는데 지금은 예산이 줄었어요');
+  if ((q.state === 'done' || q.state === 'miss') && noRecipients(w, q.k)) return head + `. 지난 월급날엔 지급받을 ${q.k === 'dole' ? '시민' : '경찰'}이 없어 보류됐어요`;
+  if (q.state === 'done') return head + (servedLevel(w, q.k) >= q.target ? '. 월급날부터 시행됐어요' : '. 처음엔 시행됐는데 지금은 예산이 줄었어요');
   if (q.state === 'miss') return head + '. 채택됐지만 집행이 안 됐어요';
   if (q.state === 'reject') return head + '. 시장이 반려했어요';
   return head + (q.state === 'hold' ? '. 아직 보류 중이에요' : '. 시장의 결정을 기다려요');

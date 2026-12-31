@@ -53,19 +53,20 @@ export function unmask(w, c) { // 붙잡혔다. 그대로 섬에 갇힌다
 }
 { const o = X.haul; X.haul = (w, L) => { const K = L.filter(c => c._fkc), R = L.filter(c => !c._fkc); if (R.length) o(w, R); for (const c of K) { if (w.isl?.w8) phase(w, 1); set(c, { nw: 0 }); solo(w, c, '교도관 옷을 빼앗겼습니다.'); } }; }
 // 인사: 한 사람에게 한 번만 통한다
-ACT.ihi = (w, c, id) => { const g = w.chars.get(id), k = c.ifk; if (!k?.ok || k.bl || c.ib || c.tg || g?.lk !== 'pguard' && g?.lk !== 'pdebt' || !g.bot || w.dist(c, g) > 3.2) return; if (c._hi?.has(id)) return w.say(g, pick(['또 왔어?', '아까 봤잖아.']), 'say'); (c._hi ||= new Set).add(id); w.say(c, '수고하십니다.', 'say'); w.later(.8, () => w.chars.has(id) && w.say(g, pick(['어, 수고.', '새로 왔나?', '식사는 했고?']), 'say')); put(c, { s: Math.max(0, k.s - 25) }); };
+const responsive = (w, g) => g && !g.ib && !(g.ko > 0 || g.stg > w.t);
+ACT.ihi = (w, c, id) => { const g = w.chars.get(id), k = c.ifk; if (!k?.ok || k.bl || c.ib || c.tg || g?.lk !== 'pguard' && g?.lk !== 'pdebt' || !g.bot || !responsive(w, g) || w.dist(c, g) > 3.2 || !w.sees(c, g)) return; if (c._hi?.has(id)) return w.say(g, pick(['또 왔어?', '아까 봤잖아.']), 'say'); (c._hi ||= new Set).add(id); w.say(c, '수고하십니다.', 'say'); w.later(.8, () => w.chars.has(id) && responsive(w, g) && w.say(g, pick(['어, 수고.', '새로 왔나?', '식사는 했고?']), 'say')); put(c, { s: Math.max(0, k.s - 25) }); };
 // 사람 교도관이 낯선 교도관에게 명령서를 보자고 한다
 ACT.ichk = (w, c, id) => { const t = w.chars.get(id); if (!c.ig || !up(c) || c.ib || c.ig.t || !t?.ifk || t.ifk.bl || t.ib || w.dist(c, t) > 3.4 || !w.sees(c, t)) return; if (t._chk > w.t) return w.note(c, '방금 물어봤습니다. 잠시 뒤에 다시 하세요.'); t._chk = w.t + 40; w.say(c, '명령서 번호 대 봐.', 'say'); t._fq = null; ask(w, t, c, [pick(['n', 'b', 'm'])], y => { if (y) { t._fmiss = 0; return w.note(c, '명령서에 적힌 것과 맞습니다.'); } no(w, c, '명령서에 적힌 것과 다릅니다. 붙잡으세요.'); blow(w, t, '명령서와 다른 말을 했습니다.'); }); };
 
 // 쫓기: 가까운 교도관 둘이 그 사람에게 달려온다. 붙잡은 교도관을 돌려준다
 export function hunt(w, t, n = 2) {
-  const L = [...w.chars.values()].filter(g => g.lk === 'pguard' && g.bot === 3 && !g.ib && !(g.ko > 0) && g.ai && !g.ai.ch && !g.ai.f).sort((a, b) => w.dist(a, t) - w.dist(b, t)).slice(0, n); for (const g of L) { if (w.dist(g, t) < 1.5 && w.sees(g, t)) return g; if (g.ai.sn) { g.ai.spot = () => [t.x, t.z]; continue; } g.ai.ord = { p: [t.x, t.z, undefined, '', 1], u: w.t + 1.2 }; } return null;
+  const L = [...w.chars.values()].filter(g => g.lk === 'pguard' && g.bot === 3 && responsive(w, g) && g.ai && !g.ai.ch && !g.ai.f).sort((a, b) => w.dist(a, t) - w.dist(b, t)).slice(0, n); for (const g of L) { if (w.dist(g, t) < 1.5 && w.sees(g, t)) return g; if (g.ai.sn) { g.ai.spot = () => [t.x, t.z]; continue; } g.ai.ord = { p: [t.x, t.z, undefined, '', 1], u: w.t + 1.2 }; } return null;
 }
-export const eyes = (w, c, R) => [...w.chars.values()].filter(g => (g.lk === 'pguard' || g.lk === 'pdebt' || g.lk === 'pwarden') && g.bot === 3 && !g.ib && !(g.ko > 0) && w.dist(g, c) < R && inView(w, g, c, R, .2)); // 지금 이쪽을 보고 있는 교도관
+export const eyes = (w, c, R) => [...w.chars.values()].filter(g => (g.lk === 'pguard' || g.lk === 'pdebt' || g.lk === 'pwarden') && g.bot === 3 && responsive(w, g) && w.dist(g, c) < R && inView(w, g, c, R, .2)); // 지금 이쪽을 보고 있는 교도관
 { const o = World.prototype.canKey; World.prototype.canKey = function (c, d) { return isz(d.z) && c._vp ? false : isz(d.z) && !!c.ifk?.ok || o.call(this, c, d); }; } // 빼내는 거물은 열쇠가 없다
 { const o = ACT.door; ACT.door = (w, c, i, ...a) => { const D = doors[i], d = w.dr[i]; if (!c.ifk?.ok || !D || !d || !isz(D.z) || d.o || !d.l) return o(w, c, i, ...a); if (c.ib || D2(c, D.x, D.z) > 4) return; d.l = 0; d.o = 1; d.t = w.t + 9; w.snd('door', D.x, D.z); }; }
 function stopT(w, c) { // 수상하다고 부른 교도관이 다가와 명령서를 묻는다
-  const t = c._st, g = w.chars.get(t.g); if (!g || g.ko > 0 || !c.ifk || c.ifk.bl) { c._st = null; return; } if (w.dist(g, c) < 3) { c._st = null; g.ai.ord = { p: [g.x, g.z, Math.atan2(-(c.x - g.x), -(c.z - g.z))], u: w.t + AT + 2 }; return ask(w, c, g, [pick(['n', 'b', 'm'])], y => { if (!y) return blow(w, c, '명령서와 다른 말을 했습니다.'); c._fmiss = 0; g.ai.ord = null; (c._hi ||= new Set).add(g.id); c._fs = 25; put(c, { s: 25 }); w.say(g, '그래. 가 봐.', 'say'); ok(w, c, '넘어갔습니다. 의심이 줄었습니다.'); }); }
+  const t = c._st, g = w.chars.get(t.g); if (!responsive(w, g) || !c.ifk || c.ifk.bl) { c._st = null; return; } if (w.dist(g, c) < 3 && w.sees(g, c)) { c._st = null; g.ai.ord = { p: [g.x, g.z, Math.atan2(-(c.x - g.x), -(c.z - g.z))], u: w.t + AT + 2 }; return ask(w, c, g, [pick(['n', 'b', 'm'])], y => { if (!y) return blow(w, c, '명령서와 다른 말을 했습니다.'); c._fmiss = 0; g.ai.ord = null; (c._hi ||= new Set).add(g.id); c._fs = 25; put(c, { s: 25 }); w.say(g, '그래. 가 봐.', 'say'); ok(w, c, '넘어갔습니다. 의심이 줄었습니다.'); }); }
   if (w.t > t.u) { c._st = null; c._fs = Math.min(100, c.ifk.s + 30); put(c, { s: c._fs }); return no(w, c, '부르는데 달아나서 더 의심받습니다.'); } g.ai.ord = { p: [c.x, c.z, undefined, '', 1], u: w.t + 1 };
 }
 function fakes(w, dt) {

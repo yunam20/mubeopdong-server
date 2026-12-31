@@ -1,3 +1,4 @@
+import { saveCityClock, restoreCityClock } from './cityclock.js';
 import { residentKey } from './residents.js';
 // 수사: 사건이 나면 흔적이 남는다. 경찰은 흔적을 모으고 용의자 여섯을 만나 범인을 가려낸다. 도둑은 흔적을 지울 수 있다
 // w.cs 는 모두가 보는 사건 기록, w._cs 는 방장만 아는 범인. 사람마다 신발, 지문, 손, 담배 같은 특징이 정해져 있다
@@ -89,8 +90,10 @@ HOOK.publicCases = w => {
 export function saveCaseWorld(w) {
   const s = w.save(), rows = {};
   for (const q of w.cs || []) if (!q.s && w._cs?.[q.i]?.vals) rows[q.i] = w._cs[q.i];
+  s.cityClock = saveCityClock(w);
   s.cs = w.cs;
   s.caseFile = { i: w._ci || 0, rows };
+  HOOK.saveIsle?.(w, s);
   return s;
 }
 export function loadCaseWorld(w, s, people = []) {
@@ -98,6 +101,8 @@ export function loadCaseWorld(w, s, people = []) {
   const seen = new Set(), file = record(s.caseFile) ? s.caseFile : {};
   const cs = Array.isArray(s.cs) ? s.cs.filter(q => validCase(q) && !seen.has(q.i) && seen.add(q.i)).slice(-4) : [];
   w.load({ ...s, cs });
+  HOOK.loadIsle?.(w, s);
+  restoreCityClock(w, s.cityClock);
   w._ci = caseId(file.i) ? file.i : 0;
   w._cs = {};
   for (const q of cs) resumeCase(w, q, file, away);

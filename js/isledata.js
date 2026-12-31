@@ -48,6 +48,10 @@ export const SCALE = [16, 582.4]; put('scale', ...SCALE, .9, .9, .16); // 상자
 put('sdesk', 18.2, 582.4, .5, .32, 1.02); for (const [x, z, h] of [[25, 583.6, 2.2], [27.2, 583.8, 1.1], [29.4, 583.6, 2.2], [31.8, 583.7, 1.1], [33.8, 580.4, 2.2], [12.2, 580.2, 1.1]]) put('cstack', x, z, .8, .62, h);
 export const PACK = [[22, 580.4], [25, 580.4], [28, 580.4]]; // 짐을 채우는 상자 셋. 가운데 것이 바닥이 약한 상자
 export const PACK_YAW = [.03, -.02, .025];
+export function cargoWindow(w, finish = false) {
+  for (const e of w.ents.values()) if (e.k === 'icar') return e.d.s === 'in' && w.t - e.d.t > 8 || e.d.s === 'dock' && !e.d.x && w.t - e.d.t < (finish ? 6 : 3.9);
+  return false;
+}
 export function packsHere(w) {
   const S = w.isl;
   if (!S || S.w8 || S.p < 2) return true;
@@ -111,6 +115,10 @@ export const ROCKS = [[-46, 546, 3.4], [34, 534, 3], [-14, 517, 3.6], [62, 500, 
   [-43.6, 583, 1.5], [-43.9, 597, 2.1], [-43.4, 611, 1.7], [-43.2, 629.6, 2.3], [-33, 633.6, 1.8], [-20, 634.1, 2.4], [-4, 633.7, 1.7], [9, 634.2, 2.2], [24, 633.8, 1.9], [37, 634.4, 2.3], [47.6, 616, 2.1], [47.5, 602, 1.7], [47.9, 588, 2.3]]; // 뒤의 열셋은 섬 벼랑에 붙은 바위. 앞의 열은 바다 한가운데(isle.py 가 차례를 쓴다)
 export const FOGS = [[-30, 530, 15], [44, 512, 16], [-58, 474, 16], [4, 462, 14], [70, 478, 13]];
 export const inRock = (x, z, m = 0) => ROCKS.find(r => Math.hypot(x - r[0], z - r[1]) < r[2] + m) || null, inFog = (x, z) => FOGS.some(f => Math.hypot(x - f[0], z - f[1]) < f[2]);
+export function fogReach(x, z, dx, dz, limit) {
+  for (let k = 1; k < limit; k++) if (inFog(x + dx * k, z + dz * k)) return Math.min(limit, Math.max(7, k + 4));
+  return limit;
+}
 export const LANDZ = 436, landX = x => Math.max(-88, Math.min(88, x)); // 이 선을 넘으면 동네 바닷가. x 는 동네 x 그대로
 export const inI = (r, x, z, m = 0) => x > r[0] - m && x < r[2] + m && z > r[1] - m && z < r[3] + m;
 // ---------- 물건 ---------- 숨겨 다니는 것. 한 번에 하나

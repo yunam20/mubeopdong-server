@@ -4,6 +4,7 @@
 //   toss { g: 물건, n: 남은 꾸러미, p: [떨어질 자리], e: 던진 꾸러미, o: 사람 주문이 없어지는 시각 } s 0 던지기 전, 1 날아가는 중, 2 마당에 떨어짐 / call { b: 침대, ex: [진찰 셋], op: 1 차트를 폄 } s 0 가는 중, 1 섬
 //   pick s 0 맡음, 1 밤을 기다림, 2 벼랑에 나옴, 3 내려오는 중, 4 태움. w._ij 는 방장만 안다(쉬는 시각, 진짜 병, 의무실을 도는 교도관)
 // c.il 에 더한 것: sk 1 꾀병으로 누움|2 교도관이 들여다봄, sn 꾀병을 써먹음, hk 이번 형기에 표적이 됐음, kl 칼을 뽑다 들킴. c.ifk.it 'knife' 가짜 교도관이 챙긴 식칼
+import './islesalvage.js';
 import { ENTS, isz, zone, money, josa } from './data.js';
 import { ACT, DONE, HOOK, rnd, pick, r2, num, spend } from './sim.js';
 import { ping, gain } from './play3.js';
@@ -97,17 +98,43 @@ X.pass.push((w, c) => { const q = mine(w, c); return !!q && q.k !== 'kill'; });
 { const o = ACT.irow; ACT.irow = (w, c, ...a) => { const was = c.ib; o(w, c, ...a); if (!was && c.ib && mine(w, c)) w.note(c, step(w, c).s, 'big'); }; }
 // ---------- 해적: 밤에 벼랑으로 ----------
 const STEP = {}, TOP = [45.4, 609], LOW = [46.25, 609, -.85];
+X.restorePick = (w, rider) => {
+  for (const q of w.iod || []) {
+    if (q.k !== 'pick' || !q.to || q.by || q.s < 2) continue;
+    const rp = [...w.ents.values()].find(e => e.k === 'ijrp' && (!e.d.order || e.d.order === q.id));
+    const t = w.chars.get(q.t), c = w.chars.get(q.to);
+    const st = K(w).s[q.id] = { rp: rp?.id, h: 0, y: 0 };
+    if (!w.isl || !c || t?.bot !== 3 || t.zb !== 7 || t.lk !== 'pris' || t.n !== q.bn || !Number.isInteger(q.m) || q.m < 0 || q.m >= NM.length) continue;
+    const h = H(w);
+    t.ai = rider(t);
+    if (q.s === 4) {
+      t._vp = 1;
+      h.m[q.m] = 0;
+      (h.mx ||= {})[q.m] = w.isl.d + 2;
+      st.b = Number.isFinite(q.boarded) ? Math.min(w.t, q.boarded) : w.t;
+      st.al = q.alerted === 1;
+    } else {
+      h.m[q.m] = t.id;
+      st.y = cl(t.y, LOW[2], 0);
+      st.hd = 1;
+      if (q.s === 3) {
+        st.a = Number.isFinite(q.slide) ? cl(q.slide, w.t - 2.6, w.t) : w.t;
+        st.e = c.ib?.k === 'idgy' ? c.ib.e : 0;
+      }
+    }
+  }
+};
 STEP.pick = (w, q, c) => {
   const e = w.ents.get(c.ib?.e), sea = e?.k === 'idgy' && isz(c.z), h = H(w); if (!q.s) { if (sea) { day(w, 3, 80); q.s = 1; } return; } if (!isz(c.z) && q.s < 4) { tidy(w, q); q.s = 0; return; } const S = w.isl; if (!S && q.s < 4) return; let t = w.chars.get(q.t);
-  if (q.s === 1) { if (S.p !== 4 || w.t - h.pt < 8 || S.rt) return; t = mate(w, q); if (!t || t.ko > 0) return; w.teleport(t, ...TOP); t.yw = -PI / 2; bend(t, () => null); q.t = t.id; const r = w.spawn('ijrp', 46.12, -2.2, 609, 0, 0, { m: 'ijrope' }); K(w).s[q.id] = { rp: r.id, h: 0, y: 0 }; q.s = 2; return; }
+  if (q.s === 1) { if (S.p !== 4 || w.t - h.pt < 8 || S.rt) return; t = mate(w, q); if (!t || t.ko > 0) return; w.teleport(t, ...TOP); t.yw = -PI / 2; bend(t, () => null); q.t = t.id; const r = w.spawn('ijrp', 46.12, -2.2, 609, 0, 0, { m: 'ijrope', order: q.id }); K(w).s[q.id] = { rp: r.id, h: 0, y: 0 }; q.s = 2; return; }
   if (q.s < 4 && (!t || t.ko > 0)) return lose(w, q, c, `${josa(q.bn, '이')} 나오지 못했습니다.`); const st = K(w).s[q.id] ||= { h: 0, y: 0 };
   if (q.s === 2) {
     if (S.p !== 4) return lose(w, q, c, '날이 밝았습니다.'); if (sea && D2(c, ...RAFTS) < 45) S.u = r2(Math.max(S.u, Math.min(h.pt + 110, w.t + 8))); const g = w.chars.get(h.sn), clear = !g || D2(g, ...RAFTP) > 11; st.hd = clear ? 0 : 1; if (clear) S.sg = [TOP[0], TOP[1], r2(w.t + 1.2)];
-    if (!clear || !sea || D2(e, ...RAFTS) > 5.5 || (c._isp || 0) > 1.2 || st.y < -.05) { st.h = 0; return; } if ((st.h += .25) < 1) return; if (seatFree(w, e, seatsOf(e).length) < 0) { st.h = -6; return no(w, c, '배에 빈자리가 있어야 합니다.'); } q.s = 3; st.a = w.t; st.e = e.id; w.say(t, pick(['내려갑니다. 배 잡아요!', '왔군요. 가만히 있어요!']), 'say'); w.snd('cloth', t.x, t.z); return;
+    if (!clear || !sea || D2(e, ...RAFTS) > 5.5 || (c._isp || 0) > 1.2 || st.y < -.05) { st.h = 0; return; } if ((st.h += .25) < 1) return; if (seatFree(w, e, seatsOf(e).length) < 0) { st.h = -6; return no(w, c, '배에 빈자리가 있어야 합니다.'); } q.s = 3; q.slide = r2(w.t); st.a = w.t; st.e = e.id; w.say(t, pick(['내려갑니다. 배 잡아요!', '왔군요. 가만히 있어요!']), 'say'); w.snd('cloth', t.x, t.z); return;
   }
   if (q.s === 4) {
     if (t && !isz(t.z)) { bend(t, () => null); w.say(t, pick(['살았다! 이 은혜는 안 잊습니다.', '땅이다, 땅! 고맙습니다!']), 'yell'); w.later(9, () => { if (w.chars.has(t.id)) w.removeChar(t); }); return win(w, q, c, IJ.pick, `${josa(q.bn, '을')} 동네까지 데려다 줬습니다.`); }
-    if (!t || !t.ib || !w.ents.has(t.ib.e)) return lose(w, q, c, '배를 잃었습니다.'); if (!c.ib) { if ((st.w = (st.w || 0) + .25) > 14) return lose(w, q, c, '배를 버리고 떠났습니다.'); } else st.w = 0; if (!st.al && w.t - st.b > 16) { st.al = 1; X.alarm(w, '방 하나가 비었습니다!'); }
+    if (!t || !t.ib || !w.ents.has(t.ib.e)) return lose(w, q, c, '배를 잃었습니다.'); if (!c.ib) { if ((st.w = (st.w || 0) + .25) > 14) return lose(w, q, c, '배를 버리고 떠났습니다.'); } else st.w = 0; if (!st.al && w.t - st.b > 16) { q.alerted = st.al = 1; X.alarm(w, '방 하나가 비었습니다!'); }
   }
 };
 function rope(w, dt) { // 줄에 매달려 숨거나, 줄을 타고 배로 내려온다
@@ -115,7 +142,7 @@ function rope(w, dt) { // 줄에 매달려 숨거나, 줄을 타고 배로 내�
     const t = w.chars.get(q.t), st = K(w).s[q.id], c = w.chars.get(q.to); if (!t || !st || !c) continue; t.em = ''; if (q.s === 2) { st.y = cl(st.y + (st.hd ? -1 : 1) * dt * .9, LOW[2], 0); const k = st.y / LOW[2]; t.x = TOP[0] + (LOW[0] - TOP[0]) * Math.min(1, k * 2.5); t.y = r2(st.y); t.z = TOP[1]; t.yw = k > .05 ? PI / 2 : -PI / 2; t.fl = st.hd ? 8 : 0; continue; }
     const e = w.ents.get(st.e), k = (w.t - st.a) / 2.6; if (!e || c.ib?.e !== e.id || D2(e, ...RAFTS) > 8) { q.s = 2; st.h = 0; st.y = LOW[2]; if (c.ib) no(w, c, '배가 멀어졌습니다. 다시 대세요.'); continue; }
     if (k < 1) { const a = Math.min(1, k / .25), b = cl((k - .25) / .5, 0, 1), d = cl((k - .75) / .25, 0, 1); t.x = r2(TOP[0] + (LOW[0] - TOP[0]) * a + (e.x - LOW[0]) * d); t.y = r2(LOW[2] * b + (d ? Math.sin(d * PI) * .35 : 0)); t.z = r2(TOP[1] + (e.z - TOP[1]) * d); t.yw = d ? -PI / 2 : PI / 2; t.fl = a > .5 ? 4 : 0; continue; }
-    const s = seatFree(w, e, seatsOf(e).length), h = H(w); if (s < 0) { q.s = 2; st.h = 0; continue; } t._vp = 1; h.m[q.m] = 0; (h.mx ||= {})[q.m] = w.isl.d + 2; t.fl = 0; sit(w, t, e, s); q.s = 4; st.b = w.t; w.isl.sg = 0; w.snd('im_wood', e.x, e.z); w.note(c, `${josa(q.bn, '을')} 태웠습니다. 불빛을 피해 북쪽 동네 바닷가까지 가세요.`, 'big');
+    const s = seatFree(w, e, seatsOf(e).length), h = H(w); if (s < 0) { q.s = 2; st.h = 0; continue; } t._vp = 1; h.m[q.m] = 0; (h.mx ||= {})[q.m] = w.isl.d + 2; t.fl = 0; sit(w, t, e, s); q.s = 4; q.boarded = r2(w.t); st.b = w.t; w.isl.sg = 0; w.snd('im_wood', e.x, e.z); w.note(c, `${josa(q.bn, '을')} 태웠습니다. 불빛을 피해 북쪽 동네 바닷가까지 가세요.`, 'big');
   }
 }
 

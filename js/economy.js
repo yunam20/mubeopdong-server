@@ -298,6 +298,7 @@ installFreight({ check, replace, pack, finish });
 
 ACT.supply = (w, c, k, id, at) => {
   if (!worker(c) || w.chars.get(c.id) !== c) return;
+  if (w.lnk?.meals?.some(r => r.by === c.id && r.u > w.t)) return w.note(c, '맡은 음식 배달을 먼저 끝내세요.', 'bad');
   check(w);
   const q = shipments(w).find(v => v.id === id && v.at === at);
   if (!q) return w.note(c, '이미 마감된 입고 요청입니다.', 'bad');

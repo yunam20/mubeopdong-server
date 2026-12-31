@@ -121,6 +121,12 @@ const wishList = {
   print: ['돈 프린터를 합법으로 바꿔 주세요', '프린터는 계속 쓸 수 있게 해 주세요']
 };
 const security = (w, b) => w.cop(b) || b.j === 'guard';
+function equipment(q) {
+  const kit = q.kit ?? 1;
+  if (!kit) return '지난 월급날엔 방탄복이 충분해서 기존 장비를 그대로 썼어요';
+  if (kit & 1) return kit & 2 ? '방탄복과 기관단총을 지급받았어요' : '근무할 때 쓸 방탄복을 지급받았어요';
+  return kit & 2 ? '근무할 때 쓸 기관단총을 지급받았어요' : '기관단총 탄약을 보충받았어요';
+}
 const brief = (w, b) => {
   const g = w.gv, q = record(w, b), items = [];
   const add = (value, p, text, ask = '') => items.push({ value, p, text, ask });
@@ -156,9 +162,10 @@ const brief = (w, b) => {
   if (q.tax && !q.extra) add(0, 'tax', `지난 월급에서 세금으로 ${money(q.tax)} 냈어요`);
   if (q.benefit) add(.25, q.benefit.k === 'meal' ? 'dole' : 'hosp', receipt(q.benefit));
   if (q.cut) add(-.65, q.cut === 'dole' ? 'dole' : 'cop', `금고가 비어 ${{ gear: '경찰 장비', pay: '경찰 수당', dole: '시민 지원금' }[q.cut]} 예산이 끊겼어요`);
-  if (q.gear) add(.45, 'cop', '근무할 때 쓸 방탄복을 지급받았어요');
-  if (q.dole) add(.45, 'dole', `시민 지원금 ${money(q.dole)} 받았어요. 살림에 보탬이 됐죠`);
-  if (q.pay) add(.45, 'cop', `경찰 월급에 ${money(q.pay)} 더 받았어요`);
+  const restored = k => q.restored?.includes(k) ? '끊겼던 예산이 돌아와서 ' : '';
+  if (q.gear) add(q.kit === 0 ? .15 : .45, 'cop', restored('gear') + equipment(q));
+  if (q.dole) add(.45, 'dole', restored('dole') + `시민 지원금 ${money(q.dole)} 받았어요. 살림에 보탬이 됐죠`);
+  if (q.pay) add(.45, 'cop', restored('pay') + `경찰 월급에 ${money(q.pay)} 더 받았어요`);
   if (w.cop(b) && !q.gear && !g.on.gear && b.ar < 30) add(-.2, 'cop', '순찰 나가는데 방탄복이 부실해요', 'gear');
   if (!q.dole && !g.on.dole && !w.gov(b)) {
     const cash = b.m + (b.bk || 0);
@@ -189,7 +196,7 @@ export function residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM })
     const p = M?.diary?.pledges;
     return p && p.since === w.gv.since && p.key === w.gv.pr ? p : null;
   };
-  function hearing(w, M, people) {
+  function hearing(w, M, people, kits) {
     const g = w.gv, a = HOOK.activeLevy?.(w);
     if (M.id !== g.id) return;
     if (g.pr && w.t - g.since >= 60) {
@@ -199,13 +206,19 @@ export function residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM })
     const list = people.filter(resident);
     for (const b of list) {
       const cop = w.cop(b), civilian = !w.gov(b);
-      const cut = g.ct.find(k => cop && (k === 'pay' || k === 'gear') || civilian && k === 'dole');
+      const missed = g.ct.filter(k => cop && (k === 'pay' || k === 'gear') || civilian && k === 'dole');
+      const cut = missed[0];
       const gross = a || w.tax >= 20 ? taxablePay(w, b, w.t) : 0;
       const tax = Math.round(gross * w.tax / 100) || undefined;
       const extra = a && tax > Math.round(gross * (w.tax - a.tx) / 100) ? a.tx : 0;
       const pay = cop && PAY[g.on.pay] || undefined, gear = cop && g.on.gear || undefined;
       const dole = civilian && DOLE[g.on.dole] || undefined, isle = security(w, b) && g.on.isle !== 1 ? g.on.isle : undefined;
-      if (b.diary?.civic || tax || cut || pay || gear || dole || isle != null) report(w, b, { pay, gear, dole, cut, isle, tax, ...(tax ? { extra, until: a?.tu } : {}) });
+      if (b.diary?.civic || tax || cut || pay || gear || dole || isle != null) {
+        const prev = record(w, b), paid = { pay, gear, dole };
+        const restored = (prev.missed || (prev.cut ? [prev.cut] : [])).filter(k => paid[k]);
+        report(w, b, { ...paid, cut, isle, tax, kit: kits?.get(b.id), extra: extra || undefined, until: extra ? a.tu : undefined,
+          missed: missed.length > 1 ? missed : undefined, restored: restored.length ? restored : undefined });
+      }
     }
     const groups = new Map();
     for (const b of list) {
@@ -263,6 +276,10 @@ export function residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM })
       const detail = p?.checks > 1 ? `. 월급날 ${p.checks}번 중 ${p.met}번 지켰어요` : '';
       if (M.bot && g.focus && g.focus === promiseBill[g.pr] && g.ct?.includes(g.focus)) {
         return `${M === b ? '제' : M.n + ' 시장'} 공약인 ${label} 우선 배정했지만 금고가 모자라 집행이 미뤄졌어요${detail}`;
+      }
+      const none = k => g.on[k] && g.delivery?.[k]?.n === 0;
+      if (!kept(w) && (g.pr === 'cop' && (none('pay') || none('gear')) || g.pr === 'dole' && none('dole'))) {
+        return `${M === b ? '제' : M.n + ' 시장'} 공약인 ${label} 지난 월급날에 지급받을 ${g.pr === 'cop' ? '경찰' : '시민'}이 없어 보류됐어요${detail}`;
       }
       return `${M === b ? '제' : M.n + ' 시장'} 공약인 ${label} ${kept(w) ? '지키고 있어요' : '아직 못 지켰어요'}${detail}`;
     };

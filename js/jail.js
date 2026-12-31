@@ -112,8 +112,9 @@ export function escape(w, c, how) {
   siren(w, `${c.n} 님 탈옥. ${{ dig: '하수구로 빠져나갔습니다', vent: '경찰서 옆 지붕으로 나갔습니다', wall: '뒷벽을 뚫고 나갔습니다', door: '정문 쪽으로 달아났습니다', run: '이송 중에 달아났습니다' }[how]}.${c.zb ? '' : ' 잡으면 수당이 더 나옵니다.'}`, c); if (c.zb) c._by = w.t + 2;
 }
 // 땅굴: 포스터 뒤를 열두 번 긁는다. 간수가 가까우면 들린다. 같은 방 사람과 함께 긁으면 그만큼 빠르다
+export const atTunnel = (w, c) => sameCell(c, 1) && D2(c, -3.6, -24.8) <= 2.6 && w.clear(c.x, c.y + 1.1, c.z, -3.6, 1.1, -24.5, 'wall', .08);
 ACT.dig = (w, c) => {
-  if (D2(c, -3.6, -24.8) > 2.6 || c.y > 2 || c.ko > 0 || c.pg) return; const e = fx(w, 'jdug', 1) || ensure(w).jdug1, was = c.ja > 0; if (was && no(w, c) || c.jd?.tr) return; if (e.d.p >= NEEDDIG) return was ? escape(w, c, 'dig') : sneak(w, c);
+  if (c.ko > 0 || c.pg || !atTunnel(w, c)) return; const e = fx(w, 'jdug', 1) || ensure(w).jdug1, was = c.ja > 0; if (was && no(w, c) || c.jd?.tr) return; if (e.d.p >= NEEDDIG) return was ? escape(w, c, 'dig') : sneak(w, c);
   if (w.t - (c.dgT || -9) < (was && c.jd?.t !== 1 ? .85 : .42)) return; c.dgT = w.t; e.d.p = (e.d.p || 0) + 1; w.snd('im_stone', c.x, c.z); if (was) noise(w, 1, -3.6, -24.8, 7.4, 30); J(w).mt[1] = w.t; if (e.d.p < NEEDDIG) return; w.snd('orebreak', c.x, c.z); e.d.u = r2(w.t + 20); was ? escape(w, c, 'dig') : sneak(w, c);
 };
 const sneak = (w, c) => { w.snd('orebreak', c.x, c.z); w.teleport(c, ...SEWER); HOOK.found(w, c, 1); };

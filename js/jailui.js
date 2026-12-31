@@ -1,6 +1,6 @@
 // 유치장(화면): 바라보는 것마다 할 수 있는 일, 왼쪽 위 상자, 손일 두 가지(번호판 찍기, 나사 풀기), 치트 단추
 import { goal } from './islefol.js'; import { ENTS, money } from './data.js'; import { BAIL } from './sim.js'; import { doors } from './world.js'; import { h, kbd } from './dom.js'; import { HGAMES } from './handui.js';
-import { BAILI } from './isledata.js'; import { inm, BLD, CD, CORD, GN, ON, TRO, SAW, NEEDDIG, BOLTS, BRICKS, sawUse, cellOf, fx, canMove, cutLeft, atFixture } from './jail.js';
+import { BAILI } from './isledata.js'; import { inm, BLD, CD, CORD, GN, ON, TRO, SAW, NEEDDIG, BOLTS, BRICKS, sawUse, cellOf, fx, canMove, cutLeft, atFixture, atTunnel } from './jail.js';
 const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, D2 = (a, x, z) => Math.hypot(a.x - x, a.z - z), WY = { jpress: 1, jtoi: .5, jvent: 2.4, jwin: 2.5, jwall: .7, jdug: 1.25, jbell: 1.5, jbook: 1.1 };
 const bell = w => fx(w, 'jbell'), here = (w, i) => [...w.chars.values()].filter(c => c.ja > 0 && inm(c) && !c.jd?.tr && cellOf(c.x, c.z) === i);
 // ---------- 바라보는 것 ---------- 창살 너머 사람과 벽에 붙은 물건도 고를 수 있게 따로 찾는다
@@ -14,7 +14,8 @@ export function jailAim(w, me, b, dir, eye, t) {
 }
 export function jailCtx(t, X, add) {
   const { w, me, ui, act, free } = X, cop = w.cop(me), jl = me.ja > 0, q = me.jd, e = t.e, k = e?.k, R = (n, d = '') => ({ n, d }), saw = q?.t === 1;
-  if (t.s?.k === 'dig' && !(cop && !jl)) { const p = fx(w, 'jdug', 1)?.d.p || 0; if (q?.tr) return null; add('E', p >= NEEDDIG ? '구멍으로 나가기' : '벽 긁기 (연타)', () => act('dig')); return R(t.s.n, p >= NEEDDIG ? '사람 하나 지나갈 만합니다' : `구멍 ${p}/${NEEDDIG}${jl ? `, 간수가 가까우면 들립니다\n${saw ? '줄톱으로 두 배 빨리 긁는 중' : '줄톱이 있으면 두 배 빠름'}` : ''}`); }
+  if ((t.s?.k === 'dig' || k === 'jdug') && !atTunnel(w, me)) return null;
+  if (t.s?.k === 'dig' && !(cop && !jl)) { const p = fx(w, 'jdug', 1)?.d.p || 0; if (q?.tr) return null; add('E', p >= NEEDDIG ? '구멍으로 나가기' : '벽 긁기 (연타)', () => act('dig')); return R(t.s.n, p >= NEEDDIG ? '하수구를 통해 동쪽 출구로 나갑니다' : `구멍 ${p}/${NEEDDIG}${jl ? `, 간수가 가까우면 들립니다\n${saw ? '줄톱으로 두 배 빨리 긁는 중' : '줄톱이 있으면 두 배 빠름'}` : ''}`); }
   if (t.s?.k === 'jlock') { if (cop) return R('압수품 보관함'); add('E', '내 물건 찾기', () => act('jlock')); return R('압수품 보관함'); }
   if (e && ENTS[k].jl) {
     const c = e.d.c, op = e.d.u > w.t, fix = (n, v, l) => { add('E', l, () => act('jfix', k, c)); return R(n, v); };
@@ -22,7 +23,7 @@ export function jailCtx(t, X, add) {
     if (k === 'jbell') { const n = [0, 1, 2].reduce((a, i) => a + here(w, i).length, 0); if (e.d.rc > w.t) return R('점호 종', `점호 중 ${Math.ceil(e.d.rc - w.t)}초`); if (n) add('E', '점호 하기', () => act('jroll')); else if (!q) add('E', '신고 받기', () => act('jcall2')); return R('점호 종', n ? `갇힌 사람 ${n}명. 안 나오거나 말이 많은 사람을 뒤지세요` : q ? '갇힌 사람 없음' : '유치장이 비었습니다. 신고 받은 사람을 데려오세요'); }
     if (k === 'jwin') { if (me.z > -25) return jl ? R('창살 창문', '밖에서 줄톱을 넣어 줄 수 있습니다') : null; const L = here(w, c); if (!L.length || w.gov(me)) return null; add('E', `줄톱 넣어 주기 ${money(SAW)}`, () => act('jwin', c)); return R('유치장 창문', `안에 ${L.map(o => o.n).slice(0, 3).join(', ')}`); }
     if (k === 'jwall') { const p = e.d.p || 0; if (cop && !jl) return p ? fix('뚫린 벽', op ? '사람이 나갈 수 있는 구멍' : `벽돌 ${p}개 빠짐`, '구멍 막기') : null; if (jl) { if (op) add('E', '구멍으로 나가기', () => act('jwall', c)); return op || p ? R('벽', op ? '뚫렸습니다' : `밖에서 허무는 중 ${p}/${BRICKS}`) : null; } if (me.z > -25) return null; const L = here(w, c); if (op) return R('뚫린 벽', '안에서 나올 수 있습니다'); if (!L.length) return null; add('E', `벽 허물기 (${p}/${BRICKS})`, () => act('jwall', c)); return R('헐거운 벽', `안에 ${L.map(o => o.n).slice(0, 3).join(', ')}`); }
-    if (k === 'jdug') { const p = e.d.p || 0; if (cop && !jl) return p ? fix('포스터 뒤 구멍', `${p}/${NEEDDIG}만큼 팠습니다`, '구멍 막기') : R('포스터', '벽은 멀쩡합니다'); if (q?.tr) return null; add('E', p >= NEEDDIG ? '구멍으로 나가기' : '벽 긁기 (연타)', () => act('dig')); return R('포스터', p >= NEEDDIG ? '사람 하나 지나갈 만합니다' : `구멍 ${p}/${NEEDDIG}${jl ? `, 간수가 가까우면 들립니다\n${saw ? '줄톱으로 두 배 빨리 긁는 중' : '줄톱이 있으면 두 배 빠름'}` : ''}`); }
+    if (k === 'jdug') { const p = e.d.p || 0; if (cop && !jl) return p ? fix('포스터 뒤 구멍', `${p}/${NEEDDIG}만큼 팠습니다`, '구멍 막기') : R('포스터', '벽은 멀쩡합니다'); if (q?.tr) return null; add('E', p >= NEEDDIG ? '구멍으로 나가기' : '벽 긁기 (연타)', () => act('dig')); return R('포스터', p >= NEEDDIG ? '하수구를 통해 동쪽 출구로 나갑니다' : `구멍 ${p}/${NEEDDIG}${jl ? `, 간수가 가까우면 들립니다\n${saw ? '줄톱으로 두 배 빨리 긁는 중' : '줄톱이 있으면 두 배 빠름'}` : ''}`); }
     if (k === 'jvent') { const n = e.d.n || 0; if (cop && !jl) return n ? fix('환풍구', `나사 ${n}개가 풀렸습니다`, '나사 조이기') : R('환풍구', '나사가 다 조여 있습니다'); if (!jl) return R('환풍구'); if (op) { add('E', '환풍구로 나가기', () => act('jvent')); return R('열린 환풍구', '밑에서 받쳐 주면 금방 올라갑니다'); } add('E', '나사 풀기', () => act('jvent')); return R('환풍구', `남은 나사 ${BOLTS - n}개, ${saw ? '줄톱으로 빠르게' : '줄톱이 있으면 빠름'}`); }
     if (!atFixture(me, e, cop && !jl ? 2.6 : k === 'jpress' ? 2.3 : 2.4)) return R(ENTS[k].n);
     if (cop && !jl) { add('E', '뒤지기', () => act('jsrch', k, c)); return R(ENTS[k].n); } if (!jl) return R(ENTS[k].n);

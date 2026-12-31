@@ -33,6 +33,21 @@ export const BUDGET = {
   isle: { n: '교도소 섬', lv: ['줄임', '기본', '넉넉히'], d: '교도관 수와 밥이 달라집니다. 줄이면 폭동이 납니다', z: 1 }, // z: 정한 적이 없을 때의 단계. s(w) 지금 모습 한 줄은 islebud.js 가 채운다
 };
 export const bOf = (w, k) => w.gv.b[k] ?? BUDGET[k].z ?? 0, onOf = (w, k) => w.gv.on[k] ?? BUDGET[k].z ?? 0; // 정한 단계와 지금 도는 단계. 예전 방에는 섬 줄이 없다
+export const servedLevel = (w, k) => w.gv.delivery?.[k]?.n === 0 ? 0 : onOf(w, k);
+export const noRecipients = (w, k) => !!(w.gv.delivery?.[k]?.v && !w.gv.delivery[k].n);
+const policeLevel = w => servedLevel(w, 'pay') + servedLevel(w, 'gear') + onOf(w, 'guard');
+export function deliveryText(w, k) {
+  const row = w.gv.delivery?.[k];
+  if (!row) return '';
+  if (!row.v) return '금고 잔액이 부족해 지급하지 못했습니다.';
+  if (!row.n) {
+    if (k === 'gear') return '장비 유지비 ' + money(GEAR[row.v]) + ' · 지급할 경찰이 없어 배부 보류';
+    return k === 'pay' ? '수당을 받을 경찰이 없어 지급 보류' : '지원금을 받을 시민이 없어 지급 보류';
+  }
+  if (k === 'gear') return `신규 지급·보충 ${row.issued}명 · 기존 장비 유지 ${row.n - row.issued}명`;
+  const each = (k === 'pay' ? PAY : DOLE)[row.v];
+  return `${row.n}명에게 ${money(each)}씩 · 총 ${money(each * row.n)} 지급`;
+}
 const fix = g => { for (const k in BUDGET) { g.b[k] ??= BUDGET[k].z ?? 0; g.on[k] ??= BUDGET[k].z ?? 0; } };
 export const costOf = (w, k, v) => {
   if (!v || k === 'isle' && !mayorOf(w)) return 0; const P = folk(w).filter(c => !(c.ja > 0));
@@ -46,8 +61,8 @@ export const income = (w, rate = w.tax) => folk(w).reduce((s, c) => s + (c.ja > 
 // ---------- 공약 ----------  지키면 지지율이 오르고 안 지키면 떨어진다
 export const PROMISE = {
   tax: { n: '세금 8% 이하', d: '누구나 조금씩 좋아합니다', ok: w => w.tax <= 8, todo: '세금을 8% 이하로 낮추세요' },
-  dole: { n: '시민 지원금', d: '시민과 노숙자가 좋아합니다', ok: w => w.gv.on.dole > 0, todo: '예산에서 시민 지원금을 켜세요' },
-  cop: { n: '치안 강화', d: '경찰과 가게 주인이 좋아하고 갱단은 싫어합니다', ok: w => w.gv.on.pay + w.gv.on.gear + w.gv.on.guard > 1, todo: '예산에서 경찰이나 경비 단계를 합쳐 2단계까지 올리세요' },
+  dole: { n: '시민 지원금', d: '시민과 노숙자가 좋아합니다', ok: w => servedLevel(w, 'dole') > 0, todo: '예산에서 시민 지원금을 켜세요' },
+  cop: { n: '치안 강화', d: '경찰과 가게 주인이 좋아하고 갱단은 싫어합니다', ok: w => w.gv.on.pay + w.gv.on.gear + w.gv.on.guard > 1 && policeLevel(w) > 0, todo: '치안 예산을 합쳐 두 단계 이상 집행하세요. 경찰이 없으면 경비 증원이 필요합니다' },
   hosp: { n: '병원비 반값', d: '자주 다치는 사람이 좋아합니다', ok: w => w.gv.on.hosp > 0, todo: '예산에서 병원비를 켜세요' },
   gun: { n: '총기 자유', d: '갱단과 무기상이 좋아하고 경찰은 싫어합니다', ok: w => !w.laws.gun, todo: '길에서 총을 못 꺼내게 하는 법을 끄세요' },
   print: { n: '프린터 합법화', d: '갱단과 도둑이 좋아하고 경찰은 싫어합니다', ok: w => !w.laws.printer, todo: '돈 프린터를 막는 법을 끄세요' },
@@ -64,7 +79,7 @@ const voters = residents({ PROMISE, LIKE, PAY, DOLE, kept, policyUntil, TERM });
 export const mood = w => {
   const g = w.gv, R = [], p = (n, v) => { v = Math.round(v); if (v) R.push([n, v]); }, hard = ['jump', 'run', 'dance'].filter(k => w.laws[k]).length;
   p(`세금 ${w.tax}%`, (10 - w.tax) * 1.3); if (g.pr) { if (kept(w)) p('공약을 지킴', 12); else if (w.t - g.since > 130) p('공약을 안 지킴', -18); }
-  p('시민 지원금', [0, 9, 16][g.on.dole]); p('싼 병원비', [0, 6, 11][g.on.hosp]); p('경찰과 경비', [0, 3, 5, 6, 7, 8, 9][g.on.pay + g.on.gear + g.on.guard]); p('귀찮은 법', -5 * hard); if (w.laws.curfew) p('통행금지', -10); p('큰 강도 사건', -Math.min(20, g.bad)); p('나쁜 소문', -Math.min(30, g.ru)); HOOK.fmood?.(w, p); HOOK.imood?.(w, p); HOOK.appealMood?.(w, p); HOOK.cityMood?.(w, p);
+  p('시민 지원금', [0, 9, 16][servedLevel(w, 'dole')]); p('싼 병원비', [0, 6, 11][g.on.hosp]); p('경찰과 경비', [0, 3, 5, 6, 7, 8, 9][policeLevel(w)]); p('귀찮은 법', -5 * hard); if (w.laws.curfew) p('통행금지', -10); p('큰 강도 사건', -Math.min(20, g.bad)); p('나쁜 소문', -Math.min(30, g.ru)); HOOK.fmood?.(w, p); HOOK.imood?.(w, p); HOOK.appealMood?.(w, p); HOOK.cityMood?.(w, p);
   return [clamp(50 + R.reduce((s, r) => s + r[1], 0), 0, 100), R.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))];
 };
 
@@ -76,19 +91,47 @@ const tellBudget = w => { const g = w.gv, L = []; if (g.lt !== w.tax) L.push(`�
 
 const smgOff = c => { if (c.inv.smg === 2) { delete c.inv.smg; delete c.am.smg; if (c.w === 'smg') c.w = 'hand'; } };
 const tail = (w, c, t) => { for (let i = w.ev.length; i--;) { const e = w.ev[i]; if (e.t === 'n' && e.to === c.id && /^월급/.test(e.m)) { e.m += t; return; } } w.note(c, t.replace(/^, /, ''), 'good'); }; // 월급 알림 한 줄에 같이 적는다
+function equip(c, level) {
+  const armor = level > 1 ? 80 : 50;
+  let kit = c.ar < armor ? 1 : 0;
+  c.ar = Math.max(c.ar, armor);
+  if (level > 1) {
+    if (!c.inv.smg) kit |= 2;
+    if ((c.am.smg || 0) < 96) kit |= 4;
+    c.inv.smg ||= 2;
+    c.am.smg = Math.max(c.am.smg || 0, 96);
+  }
+  return kit;
+}
 function settle(w, a, inc) {
   fix(w.gv); const g = w.gv, L = [['세금', inc]], etc = Math.round(a - (g.bal ?? a)) + g.odd - (HOOK.fled?.(w, L) || 0), P = folk(w).filter(c => !(c.ja > 0)), cut = [], ct = []; if (etc > 0) L.push(['벌금과 수수료', etc]); else if (etc < 0) L.push(['도둑맞은 돈', etc]); if (g.odd) L.push(['어디 썼는지 모르는 돈', -g.odd]); g.odd = 0;
   for (const k of HOOK.billOrder?.(w) || Object.keys(BUDGET)) { const v = g.b[k], n = costOf(w, k, v); g.on[k] = 0; if (!v) continue; if (w.tr < n) { cut.push(BUDGET[k].n); ct.push(k); continue; } w.tr -= n; g.on[k] = v; if (n) L.push([BUDGET[k].n, -n]); }
+  const delivery = {}, kits = new Map();
+  for (const k of ['pay', 'gear', 'dole']) if (g.b[k]) delivery[k] = { v: g.on[k], n: 0 };
+  if (delivery.gear) delivery.gear.issued = 0;
   for (const c of P) {
-    if (w.cop(c)) { const m = PAY[g.on.pay]; if (m) { c.m += m; if (!c.bot) tail(w, c, `, 시에서 더 준 돈 ${money(m)}`); } if (g.on.gear) { c.ar = Math.max(c.ar, g.on.gear > 1 ? 80 : 50); if (g.on.gear > 1) { c.inv.smg ||= 2; c.am.smg = Math.max(c.am.smg || 0, 96); } } if (g.on.gear < 2) smgOff(c); }
-    else if (!w.gov(c) && g.on.dole) { const m = DOLE[g.on.dole]; c.m += m; if (!c.bot) tail(w, c, `, 시민 지원금 ${money(m)}`); }
+    if (w.cop(c)) {
+      const m = PAY[g.on.pay];
+      if (m) { c.m += m; delivery.pay.n++; if (!c.bot) tail(w, c, `, 시에서 더 준 돈 ${money(m)}`); }
+      if (g.on.gear) {
+        const kit = equip(c, g.on.gear);
+        kits.set(c.id, kit);
+        delivery.gear.n++;
+        if (kit) delivery.gear.issued++;
+      }
+      if (g.on.gear < 2) smgOff(c);
+    } else if (!w.gov(c) && g.on.dole) {
+      const m = DOLE[g.on.dole];
+      c.m += m; delivery.dole.n++;
+      if (!c.bot) tail(w, c, `, 시민 지원금 ${money(m)}`);
+    }
     if (!c.bot && w.cop(c) && atPost(w, c) && w.tr >= 40) { w.tr -= 40; c.m += 40; L.push(['지시 수당', -40]); gain(w, c, 12); tail(w, c, ', 지시 수당 $40'); }
   }
-  g.led = L; g.ct = ct; g.bal = w.tr;
-  HOOK.sig?.(w, 'funded', { cut: ct });
+  g.led = L; g.ct = ct; g.bal = w.tr; g.delivery = delivery;
+  HOOK.sig?.(w, 'funded', { cut: ct, kits });
   const M = mayorOf(w); g.bad = Math.max(0, r2(g.bad * .75 - .5)); if (!M) return;
   const was = g.ap, [T] = mood(w); g.ap = Math.round(clamp(g.ap + (T - g.ap) * .3 + rnd(-1.5, 1.5), 0, 100)); g.dp = g.ap - was; g.ru = Math.max(0, r2(g.ru * .85 - .5));
-  const request = voters.hearing(w, M, P);
+  const request = voters.hearing(w, M, P, kits);
   if (!M.bot) {
     const b = Math.max(0, Math.round((g.ap - 50) * 1.2)); if (b) { M.m += b; tail(w, M, `, 지지율 수당 ${money(b)}`); } const s = L.reduce((n, l) => n + l[1], 0);
     w.note(M, `시 금고 ${s < 0 ? '-' : '+'}${money(Math.abs(s))}, 지지율 ${g.ap}%${request ? ' · ' + request : ''}`, s < 0 || g.dp < -3 ? 'bad' : ''); if (cut.length) w.note(M, `금고가 비어서 ${cut.join(', ')} 예산이 끊겼습니다. 세금을 올리거나 예산을 줄이세요.`, 'bad'); if (g.pr && !kept(w) && w.t - g.since > 60) w.note(M, `공약을 아직 안 지켰습니다. ${PROMISE[g.pr].todo}.`, 'bad');

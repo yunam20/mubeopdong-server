@@ -8,7 +8,7 @@ import { ping, gain, ach } from './play3.js';
 import { fee } from './jail.js';
 import { guard, dismiss, HOSTILE } from './guard.js';
 import { flees, X, H, D2, pris, set, arrive, retake, letgo, start, visitors, good, GOODS, role, phase, seat } from './isle.js';
-import { moored, swBoat, helmTick } from './isle3.js'; import { seatsOf, flowI, PATB, RIDE, FERRY, VANP, CARGO, SEAL, seatAt, BEAM, inFog, ROCKS, LANDZ, landX, iWater, land, SEA, cellP, PACK } from './isledata.js';
+import { moored, swBoat, helmTick } from './isle3.js'; import { DAY, cargoWindow, seatsOf, flowI, PATB, RIDE, FERRY, VANP, CARGO, SEAL, seatAt, BEAM, inFog, fogReach, ROCKS, LANDZ, landX, iWater, land, SEA, cellP, PACK } from './isledata.js';
 const PI = Math.PI, no = (w, c, m) => { w.note(c, m, 'bad'); }, ok = (w, c, m) => { w.note(c, m, 'good'); }, men = w => [...w.chars.values()].filter(c => !c.bot), up = c => c && !(c.ko > 0) && !(c.ja > 0), cl = (v, a, b) => Math.max(a, Math.min(b, v));
 export const ents = (w, k) => [...w.ents.values()].filter(e => e.k === k), turn = (a, b, m) => { let k = (b - a) % (2 * PI); if (k > PI) k -= 2 * PI; if (k < -PI) k += 2 * PI; return a + cl(k, -m, m); }, adiff = (a, b) => Math.abs(turn(0, a - b, 9));
 const bez = (P, k) => { const [a, b, c, d] = P, i = 1 - k, f = j => i * i * i * a[j] + 3 * i * i * k * b[j] + 3 * i * k * k * c[j] + k * k * k * d[j], g = j => 3 * (i * i * (b[j] - a[j]) + 2 * i * k * (c[j] - b[j]) + k * k * (d[j] - c[j])); return [f(0), f(1), Math.atan2(-g(0), -g(1))]; };
@@ -78,13 +78,13 @@ ACT.ivride = (w, c) => { const e = ents(w, 'ivan').find(e => (e.d.s === 'load' |
 // ---------- 짐배 ---------- 하루에 한 번. 상자를 저울에 달고 싣고 떠난다
 const CIN = [CARGO.in, [70, 562], [46, 567.8], CARGO.berth.slice(0, 2)], COUT = [CARGO.berth.slice(0, 2), [4, 540], [-5, 480], CARGO.out], CT = 34;
 export const cargo = w => ents(w, 'icar')[0] || null;
-X.dock = w => { const e = cargo(w); return e && (e.d.s === 'in' && w.t - e.d.t > 8 || e.d.s === 'dock' && w.t - e.d.t < 4.5) ? 1 : 0; };
+X.dock = (w, finish) => cargoWindow(w, finish) ? 1 : 0;
 function cargoTick(w, dt) {
   const S = w.isl, h = H(w); let e = cargo(w); if (!e) { if (!S.w8 && h.cg === 0 && h.bt && w.t > h.bt - 14 && (S.p === 3 || S.p === 2)) { h.cg = 1; e = spawn(w, 'icar', CARGO.in[0], SEAL, CARGO.in[1], PI / 2, { s: 'in', t: r2(w.t), b: 1, x: 0, lk: 0 }); crew(w, e, 2, '선장', { tag: 'miner', lk: 'pcap' }); w.snd('ihorn', 30, 560); } return; }
   const t = w.t - e.d.t, st = s => { e.d.s = s; e.d.t = r2(w.t); };
   if (e.d.s === 'in') { const k = cl(t / 14, 0, 1), [x, z, y] = bez(CIN, 1 - (1 - k) ** 2 * .6 - (1 - k) * .4); put(e, r2(x), SEAL, r2(z), y); if (k >= 1) { st('dock'); w.snd('ihorn', e.x, e.z); } return; }
   if (e.d.s === 'dock') {
-    if (t > 6 && !e._w) { e._w = 1; for (let i = 1; i < 3; i++) { const b = S.bx[i], c = b?.in && w.chars.get(b.in); if (!c) continue; if (!good(w, i)) { alarm(w, '저울이 안 맞는 상자가 나왔습니다!'); retake(w, c, '저울에서 들켰습니다.'); continue; } c.ib = { k: 'icar', e: e.id, s: i === 1 ? 0 : 3 }; e.d.x++; w.snd('iclang', ...PACK[i]); ok(w, c, '저울을 통과했습니다. 배에 실렸습니다.'); } }
+    if (t > 6 && !e._w) { e._w = 1; for (let i = 1; i < 3; i++) { const b = S.bx[i], c = b?.in && w.chars.get(b.in); if (!c?.il || c.ib?.k !== 'box' || c.ib.s !== i) continue; if (!good(w, i)) { alarm(w, '저울이 안 맞는 상자가 나왔습니다!'); retake(w, c, '저울에서 들켰습니다.'); continue; } c.ib = { k: 'icar', e: e.id, s: i === 1 ? 0 : 3 }; e.d.x++; w.snd('iclang', ...PACK[i]); ok(w, c, '저울을 통과했습니다. 배에 실렸습니다.'); } }
     if (t > 13) { st('out'); e._k = 0; w.snd('ihorn', e.x, e.z); for (const c of riders(w, e)) if (c.il) w.note(c, '선장이 앞을 볼 때 상자에서 나와 뒤쪽 쪽배를 타세요. 항구에 닿기 전이어야 합니다.', 'big'); } return;
   }
   if (e.d.s === 'stop') { e._sp = Math.max(0, (e._sp ?? 1) - dt * .5); } else e._sp = Math.min(1, (e._sp ?? .2) + dt * .3); e._k = Math.min(1, (e._k || 0) + dt * e._sp / CT); const [x, z, y] = bez(COUT, e._k); put(e, r2(x), SEAL, r2(z), turn(e.yw, y, dt * .5));
@@ -92,10 +92,10 @@ function cargoTick(w, dt) {
   if (e.z < 455 && A.length) { for (const c of A) retake(w, c, '항구 검문에서 들켰습니다.'); alarm(w, '짐배에서 탈옥범이 나왔습니다!'); } if (e._k >= 1) { for (let i = 1; i < 3; i++) if (S.bx[i]?.in) S.bx[i] = null; gone(w, e); } if (e.d.s === 'stop' && t > 26) { e._cry = 0; st('out'); }
 }
 ACT.iout = (w, c) => { const e = w.ents.get(c.ib?.e); if (e?.k !== 'icar' || ![0, 3].includes(c.ib.s) || c._iu > w.t) return; if (e.d.s === 'dock') return no(w, c, '아직 부두입니다. 배가 떠난 뒤에 나오세요.'); c._iu = w.t + 1; w.snd('im_wood', e.x, e.z); w.later(.8, () => { if (c.ib?.e !== e.id || !c.il) return; c.ib = { ...c.ib, s: c.ib.s === 0 ? 1 : 4 }; w.note(c, '배 꼬리입니다. 쪽배에 올라타세요.'); }); };
-ACT.idinghy = (w, c) => { const e = w.ents.get(c.ib?.e); if (e?.k !== 'icar' || ![1, 4].includes(c.ib.s) || c._iu > w.t) return; c._iu = w.t + 1.8; const [x, z] = side(e, 0, 9.6), D = ents(w, 'idgy').find(d => D2(d, x, z) < 9 && seatFree(w, d, seatsOf(d).length) >= 0); if (!e.d.b && !D) return no(w, c, '쪽배가 이미 떠났습니다. 물로 뛰어들어야 합니다.'); w.snd('cloth', e.x, e.z); w.later(1.4, () => { if (c.ib?.e !== e.id || !c.il) return; let d = D; if (e.d.b) { e.d.b = 0; const [x, z] = side(e, 0, 9.6); d = spawn(w, 'idgy', x, SEAL, z, 0, { o: c.id, hp: 100, f: 0 }); } if (!d || !w.ents.has(d.id)) return; const s = seatFree(w, d, seatsOf(d).length); if (s < 0) return; sit(w, c, d, s); w.note(c, s ? '쪽배 앞자리에 탔습니다.' : '북쪽 불빛이 동네입니다. 안개와 바위에 숨어 가세요.', 'big'); }); };
-ACT.ijump = (w, c) => { const e = w.ents.get(c.ib?.e); if (!e || e.k === 'icar' && ![1, 4].includes(c.ib.s) || !['icar', 'idgy'].includes(e.k) && !(e.k === 'ipat' && e.d.mo && e.d.m === 'go')) return; const [x, z] = side(e, e.k === 'idgy' ? 1.6 : e.k === 'ipat' ? 2.2 : 3.2, 2); c.ib = null; w.teleport(c, x, z, SEAL - 1.2); w.snd('splash', x, z); w.note(c, '물이 차갑습니다. 20초를 못 버팁니다.', 'bad'); };
+ACT.idinghy = (w, c) => { const e = w.ents.get(c.ib?.e); if (e?.k !== 'icar' || ![1, 4].includes(c.ib.s) || c._iu > w.t) return; c._iu = w.t + 1.8; const [x, z] = side(e, 0, 9.6), D = ents(w, 'idgy').find(d => !d.d.recovery && D2(d, x, z) < 9 && seatFree(w, d, seatsOf(d).length) >= 0); if (!e.d.b && !D) return no(w, c, '쪽배가 이미 떠났습니다. 물로 뛰어들어야 합니다.'); w.snd('cloth', e.x, e.z); w.later(1.4, () => { if (c.ib?.e !== e.id || !c.il) return; let d = D; if (e.d.b) { e.d.b = 0; const [x, z] = side(e, 0, 9.6); d = spawn(w, 'idgy', x, SEAL, z, 0, { o: c.id, hp: 100, f: 0 }); } if (!d || !w.ents.has(d.id)) return; const s = seatFree(w, d, seatsOf(d).length); if (s < 0) return; sit(w, c, d, s); w.note(c, s ? '쪽배 앞자리에 탔습니다.' : '북쪽 불빛이 동네입니다. 안개와 바위에 숨어 가세요.', 'big'); }); };
+ACT.ijump = (w, c) => { const e = w.ents.get(c.ib?.e); if (!e || e.d.recovery || e.k === 'icar' && ![1, 4].includes(c.ib.s) || !['icar', 'idgy'].includes(e.k) && !(e.k === 'ipat' && e.d.mo && e.d.m === 'go')) return; const [x, z] = side(e, e.k === 'idgy' ? 1.6 : e.k === 'ipat' ? 2.2 : 3.2, 2); c.ib = null; w.teleport(c, x, z, SEAL - 1.2); w.snd('splash', x, z); w.note(c, '물이 차갑습니다. 20초를 못 버팁니다.', 'bad'); };
 export const sit = (w, c, d, s) => { const q = seatAt(d.x, d.y, d.z, d.yw, seatsOf(d)[s]); w.teleport(c, q[0], q[2], q[1]); c.ib = { k: 'idgy', e: d.id, s }; c.fl = 0; };
-ACT.ijoin = (w, c, id) => { const d = w.ents.get(id); if (d?.k !== 'idgy' || c.ib || c.ko > 0 || D2(c, d.x, d.z) > 4.5) return; const s = seatFree(w, d, seatsOf(d).length); if (s < 0) return no(w, c, '자리가 없습니다.'); sit(w, c, d, s); c._icd = 0; };
+ACT.ijoin = (w, c, id) => { const d = w.ents.get(id); if (d?.k !== 'idgy' || d.d.recovery || c.ib || c.ko > 0 || D2(c, d.x, d.z) > 4.5) return; const s = seatFree(w, d, seatsOf(d).length); if (s < 0) return no(w, c, '자리가 없습니다.'); sit(w, c, d, s); c._icd = 0; };
 // 밖의 친구: 동네 부두에서 쪽배를 빌려 섬 앞바다로 나간다
 ACT.irow = (w, c) => { if (!up(c) || c.ib || zone(c.z) || D2(c, ...FERRY.town) > 6) return; if (c.wt > 0) return no(w, c, '수배 중에는 빌릴 수 없습니다.'); if (!pris(w).length && !X.pass.some(f => f(w, c))) return no(w, c, '지금 섬에 갇힌 사람이 없습니다.'); if (!X.rowfree?.(w, c) && !spend(w, c, ROW)) return; start(w); c.w = 'hand'; c.vh = ''; const d = spawn(w, 'idgy', -30 + rnd(-6, 6), SEAL, 441, PI, { o: c.id, hp: 100, f: 0 }); sit(w, c, d, 0); c._irw = 1; w.emit('fade', { to: c.id, m: '섬 앞바다' }); w.note(c, '짐배가 떠날 때 뒤를 따라가 태우세요. 경비정 불빛에 걸리면 끝입니다.', 'big'); };
 
@@ -108,9 +108,15 @@ export const SW = { n: 28, w: 40, a: 14, b: 30, v: 2.8, s: 1.05 }; const sweep =
 function patrol(w, mk) { let p = ents(w, 'ipat').find(e => !e.d.mo && !e.d.sw); if (!p && mk) { { const n = rnd() < .5 ? -1 : 1; p = spawn(w, 'ipat', n * 58, SEAL, 486, n * PI / 2, { m: 'idle', a: 0, t: 0 }); } crew(w, p, 0, '경비정 교도관', { lk: 'pguard' }); crew(w, p, 1, '경비정 교도관', { lk: 'pguard' }); w.snd('iboat', p.x, p.z); } return p; }
 const rf = (w, c) => w.ents.get(c.ib?.e)?.d.rf ? 1 : 0; // 비옷 뗏목은 물에 낮게 떠서 잘 안 보인다
 const swims = c => { const f = iWater(c.x, c.z); return f !== null && c.y < 1; };
-export const lit = (p, a, t, crouch, low) => { const x = t.x - p.x, z = t.z - p.z, d = Math.hypot(x, z); if (d > BEAM.r * (crouch ? .62 : 1) * (low ? .72 : 1) || inFog(t.x, t.z) && d > 5) return 0; if (d > 5.5 && adiff(Math.atan2(-x, -z), a) > BEAM.w + 1.2 / Math.max(4, d)) return 0; return ROCKS.some(([rx, rz, r]) => { const k = cl(((rx - p.x) * x + (rz - p.z) * z) / (d * d || 1), 0, 1); return Math.hypot(p.x + x * k - rx, p.z + z * k - rz) < r - .3; }) ? 0 : 1; };
+export const lit = (p, a, t, crouch, low) => { const x = t.x - p.x, z = t.z - p.z, d = Math.hypot(x, z); if (d > BEAM.r * (crouch ? .62 : 1) * (low ? .72 : 1) || inFog(t.x, t.z) && d > 5) return 0; if (d > 5.5 && adiff(Math.atan2(-x, -z), a) > BEAM.w + 1.2 / Math.max(4, d)) return 0; if (d > 7 && fogReach(p.x, p.z, x / d, z / d, d) < d) return 0; return ROCKS.some(([rx, rz, r]) => { const k = cl(((rx - p.x) * x + (rz - p.z) * z) / (d * d || 1), 0, 1); return Math.hypot(p.x + x * k - rx, p.z + z * k - rz) < r - .3; }) ? 0 : 1; };
 const shove = (o, m) => { for (const [x, z, r] of ROCKS) { const a = o.x - x, b = o.z - z, d = Math.hypot(a, b) || 1; if (d < r + m) { o.x = x + a / d * (r + m); o.z = z + b / d * (r + m); return 1; } } return 0; };
-function nab(w, L, p, B) { const vp = L.some(c => riders(w, { id: c.ib?.e }).some(o => o._vp)) || !!B && riders(w, B).some(o => o._vp); if (B) gone(w, B); for (const c of L) { c._icd = 0; if (c.il) { c.ib = null; retake(w, c, '경비정에 붙잡혔습니다.'); } else { const had = vp || c.ifk || L.some(o => o !== c && o.il); c.ib = null; c.ifk = null; c._irw = 0; if (had) { w.note(c, '경비정에 붙잡혔습니다. 탈옥을 도운 혐의로 체포됩니다.', 'bad'); w.teleport(c, 0, 0); c.pendingCrime = '탈옥 방조'; w.jail(c, null, 2); } else { ashore(w, c); w.note(c, '들어가면 안 되는 바다입니다. 경비정이 동네로 돌려보냈습니다.', 'bad'); } } } if (p) { p.d.m = 'idle'; p.d.t = 0; p._l = null; } }
+function breakPursuit(p) {
+  p.d.m = 'idle';
+  p.d.t = 0;
+  p._l = p._board = null;
+  p._sight = p._sus = 0;
+}
+function nab(w, L, p, B) { const vp = L.some(c => riders(w, { id: c.ib?.e }).some(o => o._vp)) || !!B && riders(w, B).some(o => o._vp); if (B) gone(w, B); for (const c of L) { c._icd = 0; if (c.il) { c.ib = null; retake(w, c, '경비정에 붙잡혔습니다.'); } else { const had = vp || c.ifk || L.some(o => o !== c && o.il); c.ib = null; c.ifk = null; c._irw = 0; if (had) { w.note(c, '경비정에 붙잡혔습니다. 탈옥을 도운 혐의로 체포됩니다.', 'bad'); w.teleport(c, 0, 0); c.pendingCrime = '탈옥 방조'; w.jail(c, null, 2); } else { ashore(w, c); w.note(c, '들어가면 안 되는 바다입니다. 경비정이 동네로 돌려보냈습니다.', 'bad'); } } } if (p) breakPursuit(p); }
 export function boarding(w, p, a, boat, dist) {
   const tag = boat ? -boat.id : a.id, radius = boat ? 4 : 3;
   if (dist >= radius || p._board?.tag !== tag || w.t - (p._board?.seen || 0) > .42) p._board = null;
@@ -127,10 +133,10 @@ export function boarding(w, p, a, boat, dist) {
 }
 function guardBoat(w, dt, T) {
   const S = w.isl, B = ents(w, 'ipat').find(e => e.d.mo && e.d.m === 'go' && riders(w, e).some(flees)), busy = T.length || B || S.al > w.t || cargo(w)?.d.s === 'out' && w.t - cargo(w).d.t > 4; let p = patrol(w, busy); if (!p) return; if (!busy) { p._id = (p._id || 0) + dt; if (p._id > 8) return gone(w, p); } else p._id = 0;
-  const hot = S.al > w.t; let g = null, sp = hot ? SW.v + 1.2 : SW.v; if (B) { const d = Math.hypot(B.x - p.x, B.z - p.z), k = Math.min(3, d / 7); g = [B.x - Math.sin(B.yw) * k * 4, B.z - Math.cos(B.yw) * k * 4]; sp = d < 7 ? 3.4 : 5.7; p._l = null; p._go = null; p.d.m = 'hunt'; p.d.a = r2(turn(p.d.a, Math.atan2(-(B.x - p.x), -(B.z - p.z)), 2.4 * dt)); if (B.d.hp <= 0 && d < 7) return nab(w, riders(w, B).filter(c => !c.bot && flees(c)), p, B); } else if (p._l) { sp = (T.some(c => w.ents.get(c.ib?.e)?.d.mt) ? 5.9 : 5.1) * (w._jam > w.t ? .7 : 1); g = p._l; if (w.t - p._lt > 2.5 && Math.hypot(g[0] - p.x, g[1] - p.z) < 5 || w.t - p._lt > 9) { p._l = null; p.d.m = 'idle'; p.d.t = 0; p._sw = null; { const q = w.chars.get(p._cr?.[1]); if (q) w.say(q, '놓쳤다. 안개 쪽을 봐.', 'yell'); } } } else if (p._go && w.t < p._gu) { g = p._go; sp = 6; p.d.m = 'go'; if (Math.hypot(g[0] - p.x, g[1] - p.z) < 9) { const e = cargo(w); for (const c of e ? riders(w, e) : []) if (c.il) { retake(w, c, '멈춰 세운 짐배에서 들켰습니다.'); } p._go = null; p.d.m = 'idle'; } } if (!g) { if (!p._sw || Math.hypot(p._sw[0] - p.x, p._sw[1] - p.z) < 5 || w.t > p._su) { p._sw = sweep(p, !hot && T.every(c => rf(w, c)) ? [] : T, hot); p._su = w.t + 22; } g = p._sw; }
+  const hot = S.al > w.t; let g = null, sp = hot ? SW.v + 1.2 : SW.v; if (B) { const d = Math.hypot(B.x - p.x, B.z - p.z), k = Math.min(3, d / 7); g = [B.x - Math.sin(B.yw) * k * 4, B.z - Math.cos(B.yw) * k * 4]; sp = d < 7 ? 3.4 : 5.7; p._l = null; p._go = null; p.d.m = 'hunt'; p.d.a = r2(turn(p.d.a, Math.atan2(-(B.x - p.x), -(B.z - p.z)), 2.4 * dt)); if (B.d.hp <= 0 && d < 7) return nab(w, riders(w, B).filter(c => !c.bot && flees(c)), p, B); } else if (p._l) { sp = (T.some(c => w.ents.get(c.ib?.e)?.d.mt) ? 5.9 : 5.1) * (w._jam > w.t ? .7 : 1); g = p._l; if (w.t - p._lt > 2.5 && Math.hypot(g[0] - p.x, g[1] - p.z) < 5 || w.t - p._lt > 9) { breakPursuit(p); p._sw = null; { const q = w.chars.get(p._cr?.[1]); if (q) w.say(q, '놓쳤다. 안개 쪽을 봐.', 'yell'); } } } else if (p._go && w.t < p._gu) { g = p._go; sp = 6; p.d.m = 'go'; if (Math.hypot(g[0] - p.x, g[1] - p.z) < 9) { const e = cargo(w); for (const c of e?.d.s === 'stop' && D2(p, e.x, e.z) < 10 ? riders(w, e) : []) if (c.il) { retake(w, c, '멈춰 세운 짐배에서 들켰습니다.'); } p._go = null; p.d.m = 'idle'; } } if (!g) { if (!p._sw || Math.hypot(p._sw[0] - p.x, p._sw[1] - p.z) < 5 || w.t > p._su) { p._sw = sweep(p, !hot && T.every(c => rf(w, c)) ? [] : T, hot); p._su = w.t + 22; } g = p._sw; }
   const y = Math.atan2(-(g[0] - p.x), -(g[1] - p.z)), o = { x: p.x - Math.sin(p.yw) * sp * dt, z: p.z - Math.cos(p.yw) * sp * dt }; shove(o, 2.2); if (land(o.x, o.z + 1.5)) o.z = p.z - .5 * dt; put(p, o.x, SEAL, o.z, turn(p.yw, y, 1.5 * dt));
   const t0 = p.d.t && T.find(c => c.id === p.d.t), a = t0 && w.t - p._lt < 1.5 ? Math.atan2(-(t0.x - p.x), -(t0.z - p.z)) : p._l ? y + Math.sin(w.t * 2.2) * .7 : p.yw + Math.sin(w.t * .8) * 1.15; if (B) return; p.d.a = r2(turn(p.d.a, a, 2.4 * dt));
-  if ((p._see = (p._see || 0) - dt) > 0) return; p._see = .15; let b = null, bd = 99; for (const c of T) { const d = D2(c, p.x, p.z), loud = c._isp > 2.35 && d < (inFog(c.x, c.z) ? 9 : 25); if ((lit(p, p.d.a, c, c.fl & 8, rf(w, c)) || loud) && d < bd) { bd = d; b = c; } } if (b) { const sight = b.ib ? -b.ib.e : b.id;
+  if ((p._see = (p._see || 0) - dt) > 0) return; p._see = .15; let b = null, bd = 99; for (const c of T) { const d = D2(c, p.x, p.z), loud = c.ib?.k === 'idgy' && !c.ib.s && c._isp > 2.35 && d < (inFog(c.x, c.z) ? 9 : 25); if ((lit(p, p.d.a, c, c.fl & 8, rf(w, c)) || loud) && d < bd) { bd = d; b = c; } } if (b) { const sight = b.ib ? -b.ib.e : b.id;
     if (p._sight !== sight) { p._sus = 0; p._sight = sight; }
     if (p.d.t !== b.id && !(b.ib && w.chars.get(p.d.t)?.ib?.e === b.ib.e)) { p._sus = (p._sus || 0) + .15; if (p._sus < (bd < 12 ? .3 : hot ? SW.s - .25 : SW.s)) { if (w.t - (b._ilw || -9) > 6) { b._ilw = w.t; w.note(b, '불빛이 스쳤습니다.', 'bad'); } return; } p.d.t = b.id; p.d.m = 'hunt'; w.snd('iwhis', p.x, p.z); w.note(b, '경비정이 봤습니다! 안개나 바위 뒤로 숨으세요.', 'bad'); if (!hot) alarm(w, '바다에서 탈옥범이 보입니다!'); } p._l = [b.x, b.z]; p._lt = w.t; if (boarding(w, p, b, w.ents.get(b.ib?.e), bd)) nab(w, T.filter(c => c === b || b.ib && c.ib?.e === b.ib.e), p); } else { p._board = null; p._sus = Math.max(0, (p._sus || 0) - .05); }
 }
@@ -140,15 +146,142 @@ function landing(w, L) { // 동네 바닷가에 닿았다
 X.busy = w => ents(w, 'ivan').length || ents(w, 'ifer').some(e => e.d.pr) || [...w.chars.values()].some(c => c.ib && !c.bot);
 X.sea = (w, dt) => {
   if (!w.isl) return; boats(w); cargoTick(w, dt); const T = [];
-  for (const c of men(w)) { if (!isz(c.z) || c.ko > 0) continue; if (c.ib) { if (c.ib.k === 'idgy') T.push(c); continue; } if (swims(c)) { T.push(c); c._icd = (c._icd || 0) + dt; if (c._icd > 20) { c._icd = 0; if (c.il) { if (c.il.es) retake(w, c, '얼어붙은 채로 경비정에 건져졌습니다.'); else seat(w, c); } else { w.note(c, '너무 추워서 정신을 잃을 뻔했습니다. 뱃사공이 건져 줬습니다.', 'bad'); ashore(w, c); } } } else c._icd = Math.max(0, (c._icd || 0) - dt * 2); const cd = Math.floor(c._icd || 0); if ((c.icd || 0) !== cd) c.icd = cd; if (c.z < LANDZ) landing(w, [c]); }
-  for (const e of ents(w, 'idgy')) { const R = riders(w, e), r = R.find(c => c.ib.s === 0 && !c.bot); if (!R.some(c => !c.bot)) { if (e._ai) { e._em = 0; continue; } if ((e._em = (e._em || 0) + dt) > 25) gone(w, e); continue; } e._em = 0; if (r) { r._isp = r._ipx === undefined ? 0 : (r._isp || 0) * .9 + Math.hypot(r.x - r._ipx, r.z - r._ipz + (e.d.rf ? flowI(r.x, r.z) * dt : 0)) / dt * .1; r._ipx = r.x; r._ipz = r.z; e.x = cl(r.x, SEA.x0 + 2, SEA.x1 - 2); e.z = cl(r.z, SEA.z0, SEA.z1); e.y = SEAL; e.yw = r.yw; if (e.d.mt && ents(w, 'ipat').some(p => !p.d.mo && p._l && w.t - p._lt < 3)) X.gun?.(w, e, R, dt, MSHOT); } else { const c = R.find(c => !c.bot), o = R.find(c => c.ib.s === 0); if (o) o.ib = { ...o.ib, s: c.ib.s }; c.ib = { ...c.ib, s: 0 }; c.tp++; } if (e.z < LANDZ) { landing(w, R); gone(w, e); } }
+  for (const c of men(w)) { if (!isz(c.z) || c.ko > 0) continue; if (c.ib) { if (c.ib.k === 'idgy' && !X.coastal?.(w, c)) T.push(c); continue; } if (swims(c)) { T.push(c); c._icd = (c._icd || 0) + dt; if (c._icd > 20) { c._icd = 0; if (c.il) { if (c.il.es) retake(w, c, '얼어붙은 채로 경비정에 건져졌습니다.'); else seat(w, c); } else { w.note(c, '너무 추워서 정신을 잃을 뻔했습니다. 뱃사공이 건져 줬습니다.', 'bad'); ashore(w, c); } } } else c._icd = Math.max(0, (c._icd || 0) - dt * 2); const cd = Math.floor(c._icd || 0); if ((c.icd || 0) !== cd) c.icd = cd; if (c.z < LANDZ) landing(w, [c]); }
+  for (const e of ents(w, 'idgy')) { const R = riders(w, e), r = R.find(c => c.ib.s === 0 && !c.bot); if (!R.some(c => !c.bot)) { if (e._ai) { e._em = 0; continue; } if ((e._em = (e._em || 0) + dt) > 25) gone(w, e); continue; } e._em = 0; if (r) { r._isp = r._row !== e.id ? 0 : (r._isp || 0) * .9 + Math.hypot(r.x - r._ipx, r.z - r._ipz + (e.d.rf ? flowI(r.x, r.z) * dt : 0)) / dt * .1; r._row = e.id; r._ipx = r.x; r._ipz = r.z; e.x = cl(r.x, SEA.x0 + 2, SEA.x1 - 2); e.z = cl(r.z, SEA.z0, SEA.z1); e.y = SEAL; e.yw = r.yw; if (e.d.mt) {
+      const p = patrol(w);
+      if (p?._l && w.t - p._lt < 3 && R.some(c => p.d.t === c.id)) X.gun?.(w, e, R, dt, MSHOT, p);
+    } } else { const c = R.find(c => !c.bot), o = R.find(c => c.ib.s === 0); if (o) o.ib = { ...o.ib, s: c.ib.s }; c.ib = { ...c.ib, s: 0 }; c.tp++; } if (e.z < LANDZ) { if (!X.unload?.(w, e, R)) { landing(w, R); gone(w, e); } } }
   if ((w._mbT = (w._mbT || 0) - dt) <= 0) { w._mbT = 1; if (!moored(w) && men(w).some(c => isz(c.z)) && !(w._mbU > w.t)) { const e = spawn(w, 'ipat', PATB[0], SEAL, PATB[1], PATB[2], { m: 'dock', mo: 1, a: PATB[2], t: 0, hp: 100 }); void e; } }
   for (const e of ents(w, 'ipat')) { if (e.d.sw) { if (e._t0 === undefined) gone(w, e); else swBoat(w, e); continue; } if (!e.d.mo) continue; const R = riders(w, e); helmTick(w, e, R, dt); { const o = R.find(c => c.ig && !c.bot); if (o) { const L = T.filter(c => c.il && D2(c, e.x, e.z) < 4.8); if (L.length) { for (const c of L) { for (const q of men(w)) if (q.ig && q.ib?.e === e.id) { q.ig = { ...q.ig, n: q.ig.n + 1 }; } } const n = Math.min(150 * L.length, Math.max(0, Math.floor(w.tr))); if (n > 0) { w.tr -= n; fee(w, o, n, '바다에서 탈옥범을 붙잡았습니다.'); } nab(w, L, null); } } } if (e.d.mo && e.z < LANDZ && w.ents.has(e.id)) { const P = R.filter(flees); if (P.length) { landing(w, R.filter(c => !c.bot)); w._mbU = w.t + 60; gone(w, e); } else { const r = R.find(c => c.ib.s === 0); if (r) { r.z = LANDZ + 2; r.tp++; } } } }
   guardBoat(w, dt, T);
 };
+const transport = new Set(['ifer', 'icar', 'ivan', 'idgy', 'ipat']);
+HOOK.saveIsle = (w, s) => {
+  if (!w.isl && !w._fe) return;
+  const h = w._is;
+  const fleet = {};
+  for (const e of w.ents.values()) {
+    if (e.k === 'icar') fleet[e.id] = { k: e._k, sp: e._sp, weighed: e._w, cry: e._cry };
+    if (e.k === 'ifer') fleet[e.id] = { go: e._go, wait: e._w, call: e._call };
+    if (e.k === 'ivan' && e._v) fleet[e.id] = e._v;
+    if (e.k === 'ipat') fleet[e.id] = { l: e._l, lt: e._lt, go: e._go, gu: e._gu, t0: e._t0, vx: e._vx, vz: e._vz };
+  }
+  s.isleRun = { fleet, day: h && w.isl ? { d: w.isl.d, p: w.isl.p, pt: h.pt, bt: h.bt, cg: h.cg, cnt: h.cnt, ln: h.ln[0], nl: h.nl, gt: h.gt, wo: h.wo } : null };
+};
+
+function seaClock(w, saved) {
+  const S = w.isl;
+  if (!S || S.w8 || !DAY[S.p]) return;
+  const h = H(w), d = saved?.d === S.d && saved.p === S.p ? saved : {};
+  const known = pris(w).find(c => Number.isFinite(c.il.kb) && c.il.kb > w.t - 60 && c.il.kb > 0 && c.il.kb < w.t + 400)?.il.kb;
+  const yard = S.u + (S.p < 1 ? DAY[1].s : 0) + (S.p < 2 ? DAY[2].s : 0) - (S.p >= 3 ? DAY[3].s : 0);
+  h.pt = Number.isFinite(d.pt) && d.pt <= w.t + .01 ? d.pt : S.u - DAY[S.p].s;
+  h.op = S.p;
+  h.pp = (S.p + DAY.length - 1) % DAY.length;
+  h.bt = Number.isFinite(d.bt) && d.bt > 0 && d.bt < w.t + 400 ? d.bt : known || yard + 24;
+  h.cg = d.cg === 1 || cargo(w) || S.p === 4 || h.bt < w.t - 14 ? 1 : 0;
+  h.cnt = d.cnt === 1 || d.cnt === undefined && S.p === 0 && S.u - w.t < 2 ? 1 : 0;
+  h.ln = d.ln === 3 ? [3, 1] : [1, 3];
+  h.nl = Number.isFinite(d.nl) && d.nl <= w.t + .01 ? d.nl : 0;
+  h.gt = Number.isFinite(d.gt) ? cl(d.gt, 0, w.t + 24) : 0;
+  h.wo = Number.isFinite(d.wo) ? cl(d.wo, 0, w.t + 40) : 0;
+}
+
+function aboard(w, e) {
+  const list = riders(w, e);
+  e._cr = [];
+  for (const q of list) if (q.bot === 3 && q.zb === 7 && q.id !== w.vip?.id && (e.k !== 'idgy' || q.ib.s === 4)) {
+    q.ai = new Rider(w, q);
+    if (q.lk) (H(w).cr ||= []).push(q.id);
+    e._cr.push(q.id);
+  }
+  return list.some(c => !c.bot);
+}
+
+function restorePatrol(w, e, r) {
+  const valid = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) < 100 && p[1] > 420 && p[1] < 650;
+  if (e.d.mo) {
+    e._vx = Number.isFinite(r.vx) ? cl(r.vx, -9, 9) : 0;
+    e._vz = Number.isFinite(r.vz) ? cl(r.vz, -9, 9) : 0;
+    return;
+  }
+  if (e.d.sw) {
+    e._t0 = Number.isFinite(r.t0) ? Math.min(w.t, r.t0) : Math.min(w.t, (w.isl?.rt?.u || w.t) - 14);
+    return;
+  }
+  if (valid(r.go) && Number.isFinite(r.gu) && r.gu > w.t) {
+    e._go = r.go;
+    e._gu = Math.min(w.t + 40, r.gu);
+  }
+  if (valid(r.l) && Number.isFinite(r.lt) && r.lt >= w.t - 9 && r.lt <= w.t + .01 && w.chars.has(e.d.t)) {
+    e._l = r.l;
+    e._lt = r.lt;
+  } else breakPursuit(e);
+}
+function restoreTransport(w, save) {
+  const changed = w._seaReady && w.isl && w._seaReady !== w.isl;
+  if (changed) w._is = null;
+  w._seaReady = w.isl;
+  X.restorePick?.(w, t => new Rider(w, t));
+  const vip = w.chars.get(w.vip?.id);
+  if (vip?.bot === 3 && vip.zb === 7) vip._vp = 1;
+  if (w.isl?.w8 && pris(w).some(c => !c.ib && !c.il.es && isz(c.z))) phase(w, 0, 36);
+  if (w.isl) for (const c of men(w)) if (c.icd > 0 && !c.ib && isz(c.z) && swims(c)) c._icd = cl(c.icd, 0, 20);
+  if (w._is?.pt === undefined || save?.day) seaClock(w, save?.day);
+  for (const e of [...w.ents.values()]) {
+    if (!transport.has(e.k) || e._cr && !changed) continue;
+    if (changed) {
+      for (const k of ['_w', '_t', '_go', '_call', '_sp', '_k', '_cry']) delete e[k];
+    }
+    const r = save?.fleet?.[e.id] || {}, people = aboard(w, e);
+    if (e.k === 'ipat') restorePatrol(w, e, r);
+    else if (e.k === 'idgy') {
+      e._em = 0;
+      if (e.d.dk) e._ai = { m: 1 };
+    } else if (e.k === 'ifer') {
+      if (!e.d.pr) w._fe = e.id;
+      if (e.d.g) {
+        const o = e.d.a ? 1 : 0;
+        e._t = { t: Number.isFinite(e.d.t) ? e.d.t : w.t, s: o ? BACK : GO, o, x: e.d.pr ? DX : -DX };
+      } else if (e.d.pr) {
+        e._t = { t: w.t - GO, s: GO, o: 0, x: DX };
+        e._w = Number.isFinite(r.wait) ? cl(r.wait, w.t - 1, w.t + 2.5) : w.t;
+      } else {
+        if (people) e._go = Number.isFinite(r.go) ? cl(r.go, w.t, w.t + 5) : w.t + 1;
+        if (r.call) e._call = 1;
+      }
+    } else if (e.k === 'icar') {
+      if (e.d.x > 0 || r.weighed === 1 && w.t - e.d.t >= 5.99) e._w = 1;
+      if (r.cry) e._cry = 1;
+      if (Number.isFinite(r.sp)) e._sp = cl(r.sp, 0, 1);
+      if (Number.isFinite(r.k)) e._k = cl(r.k, 0, 1);
+      else if (e.d.s === 'out' || e.d.s === 'stop') {
+        let a = 0, b = 1;
+        for (let i = 0; i < 16; i++) {
+          const k = (a + b) / 2;
+          if (bez(COUT, k)[1] > e.z) a = k; else b = k;
+        }
+        e._k = (a + b) / 2;
+      }
+    } else if ([r.d, r.v, r.u, r.hp, r.bl].every(Number.isFinite)) {
+      e._v = { d: cl(r.d, 0, VL), v: cl(r.v, 0, 6.6), u: Math.min(r.u, w.t + 50), hp: cl(r.hp, 0, 420), bl: cl(r.bl, 0, 8), hk: r.hk ? 1 : 0, cry: r.cry ? 1 : 0 };
+    } else {
+      let d = 0, dist = Infinity;
+      for (let i = 0; i < VR.length; i++) {
+        const r = D2(e, ...VR[i]);
+        if (r < dist) { dist = r; d = i / 2; }
+      }
+      const stop = e.d.s === 'stop', hold = stop ? 25 : e.d.s === 'open' ? 20 : 3;
+      e._v = { d, v: 0, u: w.t + hold, hp: stop ? 0 : e.d.ty ? 300 : 420, bl: 0 };
+    }
+  }
+}
+HOOK.loadIsle = (w, s) => restoreTransport(w, s.isleRun);
+
 X.town = (w, dt) => { // 섬이 비어 있어도 도는 것: 부두의 배, 호송차, 탄 사람 자리
+  if (w._seaReady !== w.isl) restoreTransport(w);
   pier(w, dt); pierMove(w); van(w, dt);
-  for (const c of w.chars.values()) { const b = c.ib; if (!b) continue; if (b.k === 'box') { if (!w.isl?.bx[b.s]?.in) c.ib = null; continue; } const e = w.ents.get(b.e); if (!e) { c.ib = null; if (!c.bot) { if (c.il) boatIn(w, [c]); else if (isz(c.z)) ashore(w, c); } continue; } if (b.s === 0 && !c.bot && (b.k === 'idgy' || b.k === 'ipat')) continue; const s = seatAt(e.x, e.y, e.z, e.yw, seatsOf(e)[b.s] || seatsOf(e)[0]); c.x = s[0]; c.y = s[1]; c.z = s[2]; if (c.bot) c.yw = s[3] + (c._ibk ? PI : 0); }
+  for (const c of w.chars.values()) { const b = c.ib; if (!b) continue; if (b.k === 'box') { if (w.isl?.bx[b.s]?.in !== c.id) { c.ib = null; if (c.il?.es) retake(w, c, '상자에서 발각됐습니다.'); } continue; } const e = w.ents.get(b.e); if (!e) { c.ib = null; if (!c.bot) { if (c.il) boatIn(w, [c]); else if (isz(c.z)) ashore(w, c); } continue; } if (b.s === 0 && !c.bot && (b.k === 'idgy' || b.k === 'ipat')) continue; const s = seatAt(e.x, e.y, e.z, e.yw, seatsOf(e)[b.s] || seatsOf(e)[0]); c.x = s[0]; c.y = s[1]; c.z = s[2]; if (c.bot) c.yw = s[3] + (c._ibk ? PI : 0); }
 };
 // ---------- 시험용 치트 ----------
 export function cheatIsle(w, me, k) {

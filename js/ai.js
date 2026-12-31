@@ -24,7 +24,7 @@ const wall = (w, k, x, z, yaw, o, d = {}, y = 0) => {
 };
 const Q = Math.PI / 2;
 
-const assignments = new Set(['gig', 'shift', 'saving', 'patient', 'bankr', 'freight']);
+const assignments = new Set(['gig', 'shift', 'saving', 'patient', 'bankr', 'freight', 'takeout']);
 export const onAssignment = c => !!(c.pg || c.cv || assignments.has(c.ai?.job) || c.ai?.gc && c.ai.w?.chars.get(c.ai.gc)?.gig?.f === c.id);
 export const BJOB = { patrol }; // 다른 파일에서 얹는 할 일: 갱단 싸움, 경호, 강도
 export const hotB = B => !!(B.foe || B.al > B.w.t || B.raidP || B.job === 'rstare' || B.job === 'rwarn' || B.job === 'pgrd' || B.job === 'raid' || B.c.hunt); // 지금 싸우거나 겨누는 중. 화면은 이때만 총을 올려 든다

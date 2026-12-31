@@ -39,8 +39,44 @@ HOOK.gigfail = (o => (w, c, f) => { o?.(w, c, f); HOOK.rel(w, c, f, -7, '부탁�
 const seen = (w, c, f, d = 14) => f.ko <= 0 && w.dist(c, f) < d && w.sees(f, c);
 { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...r) { const h = v.hp; o.call(this, v, d, by, ...r); if (!by || by === v || by.pf || v.pf) return; if (!by.bot && bot(v) && v.hp < h) { const q = by._hrt ||= {}; if (!(q[v.id] > this.t)) { q[v.id] = this.t + 6; const just = v.wt > 0 && this.cop(by) || v.ai?.foe === by.id || v.ai?.raidP; HOOK.rel(this, by, v, just ? -4 : -14, just ? '' : '갑자기 때림', 9); } } if (!v.bot && by.bot && v.hp < h) help(this, v, by); }; }
 { const o = HOOK.downed2; HOOK.downed2 = (w, v, by, ...r) => { if (by && !by.bot && bot(v)) { const just = w.cop(by) && v.wt > 0 || v.ai?.raidP; HOOK.rel(w, by, v, just ? -8 : -24, just ? '습격하다가 쓰러짐' : '쓰러뜨림', 22); for (const f of w.chars.values()) if (bot(f) && f !== v) { if (f.ai?.foe === v.id || v.ai?.foe === f.id || f.hxb === v.id && w.t - f.hxT < 12) HOOK.rel(w, by, f, 22, '싸움에서 구해 줌'); else if (!just && f.gg && f.gg === v.gg && seen(w, by, f, 20)) HOOK.rel(w, by, f, -10, `${josa(v.n, '을')} 쓰러뜨리는 걸 봄`, 5); } } return o?.(w, v, by, ...r); }; }
-const wrap = (T, k, g) => { const o = T[k]; if (o) T[k] = (w, c, id, ...a) => { const f = typeof id === 'number' && w.chars.get(id), m = c.m, h = f?.hp, fm = f?.m, r = o(w, c, id, ...a); if (bot(f) && !c.bot) g(w, c, f, { d: c.m - m, h: f.hp - h, fd: f.m - fm }, r, a); return r; }; };
-wrap(ACT, 'give', (w, c, f, q) => { if (q.d < 0) { const G = c._gv ||= {}, o = G[contactKey(c, f)]?.[1] > w.t ? G[contactKey(c, f)] : [0, 0], V = v => Math.min(26, Math.floor(v / 12)), t = o[0] - q.d; G[contactKey(c, f)] = [t, w.t + 600]; const n = V(t) - V(o[0]); if (n > 0) HOOK.rel(w, c, f, n, '돈을 줌'); } }); wrap(DONE, 'heal', (w, c, f, q) => { if (q.h > 0) HOOK.rel(w, c, f, 14, '다친 걸 치료해 줌'); }); wrap(DONE, 'pock', (w, c, f, q) => { if (q.d > 0 && Math.random() < .5) HOOK.rel(w, c, f, -16, '주머니를 털어 감'); }); wrap(DONE, 'arrest', (w, c, f) => { if (f.ja > 0) HOOK.rel(w, c, f, -14, '유치장에 넣음', 12); }); wrap(ACT, 'shake', (w, c, f, q) => { HOOK.rel(w, c, f, -10, '돈을 뜯어 감', q.d > 0 ? 16 : 6); }); wrap(ACT, 'beg', (w, c, f, q) => { if (q.d > 0) HOOK.rel(w, c, f, -2); }); wrap(ACT, 'pardon', (w, c, f) => { HOOK.rel(w, c, f, 25, '사면해 줌'); });
+const wrap = (T, k, g) => {
+  const o = T[k];
+  if (o) T[k] = (w, c, id, ...a) => {
+    const f = typeof id === 'number' && w.chars.get(id), m = c.m, h = f?.hp;
+    if (k === 'shake' && bot(f) && !c.bot) {
+      const at = c.diary?.shakeAt, until = f.diary?.shakenUntil;
+      if (at > w.t - 20 && at <= w.t) c.shT = Math.max(at, c.shT ?? -99);
+      if (until > w.t && until <= w.t + 240) f.shk = Math.max(f.shk || 0, until);
+    }
+    const ja = f?.ja, shk = f?.shk, pd = w.gv?.pdT;
+    const r = o(w, c, id, ...a);
+    if (bot(f) && !c.bot) g(w, c, f, { d: c.m - m, h: f.hp - h, ja, shk, pd });
+    return r;
+  };
+};
+wrap(ACT, 'give', (w, c, f, q) => {
+  if (q.d >= 0) return;
+  const key = contactKey(c, f);
+  const gifts = Object.fromEntries(Object.entries(c.diary?.relGifts || {}).filter(([, v]) => v[1] > w.t));
+  const old = gifts[key]?.[0] || 0, total = Math.min(312, old - q.d);
+  gifts[key] = [total, w.t + 600];
+  c.diary = { ...c.diary, relGifts: gifts };
+  const n = Math.floor(total / 12) - Math.floor(old / 12);
+  if (n > 0) HOOK.rel(w, c, f, n, '돈을 줌');
+});
+wrap(DONE, 'heal', (w, c, f, q) => { if (q.h > 0) HOOK.rel(w, c, f, 14, '다친 걸 치료해 줌'); });
+wrap(DONE, 'pock', (w, c, f, q) => { if (q.d > 0 && Math.random() < .5) HOOK.rel(w, c, f, -16, '주머니를 털어 감'); });
+wrap(DONE, 'arrest', (w, c, f, q) => { if (!q.ja && f.ja > 0) HOOK.rel(w, c, f, -14, '유치장에 넣음', 12); });
+wrap(ACT, 'shake', (w, c, f, q) => {
+  if (f.shk === q.shk || !(f.shk > w.t)) return;
+  c.diary = { ...c.diary, shakeAt: c.shT };
+  f.diary = { ...f.diary, shakenUntil: f.shk };
+  HOOK.rel(w, c, f, -10, q.d > 0 ? '돈을 뜯어 감' : '돈을 뜯으려 함', q.d > 0 ? 16 : 6);
+});
+wrap(ACT, 'beg', (w, c, f, q) => { if (q.d > 0) HOOK.rel(w, c, f, -2); });
+wrap(ACT, 'pardon', (w, c, f, q) => {
+  if (q.pd !== w.gv.pdT && w.gv.pdT === r2(w.t)) HOOK.rel(w, c, f, 25, '사면해 줌');
+});
 // 친한 사람은 못 본 척하고, 미워하는 사람은 먼저 신고한다
 { const o = World.prototype.crime; World.prototype.crime = function (c, why, sec, force, lv) { if (!force && c && !c.bot && c.rl) { const p = []; for (const f of this.chars.values()) if (bot(f) && !this.cop(f) && HOOK.trust(this, c, f) > 45) { p.push([f, f.ko]); f.ko = f.ko > 0 ? f.ko : 1e-9; } o.call(this, c, why, sec, force, lv); for (const [f, k] of p) f.ko = k; return; } return o.call(this, c, why, sec, force, lv); }; }
 
@@ -68,7 +104,21 @@ BJOB.grudge = (B, w, c) => { const t = w.chars.get(B.gr); if (!t || !up(t) || w.
 function grudge(w, c) { const l = [...w.chars.values()].filter(f => bot(f) && up(f) && !w.gov(f) && !f.ai?.job && !f.ai?.foe && !f.st && !(f.wt > 0) && f.j !== 'addict' && zone(f.z) === zone(c.z) && HOOK.trust(w, c, f) <= -55 && !HOOK.avoids?.(w, c, f)); if (!l.length) return false; const f = pick(l), T = tempOf(f); if (T === 'coward' || T === 'picky' || T === 'warm') { if (HOOK.posthit?.(w, f, c, 200 + Math.round(rnd(250) / 10) * 10)) w.say(f, pick(['두고 봐. 그냥은 안 넘어가', '전화 한 통이면 돼']), 'say'); return true; } const g = [f, ...(f.gg ? l.filter(b => b !== f && b.gg === f.gg).slice(0, 1) : [])]; for (const b of g) { b.ai.job = 'grudge'; b.ai.gr = c.id; b.ai.gu = w.t + 70; const k = b.gg ? 'pistol' : 'bat'; b.inv[k] = 1; if (k === 'pistol') b.am.pistol = 40; b.w = k; } c.rl = { ...c.rl, [contactKey(c, f)]: [Math.min(-30, rel(c, f)[0] + 22), rel(c, f)[1], rel(c, f)[2], r2(w.t)] }; return true; }
 
 
-{ const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); if ((w._mmT = (w._mmT || 0) - dt) > 0) return; w._mmT = .6; for (const c of w.chars.values()) { if (c.bot || !up(c) || !c.rl || zone(c.z) === 2) continue; if (w.t > (c._rdT ??= w.t + 60)) { c._rdT = w.t + 100; const R = {}; for (const k in c.rl) { const q = c.rl[k], v = [q[0] - Math.sign(q[0]) * (Math.abs(q[0]) > 45 ? 0 : 1), Math.max(0, q[1] - 4), q[2], q[3]]; if (Math.abs(v[0]) > 1 || v[1] > 2) R[k] = v; } c.rl = R; } if (w.t > (c._ggT ??= w.t + 150)) { c._ggT = w.t + (!c.ai && grudge(w, c) ? rnd(260, 420) : 45); }
+{ const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); if ((w._mmT = (w._mmT || 0) - dt) > 0) return; w._mmT = .6; for (const c of w.chars.values()) { if (c.bot || !up(c) || !c.rl || zone(c.z) === 2) continue;
+  const times = c.diary?.relTimes;
+  if (!times && !Object.keys(c.rl).length) continue;
+  let fade = times?.fade ?? w.t + 60, grudgeAt = times?.grudgeAt ?? w.t + 150;
+  if (w.t > fade) {
+    fade = w.t + 100;
+    const R = {};
+    for (const k in c.rl) {
+      const q = c.rl[k], v = [q[0] - Math.sign(q[0]) * (Math.abs(q[0]) > 45 ? 0 : 1), Math.max(0, q[1] - 4), q[2], q[3]];
+      if (Math.abs(v[0]) > 1 || v[1] > 2) R[k] = v;
+    }
+    c.rl = R;
+  }
+  if (w.t > grudgeAt) grudgeAt = w.t + (!c.ai && grudge(w, c) ? rnd(260, 420) : 45);
+  if (fade !== times?.fade || grudgeAt !== times?.grudgeAt) c.diary = { ...c.diary, relTimes: { fade, grudgeAt } };
   if (!c.pf && !c.brd && !(c.iv > w.t)) for (const f of w.chars.values()) { if (!bot(f) || !up(f) || !f.ai || f.st || f.ai.foe || f.ai.raidP || f.ai.job && f.ai.job !== 'gig' || !c.rl[contactKey(c, f)] || HOOK.avoids?.(w, c, f)) continue; const d = w.dist(c, f); if (d < 4.6 && w.sees(f, c)) meet(w, c, f); if (c.wt > 20 && d < 13 && HOOK.trust(w, c, f) < -35 && w.sees(f, c) && w.t > (f._rpT || 0)) { f._rpT = w.t + 90; w.say(f, pick(['경찰! 여기 있어요!', `수배범 ${c.n} 여기 있다!`]), 'yell'); callCops(w, 0, c.x, c.z, '수배자 목격'); } } } }; }
 
 // ---------- 화면에 쓰는 말과 저장 ----------

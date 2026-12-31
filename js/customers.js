@@ -146,6 +146,7 @@ function paid(w, b, q, goodwill = 0) {
   if (it === 'med' && b.hp < 82 && !healIn(w, b)) ACT.med(w, b);
 }
 
+export { stock as stallChoice, paid as rememberSale };
 const cooling = (w, b) => b.diary?.shops?.[0]?.at > w.t - 38;
 const skipped = (w, b, id) => b._shopMiss?.id === id && b._shopMiss.until > w.t;
 const doubleMeal = (b, price) => b.hu <= 25 && b.m >= price * 2;

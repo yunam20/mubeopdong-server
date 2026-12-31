@@ -4,6 +4,9 @@ import { World, ACT, DONE, HOOK, rnd, pick, r2, num, spend, calmIn, outside } fr
 import { PROF, owns, ping, ach, track } from './play3.js'; import { flagAt } from './play4.js'; import { doors } from './world.js'; import { ROUTES } from './truck.js';
 import { VEHS, massOf, OLDV, isOldV, RAILL, RAILY, RUN, seatAt, midOf } from './ridedata.js';
 
+import { roomFor, passable, seatOpen, rideSpace as room } from './ridespace.js';
+import { atCurb, startFare, cancelFare, finishFare } from './ridefare.js';
+
 export const RD = { park: 150, lend: 120, down: 1.9, bot: 45, call: 240, dead: .3, hop: 4 }; // 세워 두는 초, 남이 탈 수 있는 초, 넘어져 있는 초, 봇이 같이 타는 초, 비행접시를 다시 부르기까지
 export const RAILS = [[6.3, -40, Math.PI / 2], [10.9, -40, Math.PI / 2], [-80, 28.4, Math.PI / 2], [-75.4, 28.4, Math.PI / 2]];
 Object.assign(ENTS, { rdpk: { n: '세워 둔 탈것', s: [.8, 1.05, 1.7], hp: 9999, price: 0, loose: 1, ev: 1 }, rdrail: { n: '낮은 난간', s: [.1, RAILY, RAILL], hp: 9999, price: 0, ev: 1 } });
@@ -21,7 +24,6 @@ export function noRide(w, c, V) {
   if (lootOf(c)) return '들고 있는 것이 커서 탈것을 못 탑니다.'; if (loadOf(c) && !V?.load) return '무거운 짐은 손수레나 쇼핑 카트에만 실을 수 있습니다.'; if (mnz(c.z)) return '달에서는 탈것을 못 탑니다.'; if (fightAt(w, c)) return '구역 싸움이 벌어진 곳에서는 탈것을 못 탑니다.'; return '';
 }
 const refuse = (w, c, V) => { const s = noRide(w, c, V); if (s && s !== '-') w.note(c, s, 'bad'); return s; };
-const room = (w, c, V) => { const y = c.y + .6, [dx, dz] = fwd(c.yw), sx = Math.cos(c.yw), sz = -Math.sin(c.yw); return [0, -V.half, V.half].every(k => w.ray(c.x + sx * k, y, c.z + sz * k, dx, 0, dz, V.nose, -1, 'hit').t > V.nose - .08); };
 const offRoad = (x, z, m) => ROUTES.every(R => R.l.every(q => Math.hypot(q[0] - x, q[1] - z) > m));
 
 // ---------- 타고 내리기 ----------
@@ -29,43 +31,99 @@ function sit(w, c, id, from) { // 실제로 올라탄다. from 은 남의 것이
   c.vh = id; c.em = ''; c.mo = ''; c.fo = 0; c.rol = 0; c.eng = 0; c.vo = from ? from[0] : 0; c.vou = from ? Math.ceil(w.t + from[1]) : 0; if (!from) c.vhl = id; c._rdT = w.t; const V = V0(id); if (V.kick && Math.random() < RD.dead) { c.eng = 1; w.snd('scfail', c.x, c.z); if (!c._rdK) { c._rdK = 1; w.note(c, '시동이 안 걸립니다. E 로 발로 차세요.'); } } else w.snd(V.kick ? 'scstart' : V.foot ? 'kstand' : id === 'moto' ? 'engine' : 'kstand', c.x, c.z);
 }
 HOOK.ride = (w, c, id) => {
-  if (c.rd) return offSeat(w, c); if (c.vh) return getOff(w, c); id = id || c.vhl; const V = typeof id === 'string' && Object.hasOwn(VEHS, id) && VEHS[id]; if (!V || !owns(c, 'v', id) || w.t - (c.vhT || -9) < .8) return; if (V.call) return callUfo(w, c); if (refuse(w, c, V)) return;
-  if (!room(w, c, V)) return w.note(c, '앞이 좁아서 꺼낼 자리가 없습니다.', 'bad'); for (const b of w.chars.values()) if (b.vo === c.id && b.vh === id) { w.note(b, `${c.n} 님이 ${josa(V.n, '을')} 도로 가져갔습니다.`, 'bad'); w.note(c, `${b.n} 님한테서 ${josa(V.n, '을')} 도로 가져왔습니다.`); getOff(w, b, 1); } // 주인은 언제든 도로 꺼낸다
-  const f = fuelOf(V); if (f && !(c.fuT > w.t && c.fuV === id)) { if (!spend(w, c, f)) return; c.fuT = w.t + 90; c.fuV = id; w.note(c, `기름값 ${money(f)}`); } c.vhT = w.t; const e = parked(w, c.id); if (e) w.kill(e); w.emit('poof', { x: r2(c.x), y: r2(c.y + .4), z: r2(c.z) }); sit(w, c, id);
+  if (c.rd) return offSeat(w, c); if (c.vh) return getOff(w, c, false, true); id = id || c.vhl; const V = typeof id === 'string' && Object.hasOwn(VEHS, id) && VEHS[id]; if (!V || !owns(c, 'v', id) || w.t - (c.vhT || -9) < .8) return; if (V.call) return callUfo(w, c); if (refuse(w, c, V)) return;
+  if (!room(w, c, V)) return w.note(c, '탈것을 꺼낼 공간이 부족합니다.', 'bad');
+  const f = fuelOf(V);
+  if (f && !(c.fuT > w.t && c.fuV === id)) {
+    if (!spend(w, c, f)) return;
+    c.fuT = w.t + 90; c.fuV = id;
+    w.note(c, `기름값 ${money(f)}`);
+  }
+  for (const b of w.chars.values()) if (b.vo === c.id && b.vh === id) { w.note(b, `${c.n} 님이 ${josa(V.n, '을')} 도로 가져갔습니다.`, 'bad'); w.note(c, `${b.n} 님한테서 ${josa(V.n, '을')} 도로 가져왔습니다.`); getOff(w, b, 1); } // 주인은 언제든 도로 꺼낸다
+  c.vhT = w.t; const e = parked(w, c.id); if (e) w.kill(e); w.emit('poof', { x: r2(c.x), y: r2(c.y + .4), z: r2(c.z) }); sit(w, c, id);
 };
 // 내릴 때 옆으로 한 걸음. 벽 너머로는 못 간다
-const aside = (w, x, z, y, yw, d, sides = [1.57, -1.57, 3.14]) => { for (const a of sides) { const o = { x, y, z }; w.slide(o, -Math.sin(yw + a) * d, -Math.cos(yw + a) * d, 1, .3, 1.8); if (Math.hypot(o.x - x, o.z - z) > d * .7 && w.ground(o.x, o.z, y + .1, w.around(o.x, o.z)) > y - .7) return o; } return { x, y, z }; };
+function aside(w, x, z, y, yw, d, { sides = [1.57, -1.57, 3.14], vehicle, passenger } = {}) {
+  const start = { x, y, z };
+  let fallback;
+  for (const a of sides) {
+    const o = { ...start };
+    w.slide(o, -Math.sin(yw + a) * d, -Math.cos(yw + a) * d, 1, .3, 1.8);
+    const q = { x: r2(o.x), y: r2(y), z: r2(o.z), yw };
+    if (Math.hypot(q.x - x, q.z - z) <= d * .7 || !passable(w, start, q) || !roomFor(w, q) || w.ground(q.x, q.z, y + .1, w.around(q.x, q.z)) <= y - .7) continue;
+    if (passenger && Math.abs(passenger.y - q.y) < 1.8 && w.dist(passenger, q) < .62) continue;
+    if (!vehicle || room(w, q, vehicle)) return q;
+    fallback ??= q;
+  }
+  return fallback || start;
+}
 export function park(w, c, id, o, u, lie) { // 땅에 세워 둔다. 자리가 나쁘면 그냥 집으로 간다
   const V = V0(id), [x, z] = midOf(c), old = parked(w, o); if (old) w.kill(old); if (!w.chars.has(o) || V.call || zone(z) || !outside(x, z) || Math.abs(c.y - floorAt(x, z)) > .4 || !offRoad(x, z, 2.35 + V.nose) || AREAS.some((a, i) => { const f = flagAt(w, i); return Math.hypot(f[0] - x, f[1] - z) < 6.4; }) || SPOTS.some(s => !zone(s.z) && Math.hypot(s.x - x, s.z - z) < 2.4) || doors.some(d => Math.hypot(d.x - x, d.z - z) < 2.3) || [...w.ents.values()].filter(e => e.k === 'rdpk').length >= 14) return null;
-  return w.spawn('rdpk', r2(x), r2(floorAt(x, z)), r2(z), r2(c.yw), o, { v: id, u: r2(u || w.t + RD.park), ...(lie ? { l: 1 } : {}) });
+  if (!room(w, c, V) || !roomFor(w, { x, y: c.y, z }, .24, 1)) return null;
+  return w.spawn('rdpk', r2(x), r2(floorAt(x, z)), r2(z), r2(c.yw), o, { v: id, u: r2(u || w.t + RD.park), ...(o !== c.id ? { loan: 1 } : {}), ...(lie ? { l: 1 } : {}) });
 }
-export function getOff(w, c, gone) { // gone: 탈것이 사라진다(주인이 도로 꺼냄)
-  const id = c.vh, V = V0(id); if (!V) { c.vh = ''; return; } const p = riderOn(w, c), o = c.vo || c.id, left = c.vo ? c.vou : 0; if (p) offSeat(w, p); if (c.brx && !V.load) ACT.brdrop?.(w, c); const mid = { x: c.x, z: c.z }; if (!gone && !V.fold) park(w, c, id, o, left); else if (!gone && !c.vo) c.fo = 1;
-  const was = c.rol; c.vh = ''; c.rol = c.eng = 0; c.vo = c.vou = 0; c.vhT = w.t; w.snd('kstand', c.x, c.z); if (!c.bot && (was || !V.foot && !V.fold) && !(c.ko > 0) && !(c.ja > 0)) { const q = aside(w, mid.x, mid.z, c.y, c.yw, V.half + .55); w.teleport(c, r2(q.x), r2(q.z), r2(c.y)); }
+export function getOff(w, c, gone, volunteer = false) { // gone: 탈것이 사라진다(주인이 도로 꺼냄)
+  const id = c.vh, V = V0(id); if (!V) { c.vh = ''; return; } const p = riderOn(w, c), o = c.vo || c.id, left = c.vo ? c.vou : 0; if (p) offSeat(w, p, volunteer); if (c.brx && !V.load) ACT.brdrop?.(w, c); const mid = { x: c.x, z: c.z }; if (!gone && !V.fold) park(w, c, id, o, left); else if (!gone && !c.vo) c.fo = 1;
+  const was = c.rol; c.vh = ''; c.rol = c.eng = 0; c.vo = c.vou = 0; c.vhT = w.t; w.snd('kstand', c.x, c.z); if (!c.bot && (was || !V.foot && !V.fold) && !(c.ko > 0) && !(c.ja > 0)) { const q = aside(w, mid.x, mid.z, c.y, c.yw, V.half + .55, { vehicle: V, passenger: p }); w.teleport(c, r2(q.x), r2(q.z), r2(c.y)); }
 }
-export function offSeat(w, c) { // 뒷자리에서 내린다
-  const d = w.chars.get(c.rd), V = d && V0(d.vh); c.rd = 0; c.st = null; c._rdu = 0; const x = d ? d.x : c.x, z = d ? d.z : c.z, y = d ? d.y : c.y, q = aside(w, x, z, y, d ? d.yw : c.yw, (V?.half || .3) + .7, V?.foot ? [3.14, 1.57, -1.57] : [-1.57, 1.57, 3.14]); w.teleport(c, r2(q.x), r2(q.z), r2(y)); if (c.bot) { c.em = ''; c.ai?.reset?.(); }
+export function offSeat(w, c, volunteer = false) { // 뒷자리에서 내린다
+  const d = w.chars.get(c.rd), V = d && V0(d.vh), last = c._rdLast;
+  const apart = last && (!d || last.tp !== d.tp || w.dist(d, last) > 4 || !passable(w, last, d));
+  const { x, y, z, yw } = apart ? last : d || c;
+  const q = aside(w, x, z, y, yw, (V?.half || .3) + .7, { sides: V?.foot ? [3.14, 1.57, -1.57] : [-1.57, 1.57, 3.14] });
+  c.rd = 0; c.st = null; c._rdu = 0; c._rdLast = null; c.vhT = w.t;
+  w.teleport(c, r2(q.x), r2(q.z), r2(y));
+  if (c.bot) {
+    c.em = '';
+    finishFare(w, d, c, volunteer && !apart);
+    if (!up(c) || c.ai?.foe || !c.ai?.path?.length || !c.ai.opt || !c.ai.re?.()) c.ai?.reset?.();
+  }
 }
 // ---------- 둘이 타기 ----------
 const slowOf = d => (d._rsp || 0) < 3, nearV = (w, c, d, r = 2.9) => { const [x, z] = midOf(d); return Math.min(Math.hypot(x - c.x, z - c.z), Math.hypot(d.x - c.x, d.z - c.z)) < r && Math.abs(d.y - c.y) < 1.4; };
 export const canTake = (w, c, d) => !!V0(d.vh)?.two && !c.vh && !c.rd && !d.rol && !d.eng && d !== c && d.ko <= 0 && !riderOn(w, d) && !loadOf(d); // 짐을 실었으면 사람은 못 탄다
-const seatIn = (w, c, d) => { if (c.rc) c.rc = null; c.rd = d.id; c.st = seatAt(d).map(r2); c.em = ''; c.fo = 0; c.vhT = w.t; w.snd('cloth', c.x, c.z); };
-ACT.rdon = (w, c, id) => { const d = w.chars.get(id); if (!d || !d.vh || !canTake(w, c, d) || !nearV(w, c, d) || !w.reach(c, d) || w.t - (c.vhT || -9) < .8) return; if (!slowOf(d)) return w.note(c, '너무 빨라서 못 탑니다.', 'bad'); if (loadOf(c)) return w.note(c, '짐을 든 채로는 같이 못 탑니다.', 'bad'); if (refuse(w, c, V0(d.vh))) return; seatIn(w, c, d); w.note(d, `${c.n} 님이 탔습니다.`); if (!c._rdq) { c._rdq = 1; w.note(c, 'E 로 내립니다.'); } };
-const RIDEB = ['citizen', 'hobo', 'hoboking', 'cook', 'medic', 'thief', 'gnome', 'boxer']; export const botOk = (w, t) => t.bot === 1 && up(t) && !t.zb && !t.vh && !t.rd && !t.pf && !t.pg && !t.hc && !t.hb && !t.bgs && !t._hp && !t.hdb && !t.hdg && !(t.wt > 0) && !calmIn(w, t) && RIDEB.includes(t.j) && !t.ai?.foe && !['raid', 'war', 'esc', 'flee', 'mail'].includes(t.ai?.job) && !(t._rdn > w.t);
-ACT.rdinv = (w, c, id) => { const t = w.chars.get(id); if (!t || !c.vh || !canTake(w, t, c) || !nearV(w, t, c, 3.4) || !w.reach(c, t) || !slowOf(c)) return; if (!botOk(w, t)) return w.note(c, `${josa(t.n, '은')} 지금 바쁩니다.`, 'bad'); t.st = null; seatIn(w, t, c); t._rdu = w.t + RD.bot; w.say(t, pick(['어디까지 가요?', '꽉 잡을게요.', '오, 태워 주게요?', '살살 가요.', '저기 모퉁이까지만요.'])); };
-ACT.rdout = (w, c) => { const p = c.vh && riderOn(w, c); if (p) { offSeat(w, p); w.note(p, `${c.n} 님이 내려 줬습니다.`); } };
+const pose = d => ({ x: d.x, y: d.y, z: d.z, yw: d.yw, tp: d.tp, vh: d.vh });
+function followSeat(w, p, d) {
+  const last = p._rdLast;
+  if (last && (last.tp !== d.tp || last.vh !== d.vh || w.dist(d, last) > 4)) return false;
+  const seat = seatAt(d);
+  if (seatOpen(w, d, seat) && (!last || !p.st || passable(w, { x: p.st[0], y: last.y, z: p.st[2] }, { x: seat[0], y: d.y, z: seat[2] }))) return true;
+  if (!last || Math.hypot(last.x - d.x, last.z - d.z) > 4 || !seatOpen(w, last) || !roomFor(w, last) || !passable(w, d, last)) return false;
+  if (last.x === d.x && last.z === d.z && last.yw === d.yw) return false;
+  Object.assign(d, last, { tp: d.tp + 1, fl: 0, _rsp: 0, _rsq: 0 });
+  w.emit('rdgo', { to: d.id, yw: r2(d.yw), v: 0 });
+  return true;
+}
+const seatIn = (w, c, d) => { c._rdLast = pose(d); if (c.rc) c.rc = null; c.rd = d.id; c.st = seatAt(d).map(r2); c.em = ''; c.fo = 0; c.vhT = w.t; w.snd('cloth', c.x, c.z); };
+ACT.rdon = (w, c, id) => { const d = w.chars.get(id); if (!d || !d.vh || !canTake(w, c, d) || !nearV(w, c, d) || !w.reach(c, d) || w.t - (c.vhT || -9) < .8) return; if (!slowOf(d)) return w.note(c, '너무 빨라서 못 탑니다.', 'bad'); if (loadOf(c)) return w.note(c, '짐을 든 채로는 같이 못 탑니다.', 'bad'); if (refuse(w, c, V0(d.vh))) return; if (!seatOpen(w, d)) return w.note(c, '동승할 자리가 막혀 있습니다.', 'bad'); seatIn(w, c, d); w.note(d, `${c.n} 님이 탔습니다.`); if (!c._rdq) { c._rdq = 1; w.note(c, 'E 로 내립니다.'); } };
+const RIDEB = ['citizen', 'hobo', 'hoboking', 'cook', 'medic', 'thief', 'gnome', 'boxer']; export const botOk = (w, t) => t.bot === 1 && up(t) && !t.zb && !t.vh && !t.rd && !t.pf && !t.pg && !t.hc && !t.hb && !t.bgs && !t._hp && !t.hdb && !t.hdg && !(t.wt > 0) && !calmIn(w, t) && RIDEB.includes(t.j) && !t.ai?.foe && !t.ai?.patient && !t.ai?.response && !t.ai?.raidP && !['raid', 'war', 'esc', 'flee', 'mail'].includes(t.ai?.job) && !(t._rdn > w.t);
+ACT.rdinv = (w, c, id) => { const t = w.chars.get(id); if (!t || !c.vh || !canTake(w, t, c) || !nearV(w, t, c, 3.4) || !w.reach(c, t) || !slowOf(c)) return; if (!botOk(w, t) || loadOf(t) || lootOf(t)) return w.note(c, `${josa(t.n, '은')} 지금 바쁩니다.`, 'bad'); if (!seatOpen(w, c)) return w.note(c, '동승할 자리가 막혀 있습니다.', 'bad'); t.st = null; seatIn(w, t, c); t._rdu = w.t + RD.bot; if (!startFare(w, c, t)) w.say(t, pick(['어디까지 가요?', '꽉 잡을게요.', '오, 태워 주게요?', '살살 가요.', '저기 모퉁이까지만요.'])); };
+ACT.rdout = (w, c) => { const p = c.vh && riderOn(w, c); if (p) { if (c.lnk?.rideJob && !slowOf(c) && atCurb(w, c, c.lnk.rideJob)) return w.note(c, '멈춘 뒤에 내려 주세요.'); offSeat(w, p, true); w.note(p, `${c.n} 님이 내려 줬습니다.`); } };
 { const o = ACT.stand; ACT.stand = (w, c, ...r) => c.rd ? offSeat(w, c) : o(w, c, ...r); }
 ACT.rdoff = (w, c) => { if (c.vh) getOff(w, c); }; // 저절로 내릴 때. 두 번 와도 다시 타지 않는다
 // ---------- 세워 둔 것 ----------
 ACT.rdtake = (w, c, id) => {
-  const e = w.ents.get(id); if (!e || e.k !== 'rdpk' || c.vh || c.rd || Math.hypot(e.x - c.x, e.z - c.z) > 3 || !w.clear(c.x, c.y + 1, c.z, e.x, e.y + .5, e.z, 'hit', .3) || w.t - (c.vhT || -9) < .8) return; const V = V0(e.d.v), o = w.chars.get(e.o); if (!V || refuse(w, c, V)) return; const mine = e.o === c.id;
-  if (!mine && !o) return w.kill(e); w.kill(e); c.vhT = w.t; const cz = V.cz || 0; w.teleport(c, r2(e.x + Math.sin(e.yw) * cz), r2(e.z + Math.cos(e.yw) * cz), e.y); c.yw = e.yw; w.emit('rdgo', { to: c.id, yw: e.yw, v: 0 }); sit(w, c, e.d.v, mine ? 0 : [e.o, RD.lend]);
-  if (!mine) { w.note(o, `${c.n} 님이 세워 둔 ${josa(V.n, '을')} 몰래 타고 갔습니다. U 를 누르면 도로 가져옵니다.`, 'bad'); w.note(c, `${o.n} 님의 ${V.n}. ${RD.lend / 60}분 뒤에는 돌아갑니다.`); }
+  const e = w.ents.get(id);
+  if (e?.k !== 'rdpk' || c.vh || c.rd || Math.hypot(e.x - c.x, e.z - c.z) > 3 || Math.abs(c.y - e.y) >= 1.4 || !w.canTake(c, e) || w.t - (c.vhT ?? -9) < .8) return;
+  const V = V0(e.d.v), o = w.chars.get(e.o);
+  if (!V || V.call || !o || e.d.u <= w.t) return w.kill(e);
+  if (refuse(w, c, V)) return;
+  const mine = e.o === c.id, cz = V.cz || 0;
+  const seat = { x: r2(e.x + Math.sin(e.yw) * cz), z: r2(e.z + Math.cos(e.yw) * cz), y: e.y, yw: e.yw };
+  if (!passable(w, c, seat) || !room(w, seat, V)) return w.note(c, '운전석이 막혀 있습니다.', 'bad');
+  w.kill(e);
+  c.vhT = w.t;
+  w.teleport(c, seat.x, seat.z, seat.y);
+  c.yw = e.yw;
+  w.emit('rdgo', { to: c.id, yw: e.yw, v: 0 });
+  sit(w, c, e.d.v, mine ? 0 : [e.o, RD.lend]);
+  if (!mine && e.d.loan) c.vou = Math.min(e.d.u, c.vou);
+  if (!mine) { w.note(o, `${c.n} 님이 세워 둔 ${josa(V.n, '을')} 몰래 타고 갔습니다. U 를 누르면 도로 가져옵니다.`, 'bad'); w.note(c, `${o.n} 님의 ${V.n}. ${Math.ceil(c.vou - w.t)}초 뒤에는 돌아갑니다.`); }
 };
 // ---------- 넘어지기 ----------  다치지는 않는다. 잠깐 뻗고, 탈것은 그 자리에 쓰러진다
 const sideOf = (w, c, x, z) => { const f = k => w.ray(c.x, c.y + .5, c.z, z * k, 0, -x * k, 2.6, c.id, 'hit').t, a = f(1), b = f(-1); return a > b + .1 ? 1 : b > a + .1 ? -1 : Math.random() < .5 ? 1 : -1; }; // 탈것 위에 겹쳐 눕지 않게 빈 쪽으로 구른다
 export function fall(w, c, yw = c.yw, v = 3.4, why = '') {
-  const id = c.vh, V = V0(id); if (!V && !c.rd) return 0; const p = V && riderOn(w, c), l = p ? [c, p] : [c], [x, z] = fwd(yw), o = c.vo || c.id, u = c.vou; if (V && !(c.ja > 0)) { if (V.fold) { if (!c.vo) c.fo = 1; } else park(w, c, id, o, u, 1); } w.snd('metalslam', c.x, c.z);
+  const id = c.vh, V = V0(id); if (!V && !c.rd) return 0; const p = V && riderOn(w, c), l = p ? [c, p] : [c], [x, z] = fwd(yw), o = c.vo || c.id, u = c.vou; cancelFare(V ? c : w.chars.get(c.rd)); if (V && !(c.ja > 0)) { if (V.fold) { if (!c.vo) c.fo = 1; } else park(w, c, id, o, u, 1); } w.snd('metalslam', c.x, c.z);
   if (c.brx) ACT.brdrop?.(w, c); if (!V && c.rd) { const d = w.chars.get(c.rd); if (d) { c.x = d.x; c.z = d.z; c.y = d.y; } }
   const near = v < 2.6 || w.ray(c.x, c.y + .6, c.z, x, 0, z, 2.6, c.id, 'hit').t < 2.6, sd = sideOf(w, c, x, z) * (near ? 2.7 : .9); if (near) v *= .4;
   for (const q of l) { if (q === p) { const s = aside(w, c.x, c.z, c.y, yw, .8); w.teleport(q, r2(s.x), r2(s.z), r2(c.y)); } q.vh = ''; q.rd = 0; q.st = null; q.rol = q.eng = 0; q.vo = q.vou = 0; q._rdu = 0; q.pg = null; q.dn = r2(w.t + RD.down); q.tum = q.dn; q.em = 'lie'; q.vhT = w.t + 1; const k = q === p ? -sd : sd; HOOK.fling(w, q, x * v + z * k + rnd(-.4, .4), 2.8, z * v - x * k + rnd(-.4, .4)); if (q.bot && q.ai) q.ai.path = null; w.snd('fall', q.x, q.z); }
@@ -75,18 +133,22 @@ export function fall(w, c, yw = c.yw, v = 3.4, why = '') {
 ACT.rdfall = (w, c, yw, k) => { if (!c.vh || w.t - (c._rdT || -9) < .6) return; const s = Math.min(4.5, 1.5 + (c._rsp || 0) * .35); fall(w, c, num(yw, -9, 9, c.yw), k ? -s * .4 : s); };
 { const o = World.prototype.hurt; World.prototype.hurt = function (v, dmg, by, how, q) { const h = v.hp + v.ar; o.call(this, v, dmg, by, how, q); if ((v.vh || v.rd) && by && by !== v && v.ko <= 0 && h - v.hp - v.ar >= 6) fall(this, v, (q?.yw ?? Math.atan2(v.x - by.x, v.z - by.z)) + Math.PI, 2.6); }; } // 세게 맞으면 떨어진다
 { const o = World.prototype.knock; World.prototype.knock = function (v, ...r) { const p = v.vh && riderOn(this, v), id = v.vh; if (id && V0(id) && !V0(id).call && !V0(id).fold) park(this, v, id, v.vo || v.id, v.vou, 1); o.call(this, v, ...r); v.rd = v.rol = v.eng = v.vo = v.vou = 0; if (p) offSeat(this, p); }; }
-{ const o = World.prototype.teleport; World.prototype.teleport = function (c, ...r) { c.rd = 0; return o.call(this, c, ...r); }; }
+{ const o = World.prototype.teleport; World.prototype.teleport = function (c, ...r) { if (c.vh) {
+    const p = riderOn(this, c);
+    if (p) offSeat(this, p);
+  }
+  c.rd = 0; c._rdu = 0; c._rdLast = null; return o.call(this, c, ...r); }; }
 { const o = World.prototype.removeChar; World.prototype.removeChar = function (c) { if (this.chars.has(c.id)) { const p = riderOn(this, c); if (p) offSeat(this, p); if (c.vh && c.vo) getOff(this, c); for (const b of [...this.chars.values()]) if (b.vo === c.id) { b.vo = 0; b.vou = 0; getOff(this, b, 1); this.note(b, '주인이 나가서 탈것도 돌아갔습니다.'); } } return o.call(this, c); }; }
 // ---------- 저마다의 재미 ----------
 ACT.rdkick = (w, c, id) => { // 꺼진 시동을 발로 찬다. 옆에 있는 사람이 차 줘도 된다
   const d = id ? w.chars.get(id) : c; if (!d?.eng || d !== c && (!nearV(w, c, d, 2.4) || c.vh || !up(c) || !w.reach(c, d)) || w.t - (d._rkT || -9) < .45) return; d._rkT = w.t; w.snd('kick', d.x, d.z); if (d !== c) w.emit('f', { id: c.id, w: 'hand', h: [] }); if (d.eng >= 4 || Math.random() < .22 + d.eng * .16) { d.eng = 0; w.later(.12, () => w.snd('scstart', d.x, d.z)); if (d !== c) w.note(d, `${c.n} 님이 차 줘서 시동이 걸렸습니다.`, 'good'); } else { d.eng++; w.later(.12, () => w.snd('scfail', d.x, d.z)); }
 };
 ACT.rdshove = (w, c) => { // 쇼핑 카트: 탄 사람을 밀어 보내거나, 비었으면 직접 올라탄다
-  if (c.vh !== 'trol' || c.rol || w.t - (c._rdT || -9) < .7 || loadOf(c)) return; const p = riderOn(w, c), v = r2(num((c._rsp || 0) + 3.4, 5.2, RUN * 1.42)), [mx, mz] = midOf(c); if (!room(w, c, V0('trol'))) return w.note(c, '앞이 막혔습니다.', 'bad'); const go = (q, o) => { q.vh = 'trol'; q.rol = v; q.eng = 0; q.vo = o; q.vou = o ? Math.ceil(w.t + RD.lend) : 0; q._rdT = w.t; q._rv = v; q.yw = c.yw; w.emit('rdgo', { to: q.id, yw: r2(c.yw), v }); };
-  w.snd('kick', c.x, c.z); if (!p) { w.teleport(c, r2(mx), r2(mz), r2(c.y)); c.vh = 'trol'; return go(c, c.vo || 0); } const o = c.vo || c.id; c.vh = ''; c.vo = c.vou = 0; c.vhT = w.t; w.emit('f', { id: c.id, w: 'hand', h: [] }); p.rd = 0; w.teleport(p, r2(mx), r2(mz), r2(c.y)); go(p, o); if (p.bot) w.say(p, pick(['으아아!', '잠깐만요!', '멈춰요!', '우와아아!']));
+  if (c.vh !== 'trol' || c.rol || w.t - (c._rdT || -9) < .7 || loadOf(c)) return; const p = riderOn(w, c), due = c.vou, v = r2(num((c._rsp || 0) + 3.4, 5.2, RUN * 1.42)), [mx, mz] = midOf(c); if (!room(w, c, V0('trol'))) return w.note(c, '앞이 막혔습니다.', 'bad'); const go = (q, o) => { q.vh = 'trol'; q.rol = v; q.eng = 0; q.vo = o; q.vou = o ? due || Math.ceil(w.t + RD.lend) : 0; q._rdT = w.t; q._rv = v; q.yw = c.yw; w.emit('rdgo', { to: q.id, yw: r2(c.yw), v }); };
+  w.snd('kick', c.x, c.z); cancelFare(c); if (!p) { w.teleport(c, r2(mx), r2(mz), r2(c.y)); c.vh = 'trol'; return go(c, c.vo || 0); } const o = c.vo || c.id; c.vh = ''; c.vo = c.vou = 0; c.vhT = w.t; w.emit('f', { id: c.id, w: 'hand', h: [] }); p.rd = 0; w.teleport(p, r2(mx), r2(mz), r2(c.y)); go(p, o); if (p.bot) w.say(p, pick(['으아아!', '잠깐만요!', '멈춰요!', '우와아아!']));
 };
 ACT.rddump = (w, c, hard) => { // 손수레 쏟기: 탄 사람도 짐도 앞으로 쏟아진다
-  if (!V0(c.vh)?.dump || w.t - (c._rdT || -9) < .7) return; const p = riderOn(w, c); if (!p && !loadOf(c)) return; const [x, z] = fwd(c.yw); w.snd('break', c.x, c.z); if (p) { const s = midOf(c); p.rd = 0; const q = { x: s[0], y: c.y, z: s[1] }; w.slide(q, x * 1.1, z * 1.1, 1, .3, 1.5); w.teleport(p, r2(q.x), r2(q.z), r2(c.y)); p.dn = r2(w.t + RD.down); p.tum = p.dn; p.em = 'lie'; p._rdu = 0; HOOK.fling(w, p, x * 2.6, 2.6, z * 2.6); w.snd('fall', p.x, p.z); if (p.bot && p.ai) p.ai.path = null; w.note(p, `${c.n} 님이 손수레를 쏟았습니다.`, 'bad'); }
+  if (!V0(c.vh)?.dump || w.t - (c._rdT || -9) < .7) return; const p = riderOn(w, c); if (!p && !loadOf(c)) return; if (p && !seatOpen(w, c)) return offSeat(w, p); const [x, z] = fwd(c.yw); w.snd('break', c.x, c.z); cancelFare(c); if (p) { const s = midOf(c); p.rd = 0; const q = { x: s[0], y: c.y, z: s[1] }; w.slide(q, x * 1.1, z * 1.1, 1, .3, 1.5); w.teleport(p, r2(q.x), r2(q.z), r2(c.y)); p.dn = r2(w.t + RD.down); p.tum = p.dn; p.em = 'lie'; p._rdu = 0; HOOK.fling(w, p, x * 2.6, 2.6, z * 2.6); w.snd('fall', p.x, p.z); if (p.bot && p.ai) p.ai.path = null; w.note(p, `${c.n} 님이 손수레를 쏟았습니다.`, 'bad'); }
   if (c.brx) ACT.brdrop(w, c); for (const j of [...c.pcl || []]) if (j.k === 'heavy') ACT.padrop?.(w, c, j.i); if (hard) w.note(c, '급하게 꺾어서 손수레가 쏟아졌습니다.', 'bad'); w.emit('rdtip', { id: c.id });
 };
 ACT.rdbell = (w, c) => { const V = V0(c.vh); if (!V?.bell || w.t - (c._rbT || -9) < .5) return; c._rbT = w.t; w.snd(V.bell, c.x, c.z); };
@@ -126,9 +188,13 @@ function railsUp(w) { const l = [...w.ents.values()].filter(e => e.k === 'rdrail
 { const old = HOOK.tick; HOOK.tick = (w, dt) => {
   old(w, dt); if ((w._rdt = (w._rdt || 0) - dt) <= 0) { w._rdt = .5; railsUp(w); if (w.rcb?.some(q => q[1] < 24)) w.rcb = w.rcb.filter(q => q[1] >= 24); for (const e of [...w.ents.values()]) if (e.k === 'rdpk' && (w.t > e.d.u || !w.chars.has(e.o) || !VEHS[e.d.v])) w.kill(e); }
   for (const c of [...w.chars.values()]) {
+    const trip = c.lnk?.rideJob;
+    if (trip && (!c.vh || w.chars.get(trip.p)?.rd !== c.id)) cancelFare(c);
     if (!c.bot && c.ow?.v) refundV(w, c); if (c.tum && !(c.tum > w.t)) c.tum = 0; if (c.fo && (c.bak || !owns(c, 'v', 'board') || c.zb)) c.fo = 0;
-    if (c.vh) { const V = V0(c.vh); if (!V || V.call) { c.vh = ''; c.rol = c.eng = c.vo = c.vou = 0; continue; } if (c.vo && w.t > c.vou) { w.note(c, `${josa(V.n, '이')} 주인한테 돌아갔습니다.`); getOff(w, c, 1); continue; } const s = forced(w, c, V); if (s) { if (s !== '-') w.note(c, s, 'bad'); getOff(w, c); continue; } if (c.bot && c.rol) botRoll(w, c, dt); if (c.rol && !c.bot && w.t - (c._rdT || 0) > 14) getOff(w, c); }
+    if (c.vh) { const V = V0(c.vh); if (!V || V.call) { c.vh = ''; c.rol = c.eng = c.vo = c.vou = 0; continue; } if (c.vo && w.t >= c.vou) { w.note(c, `${josa(V.n, '이')} 주인한테 돌아갔습니다.`); getOff(w, c, 1); continue; } const s = forced(w, c, V); if (s) { if (s !== '-') w.note(c, s, 'bad'); getOff(w, c); continue; } if (c.bot && c.rol) botRoll(w, c, dt); if (c.rol && !c.bot && w.t - (c._rdT || 0) > 14) getOff(w, c); }
     else if (c.rol || c.eng || c.vo) c.rol = c.eng = c.vo = c.vou = 0;
   }
-  for (const c of [...w.chars.values()]) if (c.rd) { const d = w.chars.get(c.rd), V = d && V0(d.vh); if (!V?.two || d.rol || d.ko > 0 || !up(c) || c.wt > 0 || c.hdb || c.bgs || forced(w, c, null) || c.bot && (w.t > c._rdu || c.ai?.foe)) { const b = c.bot && up(c); offSeat(w, c); if (b) { c._rdn = w.t + 60; w.say(c, pick(['여기서 내릴게요. 고마워요.', '덕분에 편하게 왔네요.', '됐어요, 이제 걸어갈게요.'])); } continue; } const s = seatAt(d); c.st = s.map(r2); c.x = r2(s[0]); c.y = d.y; c.z = r2(s[2]); c.yw = d.yw; c.fl = 0; }
+  for (const c of [...w.chars.values()]) if (c.rd) { const d = w.chars.get(c.rd), V = d && V0(d.vh);
+    if (c.bot && !c._rdu) c._rdu = d?.lnk?.rideJob?.u ?? w.t + RD.bot;
+    if (!V?.two || d.rol || d.ko > 0 || loadOf(d) || loadOf(c) || !up(c) || c.wt > 0 || c.hdb || c.bgs || forced(w, c, null) || c.bot && (w.t > c._rdu || c.ai?.foe) || !followSeat(w, c, d)) { const b = c.bot && up(c); offSeat(w, c); if (b) { c._rdn = w.t + 60; w.say(c, pick(['여기서 내릴게요. 고마워요.', '덕분에 편하게 왔네요.', '됐어요, 이제 걸어갈게요.'])); } continue; } const s = seatAt(d); c._rdLast = pose(d); c.st = s.map(r2); c.x = r2(s[0]); c.y = d.y; c.z = r2(s[2]); c.yw = d.yw; c.fl = 0; }
 }; }

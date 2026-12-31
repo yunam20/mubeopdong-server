@@ -24,12 +24,12 @@ export function copay(w, c) {
   const available = gifts(w).reduce((s, q) => s + (q.id === c.id ? 0 : q.m), 0);
   return price - Math.min(desired, available);
 }
-export function donateWhy(w, c) {
+export function donateWhy(w, c, cash = c?.m) {
   if (!present(w, c) || c.hc || c.pg || c.wt > 0 || c.ib) return '지금은 후원할 수 없습니다.';
   if (pooled(w) + gift > potLimit) return '진료비가 충분히 모였습니다.';
   if (gifts(w).some(q => q.id === c.id)) return '먼저 보탠 돈이 아직 남아 있습니다.';
   if (c.diary?.donateUntil > w.t || c.lnk?.life?.donate) return '잠시 뒤에 후원할 수 있습니다.';
-  return c.m >= gift ? '' : '현금이 부족합니다.';
+  return cash >= gift ? '' : '현금이 부족합니다.';
 }
 
 export const mealPrice = 22;

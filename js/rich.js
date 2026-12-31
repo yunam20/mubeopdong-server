@@ -2,6 +2,7 @@
 // w.rp[집] = { lv 봇 집 단계, nx 다음에 커질 때, hd 단단해진 것, fx 다시 세우기 시작할 때, s 지금 습격, sh 보호가 끝날 때, ban 다시 못 터는 사람,
 //             pw 전기가 돌아올 때, pc 다시 끊을 수 있을 때, al 경보가 멎을 때, ky 열쇠를 가진 사람, lost 부서진 것, cam 카메라에 찍힌 사람 }
 import { ENTS, PROPS, PROP, money, zone, josa } from './data.js';
+import { marketRates, shareDue } from './propertydata.js';
 import { blockAt, street, milestone } from './reputation.js';
 import { doors } from './world.js';
 import { ACT, DONE, HOOK, World, rnd, pick, r2, inRect, propAt, nearEnt, touchEnt, nearDoor, spend, dims, haul, homeMate as mate } from './sim.js'; import { newb } from './newb.js';
@@ -174,13 +175,38 @@ ACT.tamm = (w, c, id) => { const e = touchEnt(w, c, id, 3); if (e?.k !== 'turr' 
 }; }
 for (const k of ['del', 'mv', 'flat', 'fall']) { const o = ACT[k]; ACT[k] = (w, c, id, ...r) => { const e = w.ents.get(id), p = e && !ENTS[e.k].loose && propAt(e.x, e.z)?.id; if (p && w.rp?.[p]?.s && !c.bot && w.pr[p].o === c.id) return w.note(c, '습격 중에는 옮기거나 치울 수 없습니다.', 'bad'); return o(w, c, id, ...r); }; }
 { const o = ACT.undo; ACT.undo = (w, c) => { if (Object.keys(w.rp || {}).some(p => w.rp[p].s && w.pr[p]?.o === c.id)) return w.note(c, '습격 중에는 되돌릴 수 없습니다.', 'bad'); return o(w, c); }; }
-for (const k of ['unrent', 'sellhome']) { const o = ACT[k]; ACT[k] = (w, c, p) => { if (w.rp?.[p]?.s && w.pr[p]?.o === c.id) return w.note(c, '습격 중에는 집을 뺄 수 없습니다.', 'bad'); return o(w, c, p); }; }
-for (const k of ['rent', 'home']) { const o = ACT[k]; ACT[k] = (w, c, p) => { const had = w.pr[p]?.o; o(w, c, p); if (!had && w.pr[p]?.o === c.id && !c.bot) { w.rp ||= {}; const N = w._nh ||= {}, k = who(c), ok = !(w.t - (N[k] ?? -1e9) < 1200); if (ok) N[k] = w.t; w.rp[p] = ok ? { sh: r2(w.t + NEWH), nw: 1 } : {}; } }; }
-{ const o = World.prototype.free; World.prototype.free = function (p) { if (this.rp?.[p]) delete this.rp[p]; dismiss(this, 'rh_' + p); return o.call(this, p); }; }
+const realProp = p => typeof p === 'string' && Object.hasOwn(PROP, p);
+for (const k of ['unrent', 'sellhome']) { const o = ACT[k]; ACT[k] = (w, c, p) => { if (!realProp(p)) return; if (w.rp?.[p]?.s && w.pr[p]?.o === c.id) return w.note(c, '습격 중에는 집을 뺄 수 없습니다.', 'bad'); return o(w, c, p); }; }
+for (const k of ['rent', 'home']) {
+  const o = ACT[k];
+  ACT[k] = (w, c, p) => {
+    if (!realProp(p) || w.pr[p]?.o || Math.abs(c.y) >= 1.8) return;
+    if (k === 'rent' && PROP[p].buy) return ACT.home(w, c, p);
+    if (k === 'home' && (c.j === 'hobo' || c.j === 'hoboking')) return w.note(c, '노숙자는 집을 살 수 없습니다.', 'bad');
+    o(w, c, p);
+    if (w.pr[p]?.o !== c.id || c.bot) return;
+    if (c.owe && !PROPS.some(q => q.id !== p && w.pr[q.id].o === c.id)) c.owe = 0;
+    w.rp ||= {};
+    const N = w._nh ||= {}, key = who(c), ok = !(w.t - (N[key] ?? -1e9) < 1200);
+    if (ok) N[key] = w.t;
+    w.rp[p] = ok ? { sh: r2(w.t + NEWH), nw: 1 } : {};
+  };
+}
+{
+  const o = World.prototype.free;
+  World.prototype.free = function (p) {
+    const c = own(this, p);
+    if (this.rp?.[p]) delete this.rp[p];
+    dismiss(this, 'rh_' + p);
+    for (const i of DR[p] || []) delete this.dr[i].rl;
+    o.call(this, p);
+    if (c?.owe && !PROPS.some(q => this.pr[q.id].o === c.id)) c.owe = 0;
+  };
+}
 { const o = ACT.code; ACT.code = (w, c, id, code) => { const e = w.ents.get(id), p = e && propAt(e.x, e.z)?.id; if (e?.k === 'kdoor' && e.o !== c.id && p && (mate(w, c, p) || e.d.kn?.includes(c.id)) && nearEnt(w, c, id)) { e.d.op = r2(w.t + 4); w.dirty = true; return w.snd('beepok', e.x, e.z); } return o(w, c, id, code); }; }
 
 // ---------- 내 집 손보기 ----------
-const mine = (w, c, p) => PROP[p] && w.pr[p]?.o === c.id;
+const mine = (w, c, p) => realProp(p) && w.pr[p]?.o === c.id;
 export const BUSINESS = [
   { n: '미개설', pay: 0, cost: 0 },
   { n: '작업실', pay: 40, cost: 600 },
@@ -189,17 +215,18 @@ export const BUSINESS = [
 export function business(w, p) {
   const P = PROP[p], a = blockAt(...cen(P.r)), area = street(w, a), R = w.rp?.[p], r = w.pr[p], level = r.biz === 2 ? 2 : r.biz === 1 ? 1 : 0;
   const status = R?.s ? '습격 중' : !powered(w, p, things(w, p)) ? '전기 끊김' : R?.lost?.length || dmgOf(w, p).length ? '수리 필요' : '';
-  const factor = area.heat >= 3 ? .8 : area.trade >= 3 ? 1.2 : 1;
+  const factor = area.heat >= 3 ? marketRates.danger : area.trade >= 3 ? marketRates.busy : marketRates.regular;
   const value = n => Math.round(BUSINESS[n].pay * factor);
-  return { level, n: BUSINESS[level].n, next: BUSINESS[level + 1], pay: value(level), due: (r.order === 1 || r.order === 2) && r.order <= level ? value(r.order) : 0, status, district: `${a.n} · ${area.state}` };
+  return { level, n: BUSINESS[level].n, next: BUSINESS[level + 1], pay: value(level), due: (r.order === 1 || r.order === 2) && r.order <= level ? shareDue(r) || value(r.order) : 0, status, district: `${a.n} · ${area.state}` };
 }
 export function expandWhy(w, c, p) {
   if (typeof p !== 'string' || !Object.hasOwn(PROP, p) || !mine(w, c, p)) return '소유자만 사업장을 확장할 수 있습니다.';
   const b = business(w, p);
   if (!b.next) return '이미 최대 규모입니다.';
+  if (w.pr[p].desk) return '공동 작업대 운영을 먼저 마치세요.';
   if (w.pr[p].shift) return '모집한 일감을 먼저 마치세요.';
   if (!up(c) || c.hc || c.il || c.pg || c.bot) return '지금은 사업장을 확장할 수 없습니다.';
-  if (zone(c.z) || gap(PROP[p].r, c) > 6) return '해당 건물에 가서 확장하세요.';
+  if (zone(c.z) || Math.abs(c.y) >= 1.8 || gap(PROP[p].r, c) > 6) return '해당 건물에 가서 확장하세요.';
   if (b.status) return b.status + ' · 정상 영업이 가능할 때 확장하세요.';
   if (c.owe) return '밀린 집세를 먼저 내세요.';
   if (c.m < b.next.cost) return `현금 ${money(b.next.cost - c.m)}이 더 필요합니다.`;
@@ -218,11 +245,22 @@ ACT.bizup = (w, c, p, level) => {
 HOOK.orderGoods = (w, c) => {
   if (c.owe) return;
   const stores = PROPS.filter(p => {
-    const r = w.pr[p.id]; return r.o === c.id && r.biz && !r.order && !r.shift;
+    const r = w.pr[p.id]; return r.o === c.id && r.biz && !r.order && !r.shift && !r.desk;
   }).map(p => [p, business(w, p.id)]).filter(([, b]) => !b.status).sort((a, b) => b[1].pay - a[1].pay);
   if (!stores.length) return;
   const [p, b] = stores[0]; w.pr[p.id].order = b.level;
   w.note(c, `${p.n} 납품 준비 완료 · 집세 낼 때 약 ${money(b.pay)} 정산`, 'good');
+};
+HOOK.rentCredit = (w, c, properties) => {
+  if (c.ja > 0 || c.il || c.bot) return 0;
+  let credit = 0;
+  for (const p of properties) {
+    const r = w.pr[p.id];
+    if (r.o !== c.id || !r.order) continue;
+    const b = business(w, p.id);
+    if (!b.status) credit += b.due;
+  }
+  return credit;
 };
 HOOK.shipOrders = (w, c, properties) => {
   if (c.owe || c.ja > 0 || c.il || c.bot) return;
@@ -231,7 +269,7 @@ HOOK.shipOrders = (w, c, properties) => {
     const b = business(w, p.id);
     if (!b.due) continue;
     if (b.status) { w.note(c, `${p.n} 납품 보류 · ${b.status}`); continue; }
-    const stage = r.order; r.order = 0;
+    const stage = r.order; r.order = 0; delete r.share;
     c.m += b.due; w.note(c, `${p.n} 납품 대금 +${money(b.due)} · ${b.district}`, 'good');
     if (stage === 2) milestone(w, c, 'shop');
   }

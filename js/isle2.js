@@ -18,7 +18,14 @@ export const locked = w => w.isl.p === 4 && !w.dr[LK].o; // 소등 12초 뒤 감
 // ---------- 압수품 ---------- 섬에 올 때 빼앗긴 것. 형기를 채우면 끝이고, 달아나면서 창고에 들러야 되찾는다
 X.seize = (w, c, old) => { const q = c._isq ||= { w: {}, b: 0 }; for (const k in c._cf || {}) q.w[k] = c._cf[k]; c._cf = null; q.b += c._cb || 0; c._cb = 0; tell(c); void old; void w; };
 const tell = c => { const q = c._isq; set(c, { cf: q ? Object.keys(q.w).length : 0, cb: q ? Math.round(q.b) : 0 }); };
-X.strip = HOOK.relock = (w, c) => { // 다시 잡히면 되찾은 것도 도로 빼앗긴다
+HOOK.relock = (w, c) => {
+  X.strip(w, c);
+  const q = c.il;
+  if (!q) return;
+  c.diary = { ...c.diary, isleWork: { day: w.isl?.d, wk: q.wk, wp: q.wp, icg: q.icg, cg: q.cg } };
+  for (const [i, b] of (w.isl?.bx || []).entries()) if (b?.o === c.id || b?.in === c.id) w.isl.bx[i] = null;
+};
+X.strip = (w, c) => { // 다시 잡히면 되찾은 것도 도로 빼앗긴다
   const G = c._iqg; if (c.inv.baton && c._ibt) { delete c.inv.baton; c._ibt = 0; } if (!G) return; const q = c._isq ||= { w: {}, b: 0 }; for (const k of G.k) if (c.inv[k]) { q.w[k] = [c.inv[k], c.am[k] || 0]; delete c.inv[k]; delete c.am[k]; } if (c.bagv) { q.b += returnBag(w, c.bagv, c.bagv, c.bagSrc); c.bagv = 0; c.bagSrc = null; } c._iqg = null; tell(c);
 };
 ACT.iqdoor = (w, c) => { const q = c.il, S = w.isl; if (!q || c.pg || q.so || !near(c, QDOOR, 2.2) || H(w).wo > w.t || S.rt) return; if (S.p !== 4) return no(w, c, '낮에는 교도관이 지나다닙니다.'); if (q.it !== 'knife') return no(w, c, '자물쇠를 비틀 것이 없습니다. 식칼이면 됩니다.'); w.progress(c, 'iqd', 6, 0, '창고 자물쇠 비트는 중', { h: 'pry', mn: 3.4, lv: 3 }); };

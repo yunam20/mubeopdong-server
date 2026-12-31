@@ -71,17 +71,44 @@ ACT.vsail = (w, c) => { // 같이하는 사람이 몰고 섬 앞바다로 나간
 };
 // 섬에서 불빛 보내기: 벼랑이나 부두 끝에서
 const LAND = { cliff: [[90, 505], [74, 560], [52, 566], [49.3, 609], 0], pier: [[-60, 470], [-34, 520], [-16, 548], [0, 549.4], -PI / 2] };
+const pilotTime = k => k === 'cliff' ? 38 : 36, PILOT_WAIT = 75;
+export function pickup(w) {
+  if (w.vip?.p?.boat !== 3) return null;
+  const route = boatE(w)?.d.pickup;
+  if (!Array.isArray(route) || !Number.isFinite(route[1])) return null;
+  const [k, t] = route, cliff = k === 'cliff', name = cliff ? '동쪽 벼랑' : '부두 끝', left = t + pilotTime(k) - w.t;
+  const text = left > .01 ? `사공이 ${name}에 도착하기까지 ${Math.ceil(left)}초` :
+    `${name}에서 승선하세요 · 사공이 떠나기까지 ${Math.max(0, Math.ceil(left + PILOT_WAIT))}초`;
+  return { name, text, at: cliff ? RAFTP : [0, 552.8] };
+}
 export const spotS = c => near(c, RAFTP, 3.2) ? 'cliff' : Math.abs(c.x) < 4 && c.z > 551 && c.z < 562 ? 'pier' : '';
 ACT.vsign = (w, c) => {
-  const v = w.vip, S = w.isl, k = spotS(c); if (!mine(w, c) || !S || !k || !up(c) || c.ib || c.pg || S.sg?.[2] > w.t) return; if (c.il && !c.il.es) return; const q = body(w); if (!q || q.ib || w.dist(q, c) > 12) return no(w, c, `${josa(V$(w).n, '이')} 옆에 있어야 합니다.`); S.sg = [k === 'cliff' ? RAFTP[0] + 1 : 0, k === 'cliff' ? RAFTP[1] : 552.6, r2(w.t + 24)]; w.snd('flameup', c.x, c.z);
-  for (const o of men(w)) if (o !== c && (mine(w, o) || o.ib?.k === 'idgy')) w.note(o, `섬 ${k === 'cliff' ? '동쪽 벼랑' : '부두 끝'}에서 불빛이 깜빡입니다.`, 'big'); if (v.p.boat === 1 && v.p.bm) { const m = boatE(w); if (m) gone(w, m); const P = LAND[k], e = spawnB(w, 'idgy', ...[P[0][0], SEAL, P[0][1]], P[4], { o: 0, hp: 100, f: 0, mt: 1 }); e._ai = { P, t: w.t, s: k === 'cliff' ? 38 : 36 }; crew(w, e, 4, '뱃사공', { tag: 'miner' }); v.be = e.id; v.p.boat = 3; w.snd('iboat', e.x, e.z); w.note(c, '불빛을 보냈습니다. 사공이 배를 몰고 옵니다.', 'big'); } else w.note(c, v.p.boat === 2 ? '불빛을 보냈습니다. 배가 오면 올라타세요.' : '불빛을 보냈습니다. 준비한 배가 없으니 친구가 쪽배를 대야 합니다.');
+  const v = w.vip, S = w.isl, k = spotS(c); if (!mine(w, c) || !S || !k || !up(c) || c.ib || c.pg || S.sg?.[2] > w.t) return; if (c.il && !c.il.es) return; const ride = pickup(w); if (ride) return w.note(c, ride.text); const q = body(w); if (!q || q.ib || w.dist(q, c) > 12) return no(w, c, `${josa(V$(w).n, '이')} 옆에 있어야 합니다.`); S.sg = [k === 'cliff' ? RAFTP[0] + 1 : 0, k === 'cliff' ? RAFTP[1] : 552.6, r2(w.t + 24)]; w.snd('flameup', c.x, c.z);
+  for (const o of men(w)) if (o !== c && (mine(w, o) || o.ib?.k === 'idgy')) w.note(o, `섬 ${k === 'cliff' ? '동쪽 벼랑' : '부두 끝'}에서 불빛이 깜빡입니다.`, 'big'); if (v.p.boat === 1 && v.p.bm) { const m = boatE(w); if (m) gone(w, m); const P = LAND[k], e = spawnB(w, 'idgy', ...[P[0][0], SEAL, P[0][1]], P[4], { o: 0, hp: 100, f: 0, mt: 1 }); e.d.pickup = [k, r2(w.t)]; e._ai = { P, t: w.t, s: pilotTime(k) }; crew(w, e, 4, '뱃사공', { tag: 'miner' }); v.be = e.id; v.p.boat = 3; w.snd('iboat', e.x, e.z); w.note(c, '불빛을 보냈습니다. 사공이 배를 몰고 옵니다.', 'big'); } else w.note(c, v.p.boat === 2 ? '불빛을 보냈습니다. 배가 오면 올라타세요.' : '불빛을 보냈습니다. 준비한 배가 없으니 친구가 쪽배를 대야 합니다.');
 };
 const bez = (P, k) => { const i = 1 - k, f = n => i ** 3 * P[0][n] + 3 * i * i * k * P[1][n] + 3 * i * k * k * P[2][n] + k ** 3 * P[3][n], g = n => 3 * (i * i * (P[1][n] - P[0][n]) + 2 * i * k * (P[2][n] - P[1][n]) + k * k * (P[3][n] - P[2][n])); return [f(0), f(1), Math.atan2(-g(0), -g(1))]; }, mixA = (a, b, k) => { let d = (b - a) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI; return a + d * k; };
 function pilot(w, v) { // 사공이 모는 배, 부두에 매어 둔 배
-  const e = boatE(w); if (e?._ai?.P) { const A = e._ai, k = Math.min(1, (w.t - A.t) / A.s), q = 1 - (1 - k) ** 1.7, [x, z, y] = bez(A.P, q); e.x = r2(x); e.z = r2(z); e.y = SEAL; e.yw = mixA(y, A.P[4], Math.max(0, k - .75) * 4); if (k >= 1 && !A.w) { A.w = w.t + 75; tell(w, '배가 닿았습니다. 올라타서 키를 잡으세요.', 'good'); } if (men(w).some(c => c.ib?.e === e.id)) { e._ai = null; for (const c of men(w)) if (c.ib?.e === e.id) c.tp++; } else if (A.w && w.t > A.w) { gone(w, e); v.be = 0; v.p.boat = 0; tell(w, '사공이 더 못 기다리고 돌아갔습니다.', 'bad'); } return; }
+  const e = boatE(w);
+  if (e?.d.mt && !e._ai && v.p.boat === 3) {
+    if (men(w).some(c => c.ib?.e === e.id)) { delete e.d.pickup; v.p.boat = 2; return; }
+    const [key, at] = Array.isArray(e.d.pickup) ? e.d.pickup : [];
+    const route = key === 'cliff' || key === 'pier' ? key : e.x > 4 ? 'cliff' : 'pier';
+    const P = LAND[route], s = pilotTime(route);
+    let t = at;
+    if (!Number.isFinite(t) || t > w.t + .01) {
+      let best = Infinity;
+      for (let i = 0; i <= 100; i++) {
+        const k = i / 100, d = D2(e, ...bez(P, 1 - (1 - k) ** 1.7));
+        if (d < best) { best = d; t = w.t - k * s; }
+      }
+      e.d.pickup = [route, r2(t)];
+    }
+    e._ai = { P, t, s, w: w.t >= t + s ? t + s + PILOT_WAIT : 0 };
+  }
+  if (e?._ai?.P) { const A = e._ai, k = Math.max(0, Math.min(1, (w.t - A.t) / A.s)), q = 1 - (1 - k) ** 1.7, [x, z, y] = bez(A.P, q); e.x = r2(x); e.z = r2(z); e.y = SEAL; e.yw = mixA(y, A.P[4], Math.max(0, k - .75) * 4); if (k >= 1 && !A.w) { A.w = w.t + PILOT_WAIT; tell(w, '배가 닿았습니다. 올라타서 키를 잡으세요.', 'good'); } if (men(w).some(c => c.ib?.e === e.id)) { e._ai = null; delete e.d.pickup; v.p.boat = 2; for (const c of men(w)) if (c.ib?.e === e.id) c.tp++; } else if (A.w && w.t > A.w) { gone(w, e); v.be = 0; v.p.boat = 0; tell(w, '사공이 더 못 기다리고 돌아갔습니다.', 'bad'); } return; }
   if (v.p.boat > 1) { if (!e && v.s !== 'hand') { v.p.boat = 0; v.be = 0; } return; } const on = v.s === 'prep' && men(w).some(c => !zone(c.z) && near(c, MOOR, 80)); if (on && !e) { const m = spawnB(w, 'idgy', MOOR[0], SEAL, MOOR[1], MOOR[2], { o: 0, hp: 100, f: 0, mt: 1, dk: 1 }); m._ai = { m: 1 }; v.be = m.id; } else if (!on && e) { gone(w, e); v.be = 0; }
 }
-{ const o = ACT.ijoin; ACT.ijoin = (w, c, id) => { const e = w.ents.get(id); if (e?.d.dk) return; const u = !!e?._ai; o(w, c, id); if (u && c.ib?.e === id) w.note(c, '키를 잡았습니다. 안개와 바위에 숨어 북쪽 동네로 가세요.', 'big'); }; }
+{ const o = ACT.ijoin; ACT.ijoin = (w, c, id) => { const e = w.ents.get(id); if (e?.d.dk) return; const u = !!e?._ai; o(w, c, id); if (u && c.ib?.e === id) w.note(c, '키를 잡았습니다. 탑승을 확인하고 북쪽으로 가세요. 웅크리면 엔진 소리가 줄어듭니다.', 'big'); }; }
 
 // ---------- 거물 ---------- 평소에는 섬의 하루를 따르고, 믿는 사람이 부르면 뒤따른다
 const reg = c => c.z > WALL.z0 + .4 && c.z < WALL.z1 && Math.abs(c.x) < 37 ? inI(GAP, c.x, c.z, .3) ? 'gap' : 'in' : OUTS(c.x, c.z) ? 'cliff' : 'pier';
@@ -177,7 +204,7 @@ export function cheatVip(w, me, k) {
   if (me.pf || me.hin) return '지금은 할 수 없습니다.'; const get = q => { if (!w.vip || !mine(w, me)) { if (w.vip) end(w); w.vip = { k: q, by: me.id, pt: [me.id], s: 'prep', u: r2(w.t + LIMT), p: { note: 1, boat: 1, bm: 1 }, c: 2, id: 0, a: 1, f: 0, x: 0, so: 0, w: 0, sp: null }; } return w.vip; };
   if (k < 3) { w.vipT = 0; if (w.vip) end(w); get(['forge', 'bomb', 'clerk'][k]); return `${V$(w).n} 의뢰를 받았습니다. 쪽지와 배까지 준비됐습니다.`; }
   const v = get('forge'); v.a = 1; v.p.boat ||= 1; v.p.bm = 1; if (k === 3) { me.ipp ||= HOOK.vpaper(); me.ifk = null; me.wt = 0; if (me.il) return '갇혀 있을 때는 안 됩니다.'; return '명령서와 옷이 생겼습니다. 서쪽 부두 뱃사공 앞에서 갈아입으세요.'; }
-  if (k === 4) { me.ib = null; const S = start(w); void S; if (me.il) return '갇혀 있을 때는 안 됩니다.'; w.teleport(me, 0, 556); const q = body(w) || make(w, v); w.teleport(q, 1, 558); LEAD(w, v, me); v.s = 'out'; v.tr = 1; me.ipp ||= HOOK.vpaper(); me.ifk = { s: 0, ok: 1, bl: 0 }; return '섬 부두 끝입니다. Z로 불빛을 보내면 배가 옵니다.'; }
+  if (k === 4) { me.ib = null; const S = start(w); void S; if (me.il) return '갇혀 있을 때는 안 됩니다.'; w.teleport(me, 0, 556); const q = body(w) || make(w, v); w.teleport(q, 1, 558); LEAD(w, v, me); v.s = 'out'; v.tr = 1; me.ipp ||= HOOK.vpaper(); me.ifk = { s: 0, ok: 1, bl: 0 }; return '섬 부두 끝입니다. E로 불빛을 보내면 배가 옵니다.'; }
   return '';
 }
 void H; void MOTOR; void RIDE; void goal; void openTalk; void inView; void phase; void solo; void launch; void riders; void ents; void YARD;

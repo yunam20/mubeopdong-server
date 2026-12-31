@@ -51,8 +51,17 @@ function collect(w, c) {
 // ---------- 집세 ----------  1분마다 낸다. 현금이 모자라면 은행에서 나가고, 세 번 밀리면 방을 뺀다
 HOOK.payday = (o => (w, c) => {
   o?.(w, c); if (c.bot) return HOOK.upkeep?.(w, c); const l = PROPS.filter(p => w.pr[p.id].o === c.id); if (!l.length) { c.owe = 0; return; } const s = l.reduce((a, p) => a + rentOf(p), 0);
-  if (c.m + (c.bk || 0) >= s) { const m = Math.min(c.m, s); c.m -= m; c.bk = Math.max(0, (c.bk || 0) - (s - m)); c.owe = 0; w.note(c, `집세 ${money(s)}`); HOOK.shipOrders?.(w, c, l); return; }
-  c.owe = (c.owe || 0) + 1; const R = l.filter(p => !p.buy); if (c.owe < 3 || !R.length) return w.note(c, `집세 ${money(s)}이 밀렸습니다. 세 번 밀리면 방을 빼야 합니다. (${Math.min(3, c.owe)}번)`, 'bad'); c.owe = 0; for (const p of R) { w.free(p.id); w.note(c, `집세가 밀려서 ${p.n}에서 쫓겨났습니다.`, 'bad'); }
+  const balance = c.m + (c.bk || 0), advance = balance < s && balance + HOOK.rentCredit?.(w, c, l) >= s;
+  if (advance) {
+    const owed = c.owe;
+    c.owe = 0;
+    HOOK.shipOrders(w, c, l);
+    if (c.m + (c.bk || 0) < s) c.owe = owed;
+  }
+  if (c.m + (c.bk || 0) >= s) { const m = Math.min(c.m, s); c.m -= m; c.bk = Math.max(0, (c.bk || 0) - (s - m)); c.owe = 0; w.note(c, `집세 ${money(s)}`); if (!advance) HOOK.shipOrders?.(w, c, l); return; }
+  c.owe = Math.min(3, (c.owe || 0) + 1); const R = l.filter(p => !p.buy);
+  if (!R.length) return w.note(c, `관리비 ${money(s)} 미납 · 다음 급여 때 다시 정산합니다.`, 'bad');
+  if (c.owe < 3) return w.note(c, `집세 ${money(s)}이 밀렸습니다. 세 번 밀리면 방을 빼야 합니다. (${Math.min(3, c.owe)}번)`, 'bad'); c.owe = 0; for (const p of R) { w.free(p.id); w.note(c, `집세가 밀려서 ${p.n}에서 쫓겨났습니다.`, 'bad'); }
 })(HOOK.payday);
 
 // ---------- 환생 ----------

@@ -59,12 +59,15 @@ const eat = ACT.eat;
 ACT.eat = (w, c, ...args) => {
   const { m, hu } = c, result = eat(w, c, ...args);
   if (c.hu <= hu || c.m >= m) return result;
-  const stock = depotStock(w), fresh = freshMeals(w);
-  const cash = Math.min(65, (stock.cash || 0) + Math.min(13, m - c.m));
-  if (fresh) c.hu = Math.min(100, c.hu + 5);
-  if (fresh || cash !== stock.cash) setStock(w, { ...stock, cash, fresh: Math.max(0, fresh - 1) });
+  if (cartSale(w, m - c.m)) c.hu = Math.min(100, c.hu + 5);
   return result;
 };
+export function cartSale(w, price) {
+  const stock = depotStock(w), fresh = freshMeals(w);
+  const cash = Math.min(65, (stock.cash || 0) + Math.min(13, price));
+  if (fresh || cash !== stock.cash) setStock(w, { ...stock, cash, fresh: Math.max(0, fresh - 1) });
+  return fresh > 0;
+}
 export function cartRequest(w) {
   const stock = depotStock(w);
   if (!(stock.cash >= 65) || cartOrder(w) || freshMeals(w)) return;
