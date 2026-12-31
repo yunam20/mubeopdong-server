@@ -10,15 +10,25 @@ export function appeals(w) {
   const a = w.lnk?.appeals;
   return a && a.id === w.gv.id && a.since === w.gv.since ? a.rows : [];
 }
-export function blocked(w, c) {
+export function closed(w) {
   const M = w.chars.get(w.gv.id);
   if (!M || M.j !== 'mayor' || M.zb || M.goneT) return '새 시장이 오면 청원을 받습니다.';
   if (w.vote?.k === 'el' || w.vote?.k === 'dem' && w.vote.c === M.id) return '시장 투표가 끝나면 다시 열립니다.';
   if (w.gv.end && w.t >= w.gv.end) return '시장 임기가 끝났습니다.';
-  if (c === M) return canGovern(w, c) ? '' : '지금은 결재할 수 없습니다.';
+  return '';
+}
+export function blocked(w, c) {
+  const why = closed(w);
+  if (why) return why;
+  if (w.chars.get(w.gv.id) === c) return canGovern(w, c) ? '' : '지금은 결재할 수 없습니다.';
   if (c.bot || c.zb || c.j === 'mayor' || c.ko > 0 || c.ja > 0 || c.goneT || c.pf || c.hin || c.brd || c.rts || c.sbv || c.pg) return '지금은 청원에 참여할 수 없습니다.';
   return '';
 }
+export function conversation(w, c) {
+  const q = c.diary?.petition;
+  return q && q.id === w.gv.id && q.since === w.gv.since ? q : null;
+}
+export const resting = (w, c) => conversation(w, c)?.until > w.t;
 export function obstacle(w, k, target, adopt = false) {
   if (policyUntil(w, k)) return '이미 약속한 정책이 있어요.';
   if (target > 2 || onOf(w, k) >= target) return '이미 시행 중입니다.';

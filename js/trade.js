@@ -118,9 +118,13 @@ DEAL.order = {
     if (k === 'med' && (c.inv.med || 0) >= MEDMAX) return w.note(c, `구급상자는 ${MEDMAX}개까지 들 수 있습니다.`, 'bad');
     if (D0(WEAPONS, k) && !WEAPONS[k].use && c.inv[k]) return w.note(c, '이미 가지고 있습니다.', 'bad');
   }
-  const r = o(w, c, id);
+  const before = c.m, r = o(w, c, id);
   if (r && k === 'vest') { delete c.inv.vest; c.ar = 70; c.vcd = Math.ceil(w.t + VESTCD); }
-  if (r) sellerMemory(w, w.chars.get(e.o), k);
+  if (r) {
+    const s = w.chars.get(e.o);
+    sellerMemory(w, s, k);
+    HOOK.sig?.(w, 'stallSale', { e, c, s, it: k, m: before - c.m });
+  }
   return r;
 }; }
 

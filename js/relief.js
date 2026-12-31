@@ -9,11 +9,12 @@ const expire = (w, q) => save(w, { phase: 'end', at: q.at, u: r2(Math.max(w.t + 
 
 function request(w, reason) {
   const q = read(w);
-  if (!clinicBase(w) || q && (q.phase !== 'end' || q.u > w.t) || !['bank', 'hall', 'funds'].includes(reason)) return;
+  if (!clinicBase(w) || q && (q.phase !== 'end' || q.u > w.t) || !['bank', 'hall', 'funds', 'clinic'].includes(reason)) return;
   save(w, { phase: 'open', reason, at: r2(w.t), u: r2(w.t + 210), job: medicine(w) });
-  const why = reason === 'funds' ? '시에서 이번에 병원비를 대지 못했다.' : '강도 신고를 받은 병원이 응급 환자에 대비하고 있다.';
+  const why = reason === 'clinic' ? '다친 주민이 늘어 병원에서 구급약을 찾고 있다.' : reason === 'funds' ? '시에서 이번에 병원비를 대지 못했다.' : '강도 신고를 받은 병원이 응급 환자에 대비하고 있다.';
   HOOK.headline?.(w, '병원에서 구급약 배달 요청', why + ' 광장 배달 게시판에서 맡을 수 있다. 제때 도착하면 다음 세 번의 일반 진료가 $20씩 저렴해진다.', 5);
 }
+on('shortage', w => request(w, 'clinic'));
 on('alert', (w, { k }) => request(w, k));
 on('funded', (w, { cut }) => {
   if (cut.includes('hosp')) request(w, 'funds');

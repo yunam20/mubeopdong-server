@@ -1,5 +1,7 @@
 import { HOOK, clinicBase, hospFee } from './sim.js';
-import { money, josa, GANGS, AREAS } from './data.js';
+import { openShifts, myShift, shiftName } from './shiftdata.js';
+import { pooled } from './caredata.js';
+import { PROP, DAY_SECONDS, money, josa, GANGS, AREAS } from './data.js';
 import { local } from './locals.js';
 import { on, getL, onceL } from './links.js';
 import { remember } from './incidents.js';
@@ -141,9 +143,37 @@ const board = (w, h, q) => {
   }
   return [isNew(h) ? `광장에 배달 게시판이 있어요. 다음 배달은 ${money(firstPay(h))}예요` : '광장 배달 게시판에 가 보세요. 같은 집에 여러 번 가면 단골이 돼요', 'parcel'];
 };
+const localNews = /동네\s*(?:일|소식|알바)|단기\s*일|건물\s*관리|납품\s*(?:준비|일)|구인|일당|식권|진료비\s*후원|후원금|이웃\s*돕|도움\s*(?:받|준)|누가\s*도와|도와준\s*사람/;
+function labor(w, h) {
+  const mine = myShift(w, h);
+  if (mine) return [`${PROP[mine.p].n} ${shiftName(mine)} 맡으셨죠? 문 밖에서 일을 마치면 ${money(mine.m)} 받아요`, 'labor'];
+  const job = openShifts(w).filter(q => !q.worker && q.o !== h.id).sort((a, b) => w.dist(h, a) - w.dist(h, b))[0];
+  return [job ? `${PROP[job.p].n}에서 ${shiftName(job)}할 사람 찾아요. 일당 ${money(job.m)}이에요. 시정에서 동네를 열어 봐요` : '지금은 구인하는 곳이 없어요. 시정에서 동네를 열면 새 일감을 볼 수 있어요', 'labor'];
+}
+function neighbors(w, c, h, m) {
+  if (/식권/.test(m)) {
+    const pass = c.diary?.mealPass;
+    if (pass) return [`${pass.n} 님이 식권을 주셨어요. 핫도그 노점에 들르려고요`, 'localAid'];
+    return [c.hu < 40 ? '핫도그 노점 식권이 있으면 고맙죠. 가까이 와서 시정의 동네 메뉴를 열면 돼요' : '배고픈 사람한테 식권을 줄 수 있어요. 시정에서 동네를 열어 봐요', 'localAid'];
+  }
+  if (/후원|이웃\s*돕/.test(m)) return [`진료비 후원금이 ${money(pooled(w))} 모였어요. 형편이 어려운 이웃이 치료를 마치면 병원에서 정산해요`, 'localAid'];
+  if (/도움|도와/.test(m)) {
+    const q = c.diary?.ties?.find(v => !v.giver && w.t - v.at < DAY_SECONDS && ['shift','fund','meal','rescue','heal','supply','sign'].includes(v.k));
+    if (!q) return ['요새는 누가 따로 도와준 일은 없어요', 'localAid'];
+    const what = { shift: '일거리를 맡겨', supply: '납품을 맡겨', fund: '진료비를 보태', meal: '끼니를 챙겨', rescue: '쓰러졌을 때 살려', heal: '다쳤을 때 치료해', sign: '청원에 서명해' };
+    return [`${q.id === h.id ? '그때 직접' : q.n + ' 님이'} ${what[q.k]} 주셨어요`, 'localAid'];
+  }
+  if (/소식/.test(m)) {
+    const b = w.lnk?.bulletin?.find(q => w.t - q.at < 240);
+    if (!current(w) && b && !w.lnk?.local?.some(q => q.at >= b.at)) return [b.text, 'localAid'];
+    return latest(w, c, h);
+  }
+  return labor(w, h);
+}
 function work(w, c, h) {
   const k = current(w);
   if (k && w.cop(h)) return [situation(w, k, c, h), k];
+  if (myShift(w, h)) return labor(w, h);
   if (h.pcl?.some(j => j.relief)) return board(w, h, aid(w));
   if (h.ckc && w.kch?.[h.ckc.k]?.od?.some(o => o.i === h.ckc.i && o.cj)) return ['유치장 밥부터 가져다주세요. 경찰서에 들러야 해요', 'jail'];
   if (h.pcl?.length) return ['먼저 받은 배달이 있어요. 짐에 표시된 도착지부터 확인해 봐요', 'work'];
@@ -153,6 +183,7 @@ function work(w, c, h) {
   if (h.j === 'medic') return ['병원에 가서 침대에 기다리는 환자가 있는지 봐 주세요', 'clinic'];
   if (h.j === 'mayor' && w.gv.ct?.length) return [budget(w), 'budget'];
   if (h.j === 'miner') return ['맨홀로 내려가면 광산이 있어요. 광석은 연구에 필요한 사람한테 팔 수도 있어요', 'digging'];
+  if ((h.j === 'citizen' || h.j === 'hobo') && openShifts(w).some(q => !q.worker && q.o !== h.id)) return labor(w, h);
   if (h.j === 'pirate' && h.inv.rod) return ['바닷가에서 낚시해 보세요. 식당에서도 생선을 사요', 'casting'];
   return board(w, h);
 }
@@ -186,6 +217,8 @@ function tell(w, c, h, k, why) {
   if (k === 'budget') return [budget(w), k];
   if (k === 'island') return [island(w), k];
   if (k === 'office') return [office(w), k];
+  if (k === 'labor') return labor(w, h);
+  if (k === 'localAid') return neighbors(w, c, h, '누가 도와줬어');
   if (k === 'opinion') return [HOOK.publicOpinion?.(w, c, h, '민심 어때') || office(w), k];
   if (k === 'trade') return [HOOK.shopTalk?.(w, c, h, why ? '왜' : '지금은') || '지금은 딱히 살 게 없어요', k];
   const e = memo(w, k), text = e && other(w, e, h);
@@ -229,9 +262,10 @@ const policy = {
 };
 const topics = Object.keys(policy);
 const repeat = /다른\s*(?:건|거|소식|뉴스|얘기|이야기)|또\s*뭐/;
-HOOK.townPrompt = m => [headline, wantWork, buyHere, trade, voting, fees, service, funds, jail, repeat, follow, /세금/, recovery].some(r => r.test(m)) || topics.some(k => policy[k].test(m)) || recentCrime.test(m) && routine.test(m);
+HOOK.townPrompt = m => [localNews, headline, wantWork, buyHere, trade, voting, fees, service, funds, jail, repeat, follow, /세금/, recovery].some(r => r.test(m)) || topics.some(k => policy[k].test(m)) || recentCrime.test(m) && routine.test(m);
 HOOK.townTalk = (w, c, h, m, prev) => {
   if (/(?:살려|쫓기|쫓아|위험해요|강도야|다쳤|잡아\s*줘|신고해|치료해\s*줘|힐\s*해)/.test(m)) return;
+  if (localNews.test(m) && !/청원|민원|공약|선거|투표/.test(m)) return neighbors(w, c, h, m);
   const why = /왜|이유|어째서/.test(m) ? 'reason' : /자세히|누가/.test(m);
   if (!/청원|민원|공약|선거|투표/.test(m)) {
     const k = topics.find(k => policy[k].test(m));
@@ -258,6 +292,8 @@ HOOK.townGossip = (w, a, b) => {
   if (scene) line = [buildings[scene] + ' 쪽엔 지금 가지 마', '그쪽으로 가려고 했는데 왜?', '강도 신고가 들어왔대'];
   else if (q?.phase === 'stock') line = ['병원에 구급약이 들어왔더라', '그럼 접수비가 좀 덜 나오겠네'];
   else if (q?.phase === 'open' && (a.j === 'medic' || b.j === 'medic' || a.j === 'citizen')) line = ['병원에서 구급약 기다린대', '광장 배달 게시판에 그게 올라온 거구나'];
+  else if (a.diary?.mealPass) line = ['이따 핫도그 먹으러 가려고', '식권 받았다며? 노점은 광장 쪽이야'];
+  else if (a.diary?.ties?.some(q => q.k === 'shift' && !q.giver && w.t - q.at < 80)) line = ['방금 일당 받고 왔어', '어디서 구했어?', '동네 구인 목록에 올라왔더라고'];
   else if (activeLevy(w)) line = ['월급에서 더 떼 가던데?', '강도 피해 때문에 비상세 붙었잖아'];
   else if (m?.step === 'safe') line = ['은행 쪽 일은 어떻게 됐대?', '금고는 지켰대'];
   if (line && onceL(w, 'localTalk', 85)) return ['', ...line];

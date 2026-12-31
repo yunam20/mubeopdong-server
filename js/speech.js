@@ -1,6 +1,6 @@
 // 봇의 말이 모두 지나는 문: 같은 말을 되풀이하지 않고, 위험한 자리에서 농담하지 않고, 경찰 옆에서 나쁜 일을 꾸미지 않는다
 // 사람이 말을 걸면 가장 가까운 한 사람만 알아듣고 답한다
-import { JOBS, GEAR, GJ, WARE, zone, money, josa } from './data.js';
+import { JOBS, GEAR, GJ, WARE, PROP, zone, money, josa } from './data.js';
 import { HOOK, World, pick, inView } from './sim.js';
 import { TK } from './deal.js';
 import { sky } from './weather.js';
@@ -236,6 +236,8 @@ const activities = {
 const duties = { mail: '지금 배달 가는 중이에요', patrol: '순찰 도는 중이에요', watch: '지금 경기 보는 중이에요', gig: '부탁한 일 때문에 기다리고 있어요', guard: '경비 서는 중이에요', grab: '저기 뭐가 떨어져서요', come: '부른 사람이 있어서 가는 길이에요', visit: '만나러 가는 사람이 있어요', wait: '지금 대답을 기다리는 중이에요' };
 const work = { gundealer: '손님 기다리고 있어요. 필요한 물건 있어요?', cook: '다음 손님 받을 준비 중이에요', police: '주변을 살피고 있습니다', chief: '근처에 일 없나 살펴보는 중입니다', mayor: '시 예산 좀 들여다보는 중이에요', medic: '다친 분 없나 살피고 있어요', miner: '잠깐 팔 좀 풀고 있어요', guard: '자리 지키고 있어요', hitman: '얘기할 만한 일은 아니야', thief: '그냥 지나가는 길이에요. 진짜로요' };
 function doing(w, c, B) {
+  if (B.job === 'saving' && B.errand) return B.errand.op === 'out' ? '생활비가 부족해서 돈을 찾으러 가요' : '현금을 좀 맡기러 가고 있어요';
+  if (B.job === 'shift' && B.shift && PROP[B.shift.p]) return `${PROP[B.shift.p].n}에서 ${B.shift.level ? '납품 준비' : '건물 관리'} 일을 맡았어요. 일당은 ${money(B.shift.m)}예요`;
   if (B.job === 'patient') return B.patient?.id ? '치료를 부탁하려고 의사 선생님을 찾았어요' : '병원에 접수하러 가는 중이에요';
   if (B.job === 'guide' && B.escort) return `${B.escort.place}까지 길 안내하는 중이에요`;
   if (duties[B.job]) return duties[B.job];
@@ -293,6 +295,10 @@ function answer(w, h, req) {
   if (t < -40) return pick(['그때 일 잊은 줄 알아요?', '그쪽이랑은 말 안 해요']);
   const town = last?.[2] === 'town' && h.diary?.talk?.[0] === last ? last[3] : '';
   if (!subject && !lead.test(m) && (!where.test(m) || buyHere.test(m) || /어디.*도[와울]|세금.*어디/.test(m)) && !stop.test(m)) {
+    if (HOOK.petitionPrompt?.(m)) {
+      const response = HOOK.petitionTalk?.(w, c, h, m);
+      if (response) return give(response, 'town', 'opinion');
+    }
     const story = HOOK.townTalk?.(w, c, h, m, town);
     if (story?.[0]) return give(story[0], 'town', story[1]);
   }
@@ -423,7 +429,7 @@ function hear(w, h, raw) {
   const req = choose(w, h, raw);
   if (!req) return;
   const { c, m, direct, bd } = req, B = c.ai;
-  if (!direct && !isGuide(B, h) && !req.subject && !HOOK.townPrompt?.(m) && ![personal, greeting, where, seek, weather, priority, heal, lead, stop, again, /총|무기|통금|시간|통행금지|세율/, ...ASK.map(x => x[0])].some(r => r.test(m)) && (h._huT > w.t || bd > 4.5)) return;
+  if (!direct && !isGuide(B, h) && !req.subject && !HOOK.townPrompt?.(m) && !HOOK.petitionPrompt?.(m) && ![personal, greeting, where, seek, weather, priority, heal, lead, stop, again, /총|무기|통금|시간|통행금지|세율/, ...ASK.map(x => x[0])].some(r => r.test(m)) && (h._huT > w.t || bd > 4.5)) return;
   const profile = local(c), wait = .62 + .075 * (4 - profile.social) + Math.min(.28, m.length * .014);
   const role = c.j, job = B.job, safe = quiet(w, c), mark = B.turn;
   const q = safe && attention(B, h, wait + 1.45 + .17 * profile.social);

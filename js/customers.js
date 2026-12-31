@@ -4,6 +4,7 @@ import { local, friends } from './locals.js';
 import { present, ready, remember } from './company.js';
 import { blockAt, street } from './reputation.js';
 import { doors } from './world.js';
+import { inbound, interested, readyPrice, supplyName } from './economydata.js';
 
 export const CONV = [['cup', '컵라면', 24, 45], ['bun', '빵', 18, 40], ['snack', '과자', 14, 34], ['cola', '콜라', 8, 18], ['energy'], ['cool'], ['ammo'], ['rod'], ['pickaxe']];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -26,6 +27,29 @@ for (const [i, a] of SPOTS.entries()) {
   if (a.k === 'vend') for (const k of ['snack', 'cola']) add(k, VEND[k].n, VEND[k].price, VEND[k].hu, 'vend', k);
 }
 const itemName = k => WARE[k]?.n || meals.find(m => m.it === k)?.name;
+const inside = a => BUILDINGS.some(p => !p.ug && inRect(p.r, a.x, a.z));
+const sheltered = new Set(SPOTS.filter(inside));
+function mealTime(w, b, q) {
+  if (!q.food || q.pass || zone(q.a.z) || dist(b, q.a) > 42) return;
+  if (w.wx === 'rain') {
+    if (q.s ? inside(q.a) : sheltered.has(q.a)) return [15, '비도 피하고 요기도 할 수 있거든요'];
+    if (q.it === 'ramen' || q.it === 'stand1') return [11, '비 오는 날엔 뜨끈한 국물이 좋아요'];
+    return;
+  }
+  if (q.a.k !== 'stand' && q.a.k !== 'stall') return;
+  const area = blockAt(q.a.x, q.a.z)?.id;
+  if (area === 'night' && (w.ck >= 18 || w.ck < 1)) return [16, '저녁이라 야시장도 둘러보려고요'];
+  if (area === 'fun' && w.ck >= 11 && w.ck < 17) return [7, '낮에 놀이공원 쪽에서 쉬어 가려고요'];
+}
+function queues(w, b) {
+  const lines = new Map();
+  for (const c of w.chars.values()) {
+    if (c === b || c.bot !== 1 || c.goneT || c.ko > 0 || c.ja > 0) continue;
+    const a = c.ai?.path && c.ai.opt?.shopping?.a;
+    if (a) lines.set(a, (lines.get(a) || 0) + 1);
+  }
+  return lines;
+}
 const productNames = [...new Set([...Object.keys(WARE), ...meals.map(q => q.it)])]
   .map(k => [k, itemName(k).replace(/\s+/g, '')]).sort((a, b) => b[1].length - a[1].length);
 export const buyHere = /어디(?:에)?서\s*(?:사(?!람|업|건|고)|살(?!아)|팔|파는|파나|파요|장\s*봐|구매|구하|구해)/;
@@ -35,6 +59,7 @@ export function productIn(m) {
 }
 const available = (w, q) => ACT[q.act] && !(q.act === 'vend' && w.vj?.[0] === q.a.x && w.vj[1] === q.a.z);
 const purchased = q => itemName(q.it) + (q.double ? ' 두 개' : q.count > 1 ? ` ${q.count}개` : '');
+const receipt = q => q.pass ? '식권으로 먹었어요' : money(q.price) + '에 샀어요';
 const unit = q => q.price / (q.count || 1);
 function label(q) {
   if (q.id > 0) return q.name + ' 님 가게';
@@ -77,9 +102,11 @@ function appeal(w, b, q, order = false) {
   const ratio = price / (I?.price || food * .45);
   if (I && ratio > 1.2 + Math.min(.18, Math.max(0, t / 300)) + (prev ? .07 : 0)) return 0;
   const market = street(w, blockAt(a.x, a.z)), p = local(b), cheap = b.m < 100 || w.tax > 20;
+  if (q.pass) return 200 + need;
   const priceWeight = cheap ? 52 : 34, cost = Math.max(-.5, ratio - 1) * priceWeight + (food && b.m < 100 ? 34 * price / b.m : 0);
-  const raise = prev?.it === it && unit(q) > unit(prev) ? Math.min(24, (unit(q) / unit(prev) - 1) * 32) : 0;
-  const returnTrip = prev ? 6 + Math.min(10, prev.visits * 4) : 0;
+  const raise = prev?.it === it && !prev.pass && unit(q) > unit(prev) ? Math.min(24, (unit(q) / unit(prev) - 1) * 32) : 0;
+  const retry = a.d?.book?.s === id && a.d.book.it === it && a.d.book.waiting.some(v => v.id === b.id && interested(w, b, v) && readyPrice(a, v));
+  const returnTrip = (prev ? 6 + Math.min(10, prev.visits * 4) : 0) + (retry ? 13 : 0);
   const hint = b.ai?.tipShop, referred = hint?.id === id && hint.until > w.t ? 8 : 0;
   const home = market.trade * 1.2 - market.heat * (5 - p.nerve * .8);
   const rain = w.wx === 'rain', fullMeal = food && b.hu + food >= 78;
@@ -101,6 +128,7 @@ function paid(w, b, q, goodwill = 0) {
   const { id, it, price, s } = q, old = recent(w, b), last = old.find(v => v.id === id);
   const item = { id, it, price, name: s?.n, stall: q.a.k === 'stall' ? q.a.id : undefined, at: Math.floor(w.t), visits: Math.min(9, (last?.visits || 0) + 1) };
   if (q.double) item.double = 1;
+  if (q.pass) item.pass = 1;
   if (q.count > 1) item.count = q.count;
   remember(b, { shops: [item, ...old.filter(v => v.id !== id).slice(0, 2)] });
   b._shopMiss = null;
@@ -129,18 +157,29 @@ const stock = (w, a) => {
 };
 function choices(B, kind, full = false) {
   const { w, c: b } = B, options = [];
-  if (!customer(w, b) || B.job || cooling(w, b) || !b.m || b._shopRetry > w.t) return options;
+  const pass = full && b.diary?.mealPass;
+  if (!customer(w, b) || B.job || cooling(w, b) || !b.m && !pass || b._shopRetry > w.t) return options;
+  const lines = queues(w, b), tight = b.m < 45 || b.m < 100 && HOOK.reentry?.(w, b);
   const add = q => {
-    if (skipped(w, b, q.id) || q.s?._shopNext > w.t || dist(b, q.a) > (q.food ? 80 : 46)) return;
+    if (skipped(w, b, q.id) || q.s?._shopNext > w.t || !q.pass && dist(b, q.a) > (q.food ? 80 : 46)) return;
     const score = appeal(w, b, q);
-    if (score > 0) options.push({ q, score });
+    if (score <= 0) return;
+    const line = lines.get(q.a) || 0, special = mealTime(w, b, q);
+    const wait = Math.min(3, line) * 9 + (q.s && line >= q.a.d.q ? 30 : 0);
+    const premium = tight && q.food ? Math.max(0, q.price - 14) * 1.5 + (q.price > 22 ? 14 : 0) : 0;
+    options.push({ q: special || line ? { ...q, line, why: special?.[1] } : q, score: score + (special?.[0] || 0) - wait - premium });
   };
   for (const e of w.ents.values()) if (e.k === 'stall') {
     const q = stock(w, e);
     if (q && (kind !== 'food' || q.food)) add(q);
+    const prev = b.diary?.shops?.find(v => v.stall === e.id && v.id === e.o && v.it === e.d.it && v.at > w.t - 1800);
+    if (!prev || e.d.q && e.d.pr <= unit(prev) || dist(b, e) > 8) continue;
+    const s = w.chars.get(e.o), I = WARES[s?.j]?.[e.d.it];
+    if (I && (!q || e.d.pr > I.price * 1.3) && (kind !== 'food' || I.food) && demand(w, b, e.d.it, I.food) && safe(w, b, e) && !avoided(w, b, s) && w.canTake(b, e)) HOOK.stallMiss?.(w, b, e, unit(prev));
   }
   if (full) for (const q of meals) {
     if (!available(w, q)) continue;
+    if (q.act === 'eat' && pass) { add({ ...q, price: 0, pass }); continue; }
     if (q.act === 'food' && (q.arg === 1 && b.hp < 100 || q.arg === 4 && b.ar < 40) && healIn(w, b)) continue;
     if (q.act === 'eat' && doubleMeal(b, q.price)) add({ ...q, double: true, price: 2 * q.price, food: 2 * q.food });
     add(q);
@@ -163,13 +202,19 @@ function arrive(B, q) {
   B.face(a);
   if (!safe(w, b, a)) return missed(w, b, id, '그쪽은 지금 위험해서 돌아왔어요');
   if (s) {
+    if (w.ents.get(a.id) === a && w.chars.get(id) === s && a.o === id && a.d.it === it && (!a.d.q || a.d.pr > price) && w.canTake(b, a) && demand(w, b, it, q.food)) HOOK.stallMiss?.(w, b, a, price);
     if (w.ents.get(a.id) !== a || w.chars.get(id) !== s || a.o !== id || a.d.it !== it || !stock(w, a)) return missed(w, b, id, '도착해 보니 사고 싶던 물건이 없더라고요');
     if (a.d.pr > price) return missed(w, b, id, '가는 사이에 값이 올라서 그냥 왔어요');
     q.price = a.d.pr;
     if (s._shopNext > w.t) return missed(w, b, id, '앞에 손님이 있어서 나중에 가려고요');
     if (!w.canTake(b, a)) return missed(w, b, id, '가게 앞이 막혀서 돌아왔어요');
   }
-  if (q.double && !doubleMeal(b, price / 2)) q = { ...q, double: false, price: price / 2, food: q.food / 2 };
+  if (act === 'eat') {
+    const pass = b.diary?.mealPass;
+    if (q.pass && q.pass !== pass) return missed(w, b, id, '식권이 없어서 그냥 돌아왔어요');
+    if (pass) q = { ...q, pass, price: 0, double: false, food: 50 };
+    else if (q.double && !doubleMeal(b, price / 2)) q = { ...q, double: false, price: price / 2, food: q.food / 2 };
+  }
   if (b.m < q.price) return missed(w, b, id, '돈이 모자라서 다음에 사려고요');
   if (appeal(w, b, q) <= 0) return;
   if (s) {
@@ -187,8 +232,9 @@ function arrive(B, q) {
 }
 function approach(B, q, guest) {
   const { w, c: b } = B, a = q.a, yaw = a.yw ?? a.yaw ?? Math.atan2(b.x - a.x, b.z - a.z);
-  for (const d of q.s ? [1.35, -1.35] : q.act === 'eat' ? [2.2, 1.8] : [1.8, 2.4]) {
-    const x = r2(a.x + Math.sin(yaw) * d), z = r2(a.z + Math.cos(yaw) * d);
+  const offsets = q.line ? [q.line % 2 ? .8 : -.8, 0] : [0];
+  for (const d of q.s ? [1.35, -1.35] : q.act === 'eat' ? [2.2, 1.8] : [1.8, 2.4]) for (const offset of offsets) {
+    const x = r2(a.x + Math.sin(yaw) * d + Math.cos(yaw) * offset), z = r2(a.z + Math.cos(yaw) * d - Math.sin(yaw) * offset);
     const opt = { shopping: q }, path = B.route(x, z, opt), end = path?.at(-1);
     if (!end || dist(end, a) > 2.65 || dist(end, { x, z }) > 1.05) continue;
     if (guest && path.some(p => p.ent || p.door >= 0 && w.dr[p.door].l && !w.canKey(guest, doors[p.door]))) continue;
@@ -223,6 +269,10 @@ export function customerMeal(B) {
     remember(b, { takeout: meal.count > 1 ? { it: meal.it, count: meal.count - 1 } : null });
     eating(B);
     return true;
+  }
+  if (b.diary?.mealPass && b._passSeen !== b.diary.mealPass) {
+    b._passSeen = b.diary.mealPass;
+    b._shopRetry = 0;
   }
   if (b._shopRetry > w.t) return false;
   const tried = new Set();
@@ -293,6 +343,7 @@ export function salePaid(w, s, b, q, m, goodwill) {
 }
 
 function reason(w, b, q) {
+  if (q.why) return q.why;
   if (q.it === 'med') return b.hp < 82 ? '다친 데를 치료해야 해서요' : '혹시 다칠까 봐 하나 챙겨 두려고요';
   if (q.it === 'vest') return '몸부터 지키려고요';
   if (q.food && b.hu < 30) return '배가 너무 고파서요';
@@ -365,19 +416,24 @@ export function shopTalk(w, b, h, m, priceK) {
     const q = stalls.find(v => v.s === b), sold = b.diary?.sold;
     const start = sold && w.t - sold.at < 300 ? `조금 전에 ${josa(itemName(sold.it), '이')} 나갔어요. ` : '';
     if (w.laws.curfew) return '통행금지가 걸려서 손님이 뜸해요';
+    for (const e of w.ents.values()) if (e.k === 'stall' && e.o === b.id && e.d.it) {
+      const order = inbound(w, e);
+      if (order) return start + (e.d.q ? itemName(e.d.it) + ' ' + e.d.q + '개 남았어요. ' : '지금은 품절이에요. ') + (order.by || order.u <= w.t + 16 ? '곧 새 물건이 와요' : `편의점에서 ${supplyName(order)}만 배달해 주시면 ${money(order.wage)} 드릴게요`);
+    }
     if (q) return tell(q, start + `판매대에 ${q.name} ${q.a.d.q}개 남았어요`);
     return start + '지금은 판매대에 내놓은 게 없어요';
   }
   if (/단골|자주/.test(m)) {
-    if (regular) return tell(regular, `${label(regular)}에 자주 가요. 지난번엔 ${josa(purchased(regular), '을')} ${money(regular.price)}에 샀어요`);
+    if (regular) return tell(regular, `${label(regular)}에 자주 가요. 지난번엔 ${josa(purchased(regular), '을')} ${receipt(regular)}`);
     if (last) return tell(last, `아직 단골은 아닌데 ${label(last)}에서 ${purchased(last)} 사 봤어요`);
     return '아직 자주 가는 가게는 없어요';
   }
   const food = /밥|식당|음식|먹을|간식/.test(m), gun = /총|무기/.test(m), med = /구급|약품/.test(m);
   if (!exact && !site && !food && !gun && !med && !/추천|물가|얼마|가격/.test(m)) {
+    if (looking?.pass && !/샀/.test(m)) return tell(looking, '핫도그 수레에 식권 쓰러 가요');
     if (looking && !/샀/.test(m)) return tell(looking, `${label({ id: looking.id, name: looking.s?.n })}에 ${purchased(looking)} 사러 가요. ${reason(w, b, looking)}`);
     if (miss?.until > w.t) return miss.why;
-    if (last) return tell(last, `${label(last)}에서 ${josa(purchased(last), '을')} ${money(last.price)}에 샀어요`);
+    if (last) return tell(last, `${label(last)}에서 ${josa(purchased(last), '을')} ${receipt(last)}`);
     if (/뭐.*샀/.test(m)) return '요즘은 딱히 산 게 없어요';
   }
   if (w.laws.curfew && !w.gov(h) && !zone(h.z)) return '통행금지가 풀리면 가요. 지금은 다들 길에 못 나와요';

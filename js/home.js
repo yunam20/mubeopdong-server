@@ -53,7 +53,23 @@ export const inHome = (w, c) => { const p = !(c.y > 3) && !zone(c.z) && propAt(c
 const friend = (w, c, o, p) => w.gov(c) || o !== GH && (homeMate(w, c, p) || (HOOK.trust?.(w, c, o) || 0) > 70);
 HOOK.noise = (w, c, n) => { let p = inHome(w, c); if (!p && c.pg?.k && typeof c.pg.a === 'number') p = doors[c.pg.a]?.p; if (!p || !HOMES[p] || !owner(w, p)) return; const S = HM(w, p); S.sound = { x: c.x, z: c.z, t: w.t }; S.nz = Math.min(130, S.nz + n); c.nz = Math.round(S.nz); };
 export function callCops(w, c, x, z, why, m) { // 신고: 가까운 경찰 봇 둘이 오고, 사람 경찰에게는 자리가 뜬다
-  if (m) w.all(m, 'bad'); if (c) w.crime(c, why, 120, 1); let n = 0; for (const b of [...w.chars.values()].filter(b => w.cop(b) && up(b)).sort((a, b) => D2(a, x, z) - D2(b, x, z))) { if (!b.bot) { b.tip = { x: r2(x), z: r2(z), u: r2(w.t + 60), r: 1, t: `신고: ${why}`, s: '표시된 곳으로 가서 확인하세요.' }; w.note(b, `신고: ${why}. 지도에 자리를 표시했습니다.`, 'big'); } else if (n < 2 && b.ai && !b.ai.foe) { n++; const q = openAt(w, x, z, 4) || [x, z]; b.ai.job = null; b.ai.go(q[0], q[1], () => { b.ai.wait = 6; }, 1); } }
+  if (m) w.all(m, 'bad');
+  const scene = { x, z, why, sec: 120, lv: 2 };
+  if (c) HOOK.fileReport ? HOOK.fileReport(w, c, scene) : w.crime(c, why, 120, 1);
+  HOOK.streetCall?.(w, scene, c);
+  let n = 0;
+  for (const b of [...w.chars.values()].filter(b => w.cop(b) && up(b)).sort((a, b) => D2(a, x, z) - D2(b, x, z))) {
+    if (!b.bot) {
+      const pin = !b.tip || b.tip.u <= w.t;
+      if (pin) b.tip = { x: r2(x), z: r2(z), u: r2(w.t + 60), r: 1, p: 'lnprecinct', t: `신고: ${why}`, s: '표시된 곳에서 5초간 주변을 확인하세요.' };
+      w.note(b, `신고: ${why}.${pin ? ' 지도에 자리를 표시했습니다.' : ''}`, 'big');
+    } else if (!HOOK.streetCall && n < 2 && b.ai && !b.ai.foe) {
+      n++;
+      const q = openAt(w, x, z, 4) || [x, z];
+      b.ai.job = null;
+      b.ai.go(q[0], q[1], () => { b.ai.wait = 6; }, 1);
+    }
+  }
   const v = propAt(x, z)?.id; if (v && vacant(w, v)) secure(w, v);
 }
 // 경비업체: 빈집에서 신고가 들어오면 12초 뒤 두세 명이 온다. 85초 뒤 돌아간다

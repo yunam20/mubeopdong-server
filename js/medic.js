@@ -84,7 +84,7 @@ const solo = c => !['fight', 'hold', 'slay', 'sneak', 'steal'].includes(c._g?.S[
   else if (v.bot === 1 && !busy && v.j !== 'addict' && v.j !== 'mayor' && !zone(v.z) && !nearRob(w, v) && w.t > (w._bcT || 0) && Math.random() < .6 && humanDoc(w, by)) { w._bcT = w.t + 45; down(w, v, k, human(by) ? 30 : 60 + 10 * Math.floor(rnd(6)), [by?.id, last]); }
   return r;
 }; }
-const down = (w, v, k, p, hb) => { v.ko = MD.ko; v._hb = hb || []; v._kt = w.t; v.hlp = { s: 1, w: k, p }; alert(w, v); };
+const down = (w, v, k, p, hb) => { v.ko = MD.ko; v._hb = hb || []; v._kt = w.t; v.hlp = { s: 1, w: k, p: Math.min(Math.floor(v.m), p) }; alert(w, v); };
 // 길에서 저절로 쓰러지는 주민: 의사가 한가할 때만
 const FAINT = [['faint', '더위'], ['bone', '계단에서 구름'], ['gas', '상한 음식'], ['bruise', '자전거에 부딪힘']];
 export function collapse(w, b, k, how) { b.ko = MD.ko; b.em = ''; b.st = null; b.pg = null; b.w = 'hand'; w.emit('ko', { id: b.id, by: 0, n: b.n, bn: '', w: how, yw: r2(b.yw), f: .6, hd: 0 }); down(w, b, k, 60 + 10 * Math.floor(rnd(6))); }
@@ -125,12 +125,13 @@ ACT.msave = (w, c, id) => {
   const t = by3(w, c, id); if (!t || c.j !== 'medic' || c.pg || !calling(t)) return; if (t.hlp.s === 2) return w.note(c, '다른 의사가 치료하고 있습니다.'); const k = t.hlp.w, P = play(k); t.hlp.s = 2; t.hlp.by = c.id; t.hlp.dn = c.n; t.hlp.hg = undefined; delete t.hlp.hg; t._rescueLeft = 40;
   w.progress(c, 'msave', c.bot ? 5 : 6, id, `${HURTS[k].n} 치료 중`, { ...P, lv: 2 }); w.snd('cloth', t.x, t.z);
 };
-ACT.mhag = (w, c, id) => { const t = w.chars.get(id), H = calling(t) && t.hlp; if (!H || c.j !== 'medic' || H.by !== c.id && w.dist(c, t) > MD.near || H.hgd) return; const p = H.p + 50; H.hgd = 1; if (t.bot) { if (Math.random() < .5) { H.p += 30; w.note(c, `${t.n} 님이 ${money(H.p)}까지 내겠다고 합니다.`, 'good'); } else w.note(c, `${t.n} 님은 그럴 돈이 없다고 합니다.`, 'bad'); return; } H.hg = { p, by: c.id }; ping(w, t, 'notice'); w.note(c, `${money(p)}를 달라고 했습니다.`); };
+ACT.mhag = (w, c, id) => { const t = w.chars.get(id), H = calling(t) && t.hlp; if (!H || c.j !== 'medic' || H.by !== c.id && w.dist(c, t) > MD.near || H.hgd) return; const p = H.p + 50; H.hgd = 1; if (t.bot) { if (H.p + 30 <= Math.floor(t.m) && Math.random() < .5) { H.p += 30; w.note(c, `${t.n} 님이 ${money(H.p)}까지 내겠다고 합니다.`, 'good'); } else w.note(c, `${t.n} 님은 그럴 돈이 없다고 합니다.`, 'bad'); return; } H.hg = { p, by: c.id }; ping(w, t, 'notice'); w.note(c, `${money(p)}를 달라고 했습니다.`); };
 DONE.msave = (w, c, id) => {
-  const t = w.chars.get(id); if (!t || !(t.ko > 0) || t.hlp?.s !== 2) return w.note(c, '이미 늦었습니다.', 'bad'); if (w.dist(c, t) > 4.5) { t.hlp.s = 1; return; } let q = c.hq ?? (c.bot ? .5 + rnd(.5) : .85); if (!c.bot) { if (c.inv.med > 0) { if (!--c.inv.med) delete c.inv.med; } else { q = Math.min(q, .5); w.note(c, '구급상자가 없어 맨손으로 했습니다.', 'bad'); } }
-  const H = t.hlp, foe = t._hb?.includes(c.id), pay = Math.floor((t.bot ? H.p : Math.min(H.p, t.m)) * (q < .4 ? .5 : 1)); revive(w, t, q);
-  if (!foe) { if (q >= .8 && c.j === 'medic' && c !== t) milestone(w, c, 'medic'); if (t.bot) { const m = c.bot ? 0 : workPay(c, pay); c.m += m; if (m) w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(m)}`, 'good'); HOOK.rel?.(w, c, t, 16, '쓰러졌을 때 살려 줌'); w.say(t, pick(q < .5 ? ['살긴 했는데... 몸이 이상해요', '저 괜찮은 거 맞죠?'] : ['선생님 덕에 살았습니다', '와 진짜 죽는 줄 알았어요', '여기가 천국인가요? 아니네'])); } else { t.m -= pay; c.m += pay; w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(pay)}`, 'good'); } }
+  const t = w.chars.get(id); if (!t || !(t.ko > 0) || t.hlp?.s !== 2 || t.hlp.by !== c.id) return w.note(c, '이미 늦었습니다.', 'bad'); if (c.j !== 'medic' || !up(c) || !by3(w, c, id, 4.5)) { t.hlp.s = 1; t.hlp.by = 0; t.hlp.dn = ''; return w.note(c, '환자 곁에서 치료를 마쳐야 합니다.', 'bad'); } let q = c.hq ?? (c.bot ? .5 + rnd(.5) : .85); if (!c.bot) { if (c.inv.med > 0) { if (!--c.inv.med) delete c.inv.med; } else { q = Math.min(q, .5); w.note(c, '구급상자가 없어 맨손으로 했습니다.', 'bad'); } }
+  const H = t.hlp, foe = t._hb?.includes(c.id), pay = Math.floor(Math.min(H.p, t.m) * (q < .4 ? .5 : 1)); revive(w, t, q);
+  if (!foe) { if (q >= .8 && c.j === 'medic' && c !== t) milestone(w, c, 'medic'); if (t.bot) { const m = c.bot ? pay : workPay(c, pay); t.m -= pay; c.m += m; if (m) w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(m)}`, 'good'); HOOK.rel?.(w, c, t, 16, '쓰러졌을 때 살려 줌'); w.say(t, pick(q < .5 ? ['살긴 했는데... 몸이 이상해요', '저 괜찮은 거 맞죠?'] : ['선생님 덕에 살았습니다', '와 진짜 죽는 줄 알았어요', '여기가 천국인가요? 아니네'])); } else { t.m -= pay; c.m += pay; w.note(c, `${t.n} 님을 살렸습니다. 치료비 ${money(pay)}`, 'good'); } }
   else w.note(c, '내가 다치게 한 사람이라 돈을 받지 못합니다.', 'bad');
+  if (!foe) HOOK.sig(w, 'aided', { c: t, by: c, k: 'rescue', m: t.hp });
   if (!t.bot) w.note(t, `${c.n} 의사가 살려 줬습니다.${foe || !pay ? '' : ` -${money(pay)}`}`, 'good'); ping(w, c, 'cash');
   const R = c._svl ||= {}; if (!foe && human(c) && !(R[id] > w.t)) { R[id] = w.t + 600; gain(w, c, 18); track(w, c, 'heal', 40); skill(w, c); }
 };
@@ -150,7 +151,7 @@ const walk = (B, w, c, t, r, run, on) => { if (w.dist(t, c) < r && w.sees(c, t))
 BJOB.mgo = (B, w, c) => { const v = w.chars.get(B.mv), H = calling(v) && v.hlp; if (!H || H.by !== c.id) return off(B); if (c.pg) { B.path = null; return; } if (H.s === 2) H.s = 1; walk(B, w, c, v, 2.6, 1, () => { if (Math.random() < .5) w.say(c, pick(['비켜요, 의사입니다', '숨 쉬세요, 숨', '눈 감지 마세요'])); ACT.msave(w, c, v.id); }); if (B.job !== 'mgo') { H.by = 0; H.dn = ''; } };
 BJOB.mhlp = (B, w, c) => { const v = w.chars.get(B.mv); if (!calling(v) || w.t > B.mu && !c.pg) return off(B); if (c.pg) { B.path = null; return; } if ((v.hlp.pr || 0) >= MD.pmax || B.mdn) { B.mdn = 0; return off(B); } walk(B, w, c, v, 2.4, 1, () => { if (Math.random() < .6) w.say(c, pick(['어어, 정신 차려요!', '여기 누르고 있을게요', '의사 온대요, 조금만요'])); B.mdn = 1; ACT.mpress(w, c, v.id); }); };
 BJOB.mhold = (B, w, c) => { B.path = null; const t = w.chars.get(B.mv); if (t) B.face(t); if (!c.pg) off(B); };
-BJOB.mbuy = (B, w, c) => { const t = w.chars.get(B.mv); if (!t || !up(t) || w.t > B.mu || zone(t.z) !== zone(c.z)) return off(B); if (B.mk && t.q?.f === c.id) { B.path = null; B.face(t); return; } if (B.mk === 2) { B.mk = 0; return off(B); } walk(B, w, c, t, 2.4, 0, () => { const k = B.mr; if (!(t.rx?.[k] > 0)) return off(B); if (ask(w, c, t, 'mbuy', 16, { t: `${c.n}: ${RX[k].n} 있어요?`, s: `${money(rxPay(t, k))}에 사고 싶어 합니다`, a: '팔기', b: '안 팔기', m: k })) B.mk = 2; }); };
+BJOB.mbuy = (B, w, c) => { const t = w.chars.get(B.mv); if (!t || !up(t) || w.t > B.mu || zone(t.z) !== zone(c.z)) return off(B); if (B.mk && t.q?.f === c.id) { B.path = null; B.face(t); return; } if (B.mk === 2) { B.mk = 0; return off(B); } walk(B, w, c, t, 2.4, 0, () => { const k = B.mr; if (!(t.rx?.[k] > 0) || c.m < rxPay(t, k)) return off(B); if (ask(w, c, t, 'mbuy', 16, { t: `${c.n}: ${RX[k].n} 있어요?`, s: `${money(rxPay(t, k))}에 사고 싶어 합니다`, a: '팔기', b: '안 팔기', m: k })) B.mk = 2; }); };
 const rxPay = (c, k) => workPay(c, RX[k].p);
 
 // ---------- 약 짓고 팔기 ----------
@@ -168,9 +169,16 @@ function offer(w, c, t, k) {
   if (!up(t) || w.dist(c, t) > 5 || !(c.rx?.[k] > 0)) return; if (!t.bot) { if (!ask(w, c, t, 'mrx', 15, { t: `${c.n} 의사가 약을 권합니다`, s: `${RX[k].n}: ${RX[k].d}`, a: `먹기 ${money(RX[k].p)}`, b: '안 먹기', m: k })) w.note(c, `${t.n} 님은 지금 바쁩니다.`, 'bad'); return; }
   if (c._sellT > w.t || Math.random() < .35 - (HOOK.trust?.(w, c, t) || 0) * .003) { t._rxT = w.t + 60; return w.say(t, pick(['됐어요, 멀쩡합니다', '약장수세요?', '저는 약 안 먹어요'])); } sold(w, c, t, k);
 }
-const sold = (w, c, t, k) => { use(c, k); t._rxT = w.t + 240; const m = t.bot ? rxPay(c, k) : RX[k].p; if (t.bot) c._sellT = w.t + 40; else t.m -= m; c.m += m; dose(w, t, k); w.note(c, `${RX[k].n}를 팔았습니다. +${money(m)}`, 'good'); ping(w, c, 'coins'); if (t.bot) { gain(w, c, 5); HOOK.rel?.(w, c, t, 5, '약을 팔아 줌'); } };
+const sold = (w, c, t, k) => {
+  const m = t.bot ? rxPay(c, k) : RX[k].p;
+  if (t.m < m) { w.note(c, '손님에게 약값이 부족합니다.', 'bad'); return false; }
+  use(c, k); t._rxT = w.t + 240;
+  if (t.bot) c._sellT = w.t + 40;
+  t.m -= m; c.m += m; dose(w, t, k); w.note(c, `${RX[k].n}를 팔았습니다. +${money(m)}`, 'good'); ping(w, c, 'coins'); if (t.bot) { gain(w, c, 5); HOOK.rel?.(w, c, t, 5, '약을 팔아 줌'); }
+  return true;
+};
 DEAL.mrx = { yes(w, c, b, q) { if (!touchChar(w, c, b.id, 6)) return w.note(c, '의사에게 더 가까이 다가가세요.', 'bad'); if (!(b.rx?.[q.m] > 0)) return w.note(c, '약이 다 떨어졌습니다.'); if (c.m < RX[q.m].p) return w.note(c, '돈이 부족합니다.', 'bad'); sold(w, b, c, q.m); }, no(w, c, b) { w.note(b, `${c.n} 님이 약을 안 먹겠다고 합니다.`); } };
-DEAL.mbuy = { yes(w, c, b, q) { off(b.ai); if (!touchChar(w, c, b.id, 6)) return w.note(c, '환자에게 더 가까이 다가가세요.', 'bad'); if (!(c.rx?.[q.m] > 0)) return w.note(c, '가진 약이 없습니다.', 'bad'); sold(w, c, b, q.m); w.say(b, pick(['감사합니다', '이거 하루에 몇 번 먹어요?', '쓴 건 아니죠?'])); }, no(w, c, b) { off(b.ai); w.say(b, pick(['네...', '다른 데 알아볼게요'])); } };
+DEAL.mbuy = { yes(w, c, b, q) { off(b.ai); if (!touchChar(w, c, b.id, 6)) return w.note(c, '환자에게 더 가까이 다가가세요.', 'bad'); if (!(c.rx?.[q.m] > 0)) return w.note(c, '가진 약이 없습니다.', 'bad'); if (sold(w, c, b, q.m)) w.say(b, pick(['감사합니다', '이거 하루에 몇 번 먹어요?', '쓴 건 아니죠?'])); }, no(w, c, b) { off(b.ai); w.say(b, pick(['네...', '다른 데 알아볼게요'])); } };
 
 // ---------- 병실 ----------
 const lie = (w, f, i) => { const [x, z] = BEDS[i]; w.teleport(f, x, z, .5); f.st = [x, 1.02, z, Math.PI]; f.em = 'lie'; f.y = .5; };
@@ -220,7 +228,7 @@ DONE.mside = (w, c, id) => { const t = touchChar(w, c, id, 4.5); if (c.j !== 'me
 ACT.msec = (w, c, id) => { const t = touchChar(w, c, id); if (!t || c.j !== 'medic' || !(t.wt > 0) || c.pg) return; const why = secOk(w, c, t); if (why) return w.note(c, why, 'bad'); if (t.bot) return treat(w, c, t); if (!ask(w, c, t, 'msec', 12, { t: `${c.n} 의사가 몰래 치료해 주겠답니다`, s: `체력 60, 수배는 그대로입니다`, a: `받기 ${money(MD.sec)}`, b: '안 받기' })) w.note(c, `${t.n} 님은 지금 바쁩니다.`, 'bad'); else w.note(c, `${t.n} 님에게 물어봤습니다.`); };
 DEAL.msec = { yes(w, c, b) { if (b.pg || b.j !== 'medic' || !touchChar(w, b, c.id, 4.5) || secOk(w, b, c)) return w.note(c, '지금은 치료받을 수 없습니다.', 'bad'); if (c.m < MD.sec) return w.note(c, '돈이 부족합니다.', 'bad'); treat(w, b, c); w.note(c, '치료가 끝날 때까지 가만히 있으세요.'); }, no(w, c, b) { w.note(b, `${c.n} 님이 거절했습니다.`); } };
 DONE.msec = (w, c, id) => {
-  const t = touchChar(w, c, id, 4.5); if (!t || c.j !== 'medic' || !up(t) || secOk(w, c, t)) return w.note(c, '치료하지 못했습니다.', 'bad'); const h0 = t.hp, q = c.hq ?? .85; t.hp = Math.min(100, t.hp + 60); t.mcd = w.t + 15; let m = Math.min(MD.sec, Math.floor(t.m)); if (t.bot) { m = c._bsT > w.t ? 0 : workPay(c, 60); c._bsT = w.t + 60; } else t.m -= m; if (!c.bot || !t.bot) c.m += m;
+  const t = touchChar(w, c, id, 4.5); if (!t || c.j !== 'medic' || !up(t) || secOk(w, c, t)) return w.note(c, '치료하지 못했습니다.', 'bad'); const h0 = t.hp, q = c.hq ?? .85; t.hp = Math.min(100, t.hp + 60); t.mcd = w.t + 15; let m = Math.min(MD.sec, Math.floor(t.m)); if (t.bot) { m = c._bsT > w.t ? 0 : Math.min(Math.floor(t.m), workPay(c, 60)); c._bsT = w.t + 60; } t.m -= m; c.m += m;
   w.note(c, `몰래 치료했습니다. +${money(m)}`, 'good'); w.note(t, `${c.n} 의사가 몰래 치료해 줬습니다.${t.bot ? '' : ` -${money(m)}`}`, 'good'); track(w, c, 'heal', t.hp - h0); if (!c.bot) gain(w, c, 10); if (t.bot) HOOK.rel?.(w, c, t, 14, '쫓길 때 몰래 치료해 줌'); if (q < .5) side(w, t);
   const e = w.spawn('mband', r2(c.x + rnd(-.5, .5)), r2(c.y), r2(c.z + rnd(-.5, .5)), r2(rnd(6.28)), 0, { m: 'mbnd', sc: .8 }); (w._bd ||= {})[e.id] = { d: c.id, n: t.n, u: w.t + MD.clueT }; w.crime(c, '수배자 치료', 90); if (!c.bot) w.note(c, '피 묻은 붕대가 남았습니다. 경찰이 보기 전에 치우세요.', 'bad');
 };
@@ -263,7 +271,7 @@ function slow(w) {
   const F = hd.filter(d => !d.gig && !d.q && !callOf(w, d) && !zone(d.z) && !(d.wt > 0));
   if (w.t > (w._wdT ??= w.t + 12)) { w._wdT = w.t + rnd(50, 80); if (!waiting(w) && !zone(hd[0].z)) { const f = admit(w, hd[0]); if (f) for (const d of F) w.note(d, '병원에 환자가 왔습니다.'); } }
   if (w.t > (w._clT ??= w.t + 40)) { w._clT = w.t + rnd(80, 130); const d = F[0], b = d && A.filter(b => idle(b) && !zone(b.z) && b.j !== 'mayor' && b.j !== 'addict' && b.j !== 'medic' && !w.cop(b) && !b.st && !PROPS.some(p => inRect(p.r, b.x, b.z)) && w.dist(b, d) < 70 && w.dist(b, d) > 8).sort(() => Math.random() - .5)[0]; if (b) collapse(w, b, ...pick(FAINT)); }
-  for (const d of F) if (d.rx && w.t > (d._cuT ??= w.t + 25)) { const l = Object.keys(RX).filter(k => d.rx[k] > 0); if (!l.length) continue; d._cuT = w.t + rnd(55, 85); const b = A.filter(b => idle(b) && zone(b.z) === zone(d.z) && !(b._rxT > w.t) && w.dist(b, d) < 40 && (HOOK.trust?.(w, d, b) || 0) > -20).sort((a, b) => w.dist(a, d) - w.dist(b, d))[0]; if (b) Object.assign(b.ai, { job: 'mbuy', mv: d.id, mu: w.t + 45, mr: pick(l), mk: 0, path: null }); }
+  for (const d of F) if (d.rx && w.t > (d._cuT ??= w.t + 25)) { const l = Object.keys(RX).filter(k => d.rx[k] > 0); if (!l.length) continue; d._cuT = w.t + rnd(55, 85); const b = A.filter(b => idle(b) && zone(b.z) === zone(d.z) && !(b._rxT > w.t) && l.some(k => rxPay(d, k) <= b.m) && w.dist(b, d) < 40 && (HOOK.trust?.(w, d, b) || 0) > -20).sort((a, b) => w.dist(a, d) - w.dist(b, d))[0]; if (b) Object.assign(b.ai, { job: 'mbuy', mv: d.id, mu: w.t + 45, mr: pick(l.filter(k => rxPay(d, k) <= b.m)), mk: 0, path: null }); }
 }
 
 // ---------- 화면이 쓰는 것 ----------

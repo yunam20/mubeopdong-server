@@ -101,7 +101,16 @@ DONE.ptcash = (w, c, i) => {
 // 염료 팩이 든 다발: 값은 더 나가지만 한 번이라도 놓치면 터져서 그 다발과 챙긴 돈의 3분의 1을 못 쓰게 된다
 function burst(w, c, i) { const s = Pt(w).a[i], A = ATMS[i], l = Math.round((c.loot || 0) / 3); s[1]--; c.loot = (c.loot || 0) - l; c.pg = null; w.emit('ptdye', { id: c.id, x: r2(A.fx), y: r2(A.y + 1.1), z: r2(A.fz) }); w.snd('pop', A.x, A.z); w.note(c, `염료가 터졌습니다. ${l ? `${money(l)}를 못 쓰게 됐습니다.` : '이 다발은 못 씁니다.'}`, 'bad'); w.crime(c, WHY.a, 110, 1); din(w, c, i, PT.each); if (s[1] > 0) pull(w, c, i); }
 // 돈을 찾고 맡기는 일은 막히지 않는다: 은행은 창구와 옆 기계, 편의점은 점원이 대신 해 준다
-export const brokeAt = (w, i) => (w.pty?.a[i]?.[0] || 0) > w.t; HOOK.bankok = (w, c) => ATMS.some((A, i) => !A.bank && brokeAt(w, i)) && D(c, CONV.x, CONV.z) < 4;
+export function nearestATM(c) {
+  let best = -1, dist = Infinity;
+  ATMS.forEach((a, i) => {
+    const d = D(c, a.fx, a.fz);
+    if (d < dist) { best = i; dist = d; }
+  });
+  return best;
+}
+HOOK.brokenATM = (w, c) => brokeAt(w, nearestATM(c));
+export const brokeAt = (w, i) => (w.pty?.a[i]?.[0] || 0) > w.t; HOOK.bankok = (w, c) => ATMS.some((A, i) => !A.bank && brokeAt(w, i) && D(c, CONV.x, CONV.z) < D(c, A.fx, A.fz)) && !!w.atSpot(c, 'conv', 4);
 const push1 = (w, c, g, i) => { const s = Pt(w).a[i]; s[1] = 0; c.pg = null; const a = Math.atan2(c.x - g.x, c.z - g.z); g.ai.path = null; g.ai.face(c); w.emit('f', { id: g.id, w: 'hand', h: [[r2(c.x), r2(c.y + 1.2), r2(c.z), 2]] }); w.snd('punch', c.x, c.z); fling(w, c, Math.sin(a) * 3 + 2, 1.6, Math.cos(a) * 3); w.note(c, '은행 경비에게 밀려났습니다. 도망치세요!', 'bad'); report(w, c, c.x, c.z, WHY.a, 'a' + i); };
 function atms(w) {
   const P = Pt(w), _ = O(w); ATMS.forEach((A, i) => {

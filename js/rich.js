@@ -197,6 +197,7 @@ export function expandWhy(w, c, p) {
   if (typeof p !== 'string' || !Object.hasOwn(PROP, p) || !mine(w, c, p)) return '소유자만 사업장을 확장할 수 있습니다.';
   const b = business(w, p);
   if (!b.next) return '이미 최대 규모입니다.';
+  if (w.pr[p].shift) return '모집한 일감을 먼저 마치세요.';
   if (!up(c) || c.hc || c.il || c.pg || c.bot) return '지금은 사업장을 확장할 수 없습니다.';
   if (zone(c.z) || gap(PROP[p].r, c) > 6) return '해당 건물에 가서 확장하세요.';
   if (b.status) return b.status + ' · 정상 영업이 가능할 때 확장하세요.';
@@ -217,7 +218,7 @@ ACT.bizup = (w, c, p, level) => {
 HOOK.orderGoods = (w, c) => {
   if (c.owe) return;
   const stores = PROPS.filter(p => {
-    const r = w.pr[p.id]; return r.o === c.id && r.biz && !r.order;
+    const r = w.pr[p.id]; return r.o === c.id && r.biz && !r.order && !r.shift;
   }).map(p => [p, business(w, p.id)]).filter(([, b]) => !b.status).sort((a, b) => b[1].pay - a[1].pay);
   if (!stores.length) return;
   const [p, b] = stores[0]; w.pr[p.id].order = b.level;
@@ -269,7 +270,7 @@ function live(w, p) { // 1초마다
   { const H = house(w, p), M = L.m[R.lv].length, n = [...H.keys()].filter(i => i[0] === 'm').length; if (n < M || !T.rack) { if (n * 2 < M) { R.lv = Math.max(0, R.lv - 1); R.nx = r2(w.t + 200); } R.fx = r2(w.t + rnd(50, 100)); R._ft = 0; return; } } // 경찰이 가져갔거나 터진 기계를 다시 산다
   if (R.lv < L.max && w.t > R.nx && !(w.pr[p].w > w.t)) { if (seenBy(w, p)) { R.nx = r2(w.t + 12); return; } R.lv++; R.nx = r2(w.t + (GROW[R.lv] || 700) * rnd(.8, 1.25)); build(w, p, 99, 1); w.snd('place', ...cen(PROP[p].r)); if (Math.random() < .55) lines(w, p, BRAG[p], 'ad'); }
   // 선반이 꽉 차면 주인이 돈을 들고 은행에 간다
-  if (R._full > 150 && o.ai && up2(o) && !o.ai.job && !o.ai.foe && !o.hir && !(o.wt > 0) && !w.laws.curfew && w.ck > 7 && w.ck < 21 && T.rack && !seenBy(w, p)) { R._full = 0; o.ai.job = 'bankr'; o.ai.fp = p; o.ai.bs = 0; o.ai.path = null; o.ai.wait = 0; }
+  if (R._full > 150 && !o.cv && o.ai && up2(o) && !o.ai.job && !o.ai.foe && !o.hir && !(o.wt > 0) && !w.laws.curfew && w.ck > 7 && w.ck < 21 && T.rack && !seenBy(w, p)) { R._full = 0; o.ai.job = 'bankr'; o.ai.fp = p; o.ai.bs = 0; o.ai.path = null; o.ai.wait = 0; }
 }
 const done = (w, p) => { const R = RP(w, p); R.fx = 0; R._ft = 0; R.gu2 = r2(w.t + 360); for (const i of DR[p]) if (doors[i].k !== 'pub' && !(p === 'shop1')) { w.dr[i].o = 0; w.dr[i].l = 1; } w.snd('lock', ...cen(PROP[p].r)); };
 function after(w, p, S) { // 털린 봇 집
@@ -283,9 +284,9 @@ BJOB.fixh = (B, w, c) => { // 털린 집에 와서 부서진 것을 다시 세�
 const stand = (w, p) => { const i = DR[p][0], D = doors[i], [x, z] = outOf(i, 1), nx = D.x - x, nz = D.z - z; return openIn(w, p, D.x + nx * 1.2, D.z + nz * 1.2); };
 HOOK.homeAt = (w, p, x, z) => openIn(w, p, x, z); HOOK.homeIn = (w, p) => stand(w, p);
 const openIn = (w, p, x, z) => { for (let k = 0; k < 20; k++) { const a = k * 2.4, d = k * .07, o = { x: x + Math.sin(a) * d, y: 0, z: z + Math.cos(a) * d }, X = o.x, Z = o.z; if (!inRect(PROP[p].r, X, Z, -.4)) continue; w.push(o, w.around(X, Z), .32, 1.8); if (Math.hypot(o.x - X, o.z - Z) < .04) return [X, Z]; } return [x, z]; };
-const BANK = [46, -9.6]; BJOB.bankr = (B, w, c) => { // 0 집에 간다, 1 은행에 간다. 가는 길에 쓰러지면 돈을 떨어뜨린다
-  const p = B.fp; if (own(w, p) !== c || RP(w, p).s) { B.job = null; return; } if (B.path) return; if (!B.bs) { if (gap(PROP[p].r, c) > .3) { const q = stand(w, p); if (!B.go(q[0], q[1], null, 0)) { B.job = null; B.wait = 3; } return; } const T = things(w, p), v = Math.round((T.rack?.d.c || 0) * .7); if (v < 200) { B.job = null; return; } T.rack.d.c -= v; c.cv = { v, p }; B.bs = 1; B.bu = w.t + 150; w.say(c, pick(['은행 좀 다녀올게요', '돈이 너무 쌓였네. 맡기러 가자'])); }
-  if (D2(c, ...BANK) < 3.5 || w.t > B.bu) { c.cv = null; B.job = null; B.wait = 5; return; } if (!B.go(BANK[0] + rnd(-1, 1), BANK[1] + rnd(-.6, .6), null, 0)) { c.cv = null; B.job = null; }
+BJOB.bankr = (B, w, c) => { // 0 집에 간다, 1 은행에 간다. 가는 길에 쓰러지면 돈을 떨어뜨린다
+  const p = B.fp; if (own(w, p) !== c || RP(w, p).s) { B.job = null; return; } if (B.path) return; if (!B.bs) { if (gap(PROP[p].r, c) > .3) { const q = stand(w, p); if (!B.go(q[0], q[1], null, 0)) { B.job = null; B.wait = 3; } return; } const T = things(w, p), v = Math.round((T.rack?.d.c || 0) * .7); if (v < 200) { B.job = null; return; } T.rack.d.c -= v; c.cv = { v, p }; B.bs = 1; w.say(c, pick(['은행 좀 다녀올게요', '돈이 너무 쌓였네. 맡기러 가자'])); }
+  HOOK.carryCash(B, w, c);
 };
 { const o = World.prototype.knock; World.prototype.knock = function (v, by, ...r) { const s = v.cv; o.call(this, v, by, ...r); if (s && v.ko > 0) { v.cv = null; this.spawn('mbag', r2(v.x), r2(v.y), r2(v.z), 0, 0, { v: s.v, p: s.p, t: r2(this.t) }); if (by && !by.bot) this.note(by, `${v.n} 님이 은행에 맡기러 가던 ${money(s.v)}를 떨어뜨렸습니다.`, 'big'); } }; }
 

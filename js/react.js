@@ -105,17 +105,26 @@ HOOK.seeDrill = (w, b, crew, staff) => {
 BJOB.call = (B, w, c) => {
   const q = B.cq, o = q && w.chars.get(q.o); if (!q || !o || o.ja > 0 || o.ko > 0 || (q.bank != null ? o.goneT || w.bkr?.start !== q.bank || w.bkr.al || !w.bkr.cr.includes(o.id) || w.bkr.out.includes(o.id) : o.wt > 0 && stars(o) >= q.lv)) { hang(w, B); return done(B); }
   if (!q.s) { if (B.path && w.t < q.u) return; q.s = 1; q.u = w.t + 4; B.path = null; c.em = 'phone'; B.face(o); talk(w, c, ['여보세요, 경찰이죠? 여기요', '여기 지금 난리 났어요. 빨리요', '경찰이죠? 제가 방금 봤는데요']); w.snd('radio', c.x, c.z); return; }
-  if (w.t < q.u) return; hang(w, B); done(B, 5); if (q.bank != null) return HOOK.bankReport?.(w, q.bank, 'resident'); if (o.hid && !o.wt) return; w.crime(o, q.why, q.sec, 1, q.lv); send(w, q, o, c.n);
+  if (w.t < q.u) return; hang(w, B); done(B, 5); if (q.bank != null) return HOOK.bankReport?.(w, q.bank, 'resident'); if (o.hid && !o.wt) return; fileReport(w, o, q); send(w, q, o, c.n);
 };
-export function send(w, q, o, by) { // 가까운 봇 경찰 둘이 달려가고, 사람 경찰에게는 지도에 자리가 뜬다
+const fileReport = (w, c, q) => HOOK.fileReport ? HOOK.fileReport(w, c, q) : w.crime(c, q.why, q.sec, 1, q.lv);
+export function send(w, q, o, by) {
   const L = [...w.chars.values()].filter(b => w.cop(b) && up(b) && zone(b.z) === zone(q.z)).sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z)); let n = 0;
-  for (const b of L) if (!b.bot) { if (!b.tip) b.tip = { x: r2(q.x), z: r2(q.z), u: r2(w.t + 60), r: 1, t: `신고: ${q.why}`, s: `${by} 님이 봤습니다.${o ? ` ${o.n} 님입니다.` : ''} 표시된 곳으로 가세요.` }; w.note(b, `신고가 들어왔습니다. ${q.why}${o ? `, ${o.n} 님` : ''}. 지도에 표시했습니다.`, 'big'); ping(w, b, 'notice'); n++; } else if (idle(b) && n < 2) { b.ai.come({ x: q.x, z: q.z }); n++; } return n;
+  for (const b of L) if (!b.bot) {
+    const pin = !b.tip || b.tip.u <= w.t;
+    if (pin) b.tip = { x: r2(q.x), z: r2(q.z), u: r2(w.t + 60), r: 1, p: 'lnprecinct', t: `신고: ${q.why}`, s: `${by} 님이 봤습니다.${o ? ` ${o.n} 님입니다.` : ''} 표시된 곳에서 5초간 주변을 확인하세요.` };
+    w.note(b, `신고가 들어왔습니다. ${q.why}${o ? `, ${o.n} 님` : ''}.${pin ? ' 지도에 표시했습니다.' : ''}`, 'big');
+    ping(w, b, 'notice');
+    n++;
+  } else if (!HOOK.streetCall && idle(b) && n < 2) { b.ai.come({ x: q.x, z: q.z }); n++; }
+  return n + (HOOK.streetCall?.(w, q, o) || 0);
 }
+export const attackVictim = (w, c, why) => (why === '살인' || why === '폭행') && c.hyT === w.t && w.chars.get(c.hya);
 HOOK.witness = (w, c, why, sec, lv) => { // 경찰이 못 본 범죄: 주민은 전화하러 가고, 본 사람에게는 신고할지 묻는다
   if (!up(c) || c.hid || zone(c.z) > 1) return;
-  const v = why === '살인' && c.hyT === w.t && w.chars.get(c.hya);
+  const v = attackVictim(w, c, why);
   const saw = b => !v || b === v || w.sees(b, v);
-  if (!c.bot) for (const q of w.chars.values()) if (q !== c && person(q) && !w.gov(q) && zone(q.z) === zone(c.z) && D(q, c) < 18 && saw(q) && (q.id === c._hv && w.t - c._hvT < 2 || inView(w, q, c, 18, .2))) offer(w, q, c, why, sec, lv);
+  if (!c.bot) for (const q of w.chars.values()) if (q !== c && person(q) && !w.gov(q) && zone(q.z) === zone(c.z) && D(q, c) < 18 && saw(q) && (q.id === c._hv && w.t - c._hvT < 2 || inView(w, q, c, 18, .2, !v))) offer(w, q, c, why, sec, lv);
   const q = w._cal?.[c.id], caller = q && w.chars.get(q.b);
   const radius = why === '살인' ? 16 : 11;
   const active = q && caller?.ai?.cq === q && up(caller) && caller.ai.job === 'call';
@@ -127,13 +136,15 @@ HOOK.witness = (w, c, why, sec, lv) => { // 경찰이 못 본 범죄: 주민은 
   }
   if (c.bot) { if (w.t < (w._cbT || 0)) return; w._cbT = w.t + 30; }
   let b = null, bd = radius;
-  for (const o of w.chars.values()) if (o !== c && o.bot === 1 && TEL.has(o.j) && !mate(w, o, c) && zone(o.z) === zone(c.z)) {
+  for (const o of w.chars.values()) if (o !== c && o !== v && o.bot === 1 && TEL.has(o.j) && !mate(w, o, c) && zone(o.z) === zone(c.z)) {
     const d = D(o, c);
     if (d < bd && able(o) && w.sees(o, c) && saw(o)) { bd = d; b = o; }
   }
   if (b) {
     if (active) { hang(w, caller.ai); caller.ai.path = null; }
     call(w, b, c, why, sec, lv);
+  } else if (!active && why === '폭행' && v?.hp > 0 && TEL.has(v.j) && able(v) && !mate(w, v, c) && inView(w, v, c, radius, .1, false)) {
+    v.ai.hitCall = { id: c.id, at: w.t, sec, lv };
   }
 };
 function offer(w, q, c, why, sec, lv) {
@@ -147,7 +158,7 @@ function offer(w, q, c, why, sec, lv) {
 }
 const dial = (w, q) => { if (!q._wit || q.pg || !up(q)) return 0; q.em = 'phone'; w.progress(q, 'rcall', 3, q._wit.id, '경찰에 신고하는 중'); w.snd('radio', q.x, q.z); const o = w.chars.get(q._wit.id); if (o && !o.bot && D(o, q) < 24 && w.sees(o, q)) w.note(o, `${q.n} 님이 경찰에 전화하고 있습니다.`, 'bad'); return 1; };
 DEAL.rep = { yes(w, c) { dial(w, c); }, no() { } };
-DONE.rcall = (w, c, id) => { if (c.em === 'phone') c.em = ''; const q = c._wit, o = q && w.chars.get(q.id); c._wit = null; if (!q || q.id !== id || w.t - q.t > 100) return w.note(c, '신고할 일이 지나갔습니다.', 'bad'); if (o && up(o)) w.crime(o, q.why, q.sec, 1, q.lv); const n = send(w, q, o, c.n); w.note(c, n ? `신고했습니다. 경찰 ${n}명이 갑니다.` : '신고했습니다. 지금 갈 수 있는 경찰은 없습니다.', 'good'); };
+DONE.rcall = (w, c, id) => { if (c.em === 'phone') c.em = ''; const q = c._wit, o = q && w.chars.get(q.id); c._wit = null; if (!q || q.id !== id || w.t - q.t > 100) return w.note(c, '신고할 일이 지나갔습니다.', 'bad'); if (o && up(o)) fileReport(w, o, q); const n = send(w, q, o, c.n); w.note(c, n ? `신고했습니다. 경찰 ${n}명에게 알렸습니다.` : '신고했습니다. 지금 갈 수 있는 경찰은 없습니다.', 'good'); };
 { const o = HOOK.cmd; HOOK.cmd = (w, c, k, r) => ['신고', '911'].includes(k) && c._wit && w.t - c._wit.t < 90 && !w.gov(c) ? (dial(w, c), true) : o?.(w, c, k, r); }
 ACT.rep = (w, c) => { if (!up(c) || w.gov(c)) return; HOOK.cmd(w, c, '신고', ''); }; // 메뉴의 신고 단추
 
@@ -178,10 +189,27 @@ function eyes(w, p) { // 이 사람이 지금 누구를 겨누나
   }
   if (hit && !w.gov(p) && !(p.wt > 0) && w.t > (p._thT || 0)) { p._thT = w.t + 8; for (const b of w.chars.values()) if (b !== hit && b.bot === 1 && zone(b.z) === zone(p.z)) { const d = D(b, p); if (w.cop(b)) { if (d < 15 && w.sees(b, p)) { warn(w, b, p); break; } } else if (d < 9 && b.id % 3 === 0 && !(b._rx > w.t) && able(b) && !mate(w, b, p) && !GJ(b.j) && inView(w, b, p, 10, -.1)) { b._rx = w.t + 15; set(b.ai, 'rrun', { rp: p.id, rc: TEL.has(b.j) ? 1 : 0, ru: w.t + 7 }); if (!away(w, b.ai, p)) done(b.ai); } } }
 }
-{ const o = Brain.prototype.hitBy; Brain.prototype.hitBy = function (a) { if (this.cq) hang(this.w, this, 1); if (MINE.has(this.job)) { this.job = null; this.c.em = ''; } return o.call(this, a); }; }
+{ const o = Brain.prototype.hitBy; Brain.prototype.hitBy = function (a) {
+  const q = this.hitCall;
+  this.hitCall = null;
+  if (this.cq) hang(this.w, this, 1);
+  if (MINE.has(this.job)) { this.job = null; this.c.em = ''; }
+  const r = o.call(this, a);
+  if (q && q.id === a.id && q.at === this.w.t && this.job === 'flee' && !this.foe) {
+    this.job = null;
+    if (!call(this.w, this.c, a, '폭행', q.sec, q.lv)) this.job = 'flee';
+  }
+  return r;
+}; }
 { const o = Brain.prototype.reset; Brain.prototype.reset = function () { if (this.cq) hang(this.w, this, 1); return o.call(this); }; }
 { const o = World.prototype.knock; World.prototype.knock = function (v, by, ...a) { const n0 = this.ni; if (v.ai?.cq) hang(this, v.ai, 1); const r = o.call(this, v, by, ...a); if (by && !by.bot || !v.bot) for (let i = n0; i < this.ni; i++) { const e = this.ents.get(i); if (e?.k === 'cash') e._pk = 1; } return r; }; }
-{ const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...a) { if (by && !v.bot) { by._hv = v.id; by._hvT = this.t; } return o.call(this, v, d, by, ...a); }; }
+{ const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...a) {
+  if (by && !v.bot) { by._hv = v.id; by._hvT = this.t; }
+  const hp = v.hp;
+  const r = o.call(this, v, d, by, ...a);
+  if (by && v.bot === 1 && v.hp < hp && v.hxb === by.id && v.hxT === this.t && v._atk?.[by.id] === this.t) HOOK.rememberAttack?.(this, v, by);
+  return r;
+}; }
 
 // ---------- 무기를 꺼내면 안 되는 건물 ----------
 export const NOGUN = [{ k: 'bank', n: '은행', r: [38, -26, 54, -12] }, { k: 'police', n: '경찰서', r: [-12, -25, 4, -12] }, { k: 'hall', n: '시청', r: [-26, -25, -14, -12] }], NGT = 5;

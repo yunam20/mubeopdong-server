@@ -88,8 +88,8 @@ for (const k of ['eat', 'cvbuy', 'food']) {
     return result;
   };
 }
-on('visit', (w, { c, fee, base, aid }) => {
-  if (!aid && fee === base && fee > 0 && c.hp === 100 && w.atSpot(c, 'clinic')) pay(w, c, 'care', Math.floor(fee / 2));
+on('visit', (w, { c, fee, base, aid, subsidy }) => {
+  if (!aid && !subsidy && fee === base && fee > 0 && c.hp === 100 && w.atSpot(c, 'clinic')) pay(w, c, 'care', Math.floor(fee / 2));
 });
 const delivery = HOOK.skd, order = HOOK.orderGoods;
 HOOK.skd = (w, c, good) => {

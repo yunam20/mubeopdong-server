@@ -75,12 +75,12 @@ export function retake(w, c, why) { // 탈옥하다 잡혔다
   const k = c.il.rt || 1;  for (const b of w.isl?.bx || []) if (b && (b.in === c.id || b.o === c.id)) w.isl.bx[w.isl.bx.indexOf(b)] = null; X.strip?.(w, c); c.bagv = 0; c.bagSrc = null; shut(w, c, k); set(c, { it: '', dm: 0, es: 0, un: 0, gr: 0, rt: 0, rj: 0, ...(k === 2 ? { pt: 0 } : {}) }); c.w = 'hand'; c.hp = Math.max(c.hp, 60); solo(w, c, why);
 }
 export function letgo(w, c, how) { // 형기를 채웠거나 돈을 냈다
-  const n = c.il; if (how !== 'sea') c._isq = null; c.il = null; c.ja = 0; c.pg = null; c.tg = null; c._t = null; for (const b of w.isl?.bx || []) if (b?.o === c.id && !b.in) w.isl.bx[w.isl.bx.indexOf(b)] = null; if (how === 'sea') return; w.emit('fade', { to: c.id, m: '석방' }); ok(w, c, n.wk || n.ct ? '형기를 마쳤습니다. 배를 타고 돌아갑니다.' : '형기를 다 채웠습니다. 배를 타고 돌아갑니다.'); X.home(w, c);
+  const n = c.il; if (how !== 'sea') c._isq = null; c.il = null; c.ja = 0; c.pg = null; c.tg = null; c._t = null; for (const b of w.isl?.bx || []) if (b?.o === c.id && !b.in) w.isl.bx[w.isl.bx.indexOf(b)] = null; if (how === 'sea') return; HOOK.sig?.(w, 'release', { c }); w.emit('fade', { to: c.id, m: '석방' }); ok(w, c, n.wk || n.ct ? '형기를 마쳤습니다. 배를 타고 돌아갑니다.' : '형기를 다 채웠습니다. 배를 타고 돌아갑니다.'); X.home(w, c);
 }
 HOOK.ifree = (w, c) => letgo(w, c, 'free');
 ACT.ibail = (w, c, id) => { const t = id ? w.chars.get(id) : c; if (!t?.il || t.il.es || t.ib) return; if (t !== c && !(c.ivs && inI(VISITO, c.x, c.z, 1))) return; if (!spend(w, c, BAILI)) return; w.tr = Math.max(w.tr, Math.min(9000, w.tr + BAILI)); ping(w, c, 'paper'); if (t !== c) { ok(w, c, `${t.n} 님의 보석금 ${money(BAILI)}를 냈습니다.`); ok(w, t, `${c.n} 님이 보석금을 내 줬습니다.`); } letgo(w, t, 'bail'); };
 { const o = ACT.bail; ACT.bail = (w, c) => c.il ? ACT.ibail(w, c) : o(w, c); }
-{ const o = ACT.jbail; ACT.jbail = (w, c, id) => { const t = w.chars.get(id); if (!t?.il) return o(w, c, id); if (c.ja > 0 || t.il.es || Math.hypot(c.x + .42, c.z + 15.22) > 3.6 || !spend(w, c, BAILI)) return; w.tr = Math.max(w.tr, Math.min(9000, w.tr + BAILI)); ping(w, c, 'paper'); ok(w, c, `${t.n} 님의 보석금 ${money(BAILI)}를 냈습니다.`); ok(w, t, `${c.n} 님이 보석금을 내 줬습니다.`); if (t.ib) { t.ib = null; w.teleport(t, -74, 50.4); t.il = null; t.ja = 0; } else letgo(w, t, 'bail'); }; } // 경찰서 면회 장부에서도 낼 수 있다
+{ const o = ACT.jbail; ACT.jbail = (w, c, id) => { const t = w.chars.get(id); if (!t?.il) return o(w, c, id); if (c.ja > 0 || t.il.es || Math.hypot(c.x + .42, c.z + 15.22) > 3.6 || !spend(w, c, BAILI)) return; w.tr = Math.max(w.tr, Math.min(9000, w.tr + BAILI)); ping(w, c, 'paper'); ok(w, c, `${t.n} 님의 보석금 ${money(BAILI)}를 냈습니다.`); ok(w, t, `${c.n} 님이 보석금을 내 줬습니다.`); if (t.ib) { t.ib = null; w.teleport(t, -74, 50.4); t.il = null; t.ja = 0; HOOK.sig?.(w, 'release', { c: t }); } else letgo(w, t, 'bail'); }; } // 경찰서 면회 장부에서도 낼 수 있다
 
 // ---------- 교도관 ---------- 자리를 지키다가, 규칙을 어긴 사람을 보면 쫓아간다
 class Post extends Brain { // 때마다 정해진 자리에 서 있는 사람

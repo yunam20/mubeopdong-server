@@ -49,8 +49,8 @@ const TOWN = { id: 'center', n: '도심' }, blocks = [
 export const blockAt = (x, z) => !Number.isFinite(x) || !Number.isFinite(z) || zone(z) ? null : blocks.find(({ r }) => x >= r[0] && z >= r[1] && x <= r[2] && z <= r[3]) || TOWN;
 const level = (n, t) => Math.max(0, (n || 0) - Math.floor(Math.max(0, t) / 90));
 export function street(w, a) {
-  const s = a && w.blocks?.[a.id], dt = w.t - (s?.t || 0);
-  const heat = level(s?.heat, dt), trade = level(s?.trade, dt);
+  const s = a && w.blocks?.[a.id];
+  const heat = level(s?.heat, w.t - (s?.t || 0)), trade = level(s?.trade, w.t - (s?.business ?? s?.t ?? 0));
   return { heat, trade, state: heat >= 3 ? '순찰 강화' : trade >= 3 ? '상권 활기' : '평온' };
 }
 function change(w, x, z, danger, trade, news) {
@@ -58,7 +58,9 @@ function change(w, x, z, danger, trade, news) {
   if (!a) return;
   const prior = street(w, a), v = w.blocks?.[a.id];
   const heat = Math.max(0, Math.min(9, prior.heat + danger)), activity = Math.max(0, Math.min(9, prior.trade + trade));
-  const s = { t: Math.floor(w.t), heat, trade: activity, x: danger > 0 ? Math.round(x) : v?.x, z: danger > 0 ? Math.round(z) : v?.z };
+  const s = { ...v, t: danger ? Math.floor(w.t) : v?.t ?? 0, heat: danger ? heat : v?.heat || 0,
+    business: trade ? Math.floor(w.t) : v?.business ?? v?.t ?? 0, trade: trade ? activity : v?.trade || 0 };
+  if (danger > 0) Object.assign(s, { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, at: w.t, calm: 0 });
   w.blocks = { ...w.blocks, [a.id]: s };
   const state = street(w, a).state;
   if (state !== prior.state && state !== '평온' && !((w._blockNews?.[a.id] || 0) > w.t)) {
@@ -66,10 +68,21 @@ function change(w, x, z, danger, trade, news) {
     news?.(w, state === '순찰 강화' ? `${a.n} 일대 범죄 신고 잇따라, 순찰 강화` : `${a.n} 일감 늘어, 지역 상권에 활기`);
   }
 }
-export function disturbance(w, c, lv, was, news) {
-  if (c.bot || c.zb || (lv <= was && w.t < (c._reportedAt || 0))) return;
+export function disturbance(w, c, lv, was, news, hooks) {
+  if (c.zb || lv <= was && (c._reportedAt > w.t || w.t - c.diary?.incident?.at < 45)) return;
+  const p = hooks?.reportAt?.(c) || c;
+  if (!blockAt(p.x, p.z)) return;
   c._reportedAt = w.t + 45;
-  change(w, c.x, c.z, lv, -1, news);
+  change(w, p.x, p.z, lv, -1, news);
+  hooks?.sig?.(w, 'reported', { c, x: p.x, z: p.z, lv });
+}
+export const anonymousCall = (w, x, z, news) => change(w, x, z, 1, -1, news);
+export const resettle = (w, c) => change(w, c.x, c.z, 0, 1);
+export function calmBlock(w, a) {
+  const s = w.blocks?.[a.id], heat = street(w, a).heat;
+  if (!s || !heat) return false;
+  w.blocks = { ...w.blocks, [a.id]: { ...s, heat: heat - 1, t: Math.floor(w.t), business: s.business ?? s.t, calm: w.t, call: 0 } };
+  return true;
 }
 export function patrolArea(w, c) {
   if (!w.blocks || zone(c.z)) return null;
@@ -81,13 +94,17 @@ export function patrolArea(w, c) {
   return pick && Math.random() < Math.min(.62, .22 + max * .055) ? [pick.x, pick.z] : null;
 }
 const ILLEGAL = new Set(['gangster', 'mobboss', 'thief', 'hitman', 'ninja', 'addict']);
-export function communityWork(w, c, job, hooks) {
-  if (c.bot || c.zb || c.ko > 0 || c.ja > 0 || c.il || c.wt > 0 || job.illegal || ILLEGAL.has(c.j) || (job.quality ?? 1) < .5) return;
+export function serviceCredit(w, c) {
   const r = readLedger(c.ledger), was = r.debt;
   r.service = Math.min(40, r.service + 1);
   r.debt = Math.max(0, r.debt - 1);
   c.ledger = r;
   if (was > 3 && r.debt === 3) w.note(c, '동네 주민들의 신뢰가 회복됐습니다. 전과로 인한 불이익이 풀렸습니다.', 'good');
+}
+export function communityWork(w, c, job, hooks) {
+  if (c.bot || c.zb || c.ko > 0 || c.ja > 0 || c.il || c.wt > 0 || job.illegal || ILLEGAL.has(c.j) || (job.quality ?? 1) < .5) return;
+  serviceCredit(w, c);
   change(w, c.x, c.z, w.cop(c) || c.j === 'guard' ? -2 : -1, 2, hooks.news);
   hooks.orderGoods?.(w, c);
+  hooks.sig?.(w, 'civicwork', { c });
 }

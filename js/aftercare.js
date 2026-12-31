@@ -1,3 +1,4 @@
+import { copay } from './caredata.js';
 import { SPOTS, zone } from './data.js';
 import { ACT, HOOK, calmIn, hospFee, inView, touchChar } from './sim.js';
 import { BJOB } from './ai.js';
@@ -34,7 +35,7 @@ HOOK.seekCare = (B, w, c) => {
     B.checkAt = w.t + 2.25;
     return false;
   }
-  if (!d && (c.hp > limit || c.m < hospFee(w) || calmIn(w, c, 8))) return false;
+  if (!d && (c.hp > limit || c.m < copay(w, c) || calmIn(w, c, 8))) return false;
   B.patient = { id: d?.id, until: w.t + 54, walk: 0 };
   B.job = 'patient';
   B.path = B.on = B.fk = B.nk = B.date = null;
@@ -78,7 +79,7 @@ BJOB.patient = (B, w, c) => {
     q.id = q.asked = B.path = B.on = null;
     q.walk = 0;
   }
-  if (c.m < hospFee(w) || calmIn(w, c, 8)) return finish(B, 5);
+  if (c.m < copay(w, c) || calmIn(w, c, 8)) return finish(B, 5);
   if (w.atSpot(c, 'clinic') && w.clear(c.x, c.y + 1.35, c.z, desk.x, 1.3, desk.z)) {
     B.path = B.on = null;
     B.face(desk);

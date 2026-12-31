@@ -6,7 +6,7 @@ import { BJOB } from './ai.js';
 import { HOSTILE, squad } from './guard.js';
 import { openAt } from './play4.js';
 import { ping, sys, ach, gain } from './play3.js';
-import { residents } from './constituents.js';
+import { residents, promiseBill } from './constituents.js';
 import './play5.js';
 
 const own = Object.hasOwn, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), up = c => c.ko <= 0 && c.ja <= 0;
@@ -152,14 +152,23 @@ ACT.run = (w, c, p) => {
 };
 { const o = ACT.vote; ACT.vote = (w, c, y) => { const v = elec(w); if (!v) return o(w, c, y); y = +y; if (!v.s || v.v.includes(c.id) || !Number.isInteger(y) || !v.c[y]) return; v.v.push(c.id); v.c[y].b++; w.note(c, `${v.c[y].n} 님에게 투표했습니다.`, 'good'); }; }
 { const o = ACT.job; ACT.job = (w, c, j, ...p) => { if (j === 'mayor' && !own(PROMISE, p[0])) p = []; if (j === 'mayor' && c.j !== 'mayor') return ACT.run(w, c, p[0]); return o(w, c, j, ...p); }; }
-const ballot = (w, b, v) => { // 봇 한 명이 고르는 후보
+const ballot = (w, b, v, support) => {
   const g = w.gv; if (w._gvb?.[b.id]) { const i = v.c.findIndex(q => q.id === w._gvb[b.id]); if (i >= 0) return i; } let bi = 0, bs = -99;
   const opinion = voters.review(w, b);
-  v.c.forEach((q, i) => { const c = w.chars.get(q.id), L = LIKE[q.p], s = (L[b.j] ?? L['']) + rnd(3) + (c?.j === 'mayor' ? (g.ap - 50) / 9 + (kept(w) ? .5 : -1.5) : 0) + (w._gvs?.[b.id] === q.id ? 2.4 : 0) + (b.gg && c?.gg === b.gg ? 1.5 : 0) - (q.bad ? 3 : 0) + (q.id === b.id ? 50 : 0) + (HOOK.fvote?.(w, b, q) || 0) + voters.score(w, b, q, opinion); if (s > bs) { bs = s; bi = i; } }); return bi;
+  v.c.forEach((q, i) => { const c = w.chars.get(q.id), L = LIKE[q.p], s = (L[b.j] ?? L['']) + rnd(3) + (c?.j === 'mayor' ? (g.ap - 50) / 9 + (kept(w) ? .5 : -1.5) : 0) + (w._gvs?.[b.id] === q.id ? 2.4 : 0) + (b.gg && c?.gg === b.gg ? 1.5 : 0) - (q.bad ? 3 : 0) + (q.id === b.id ? 50 : 0) + (HOOK.fvote?.(w, b, q) || 0) + voters.score(w, b, q, opinion); if (s > bs) { bs = s; bi = i; } });
+  const chosen = v.c[bi];
+  if (chosen.id !== b.id && opinion.needs[chosen.p] >= .65) support.add(chosen.id);
+  return bi;
 };
-function win(w, v, q, sole) {
+function win(w, v, q, sole, support) {
   const g = w.gv, c = w.chars.get(q.id), old = mayorOf(w), sum = v.c.reduce((s, q) => s + q.b, 0) || 1, R = v.c.filter(q => q.b || !sole).sort((a, b) => b.b - a.b).map(q => `${q.n} ${q.b}표`).join(', ');
-  if (c.j !== 'mayor') { if (old && old !== c) leave(w, old, '선거에서 져서 시장 자리에서 물러났습니다.'); w.setJob(c, 'mayor'); ach(w, c, 'mayor'); } seat(w, c, q.p, sole ? Math.max(50, g.id === c.id ? g.ap : 50) : 42 + 32 * q.b / sum); w.all(sole ? `후보가 한 명뿐이라 ${josa(c.n, '이')} 시장이 됐습니다. 공약: ${PROMISE[q.p].n}` : `${c.n} 시장 당선! 공약: ${PROMISE[q.p].n} (${R})`); w.snd('cheer', -20, -10); HOOK.sig?.(w, 'elect', { c, p: q.p });
+  if (c.j !== 'mayor') { if (old && old !== c) leave(w, old, '선거에서 져서 시장 자리에서 물러났습니다.'); w.setJob(c, 'mayor'); ach(w, c, 'mayor'); }
+  seat(w, c, q.p, sole ? Math.max(50, g.id === c.id ? g.ap : 50) : 42 + 32 * q.b / sum);
+  const priority = c.bot && support?.has(c.id) && promiseBill[q.p];
+  if (priority && g.b[priority]) g.focus = priority;
+  const focus = priority && g.focus === priority ? ` · ${BUDGET[g.focus].n} 예산 우선` : '';
+  w.all(sole ? `후보가 한 명뿐이라 ${josa(c.n, '이')} 시장이 됐습니다. 공약: ${PROMISE[q.p].n}` : `${c.n} 시장 당선! 공약: ${PROMISE[q.p].n} (${R})` + focus);
+  w.snd('cheer', -20, -10); HOOK.sig?.(w, 'elect', { c, p: q.p });
   if (!c.bot) { w.note(c, `시장이 됐습니다. 메뉴의 시청에서 예산과 법을 정하세요. ${PROMISE[q.p].ok(w) ? '' : `공약: ${PROMISE[q.p].todo}.`}`, 'big'); ping(w, c, 'bigwin'); }
 }
 { const o = HOOK.vend; HOOK.vend = (w, v) => {
@@ -167,15 +176,27 @@ function win(w, v, q, sole) {
   v.c = v.c.filter(q => { const c = w.chars.get(q.id); return c && c.ja <= 0; }); if (!v.c.length) { w.elT = 25; return w.all('후보가 없어서 선거가 끝났습니다.'); }
   const can = q => { const c = w.chars.get(q.id); return c.j === 'mayor' || c.ko <= 0 && (c.bot || !jobStop(w, c)); };
   if (!v.s) { if (v.c.length < 2) { if (can(v.c[0])) return win(w, v, v.c[0], 1); w.elT = 25; return w.all(`${v.c[0].n} 님은 지금 시장이 될 수 없어서 선거가 취소됐습니다.`); } v.s = 1; v.u = r2(w.t + POLL); w.vote = v; w.all(`투표 시작! ${POLL}초 동안 후보 한 명을 고르세요.`); w.snd('notice', -20, -10); return; }
-  for (const b of all(w)) if (b.bot === 1 && b.ja <= 0) v.c[ballot(w, b, v)].b++; for (const q of v.c) { const c = w.chars.get(q.id); if (!c.bot && !v.v.includes(c.id)) q.b++; } // 후보가 안 찍었으면 자기 표로 친다
-  const L = [...v.c].sort((a, b) => b.b - a.b || (w.chars.get(b.id).j === 'mayor') - (w.chars.get(a.id).j === 'mayor') || Math.random() - .5); for (const q of L) { if (can(q)) return win(w, v, q); w.all(`${q.n} 님은 지금 시장이 될 수 없어서 당선이 취소됐습니다.`); } w.elT = 25;
+  const support = new Set();
+  for (const b of all(w)) if (b.bot === 1 && b.ja <= 0 && !v.v.includes(b.id)) v.c[ballot(w, b, v, support)].b++; for (const q of v.c) { const c = w.chars.get(q.id); if (!c.bot && !v.v.includes(c.id)) q.b++; }
+  const L = [...v.c].sort((a, b) => b.b - a.b || (w.chars.get(b.id).j === 'mayor') - (w.chars.get(a.id).j === 'mayor') || Math.random() - .5); for (const q of L) { if (can(q)) return win(w, v, q, false, support); w.all(`${q.n} 님은 지금 시장이 될 수 없어서 당선이 취소됐습니다.`); } w.elT = 25;
 }; }
 { const o = ACT.give; ACT.give = (w, c, id, n) => { // 표를 돈으로 산다. 가끔 들킨다
   const m = c.m; o(w, c, id, n); const d = m - c.m, v = elec(w), t = w.chars.get(id), q = v?.c.find(q => q.id === c.id); if (!q || d < 50 || t?.bot !== 1) return; (w._gvb ||= {})[t.id] = c.id; w.say(t, pick(['누구 찍어야 하는지 알겠네요', '한 표 갑니다', '이 돈은 못 본 걸로']));
   if (!q.bad && Math.random() < .22) { q.bad = 1; w.all(`${c.n} 후보가 돈으로 표를 사다 들켰습니다!`, 'bad'); w.crime(c, '표 매수', 60, 1); w.note(c, '투표가 끝날 때까지 수배가 안 풀리면 당선이 취소됩니다.', 'bad'); } else w.note(c, `${josa(t.n, '이')} 표를 약속했습니다.`, 'good');
 }; }
 function race(w) { // 1초마다: 봇 후보, 유세
-  const v = elec(w); if (!v) return; if (!v.s && v.c.length < 3 && w.t > v.u - REG + 3 && Math.random() < (v.c.length < 2 ? .5 : .12)) { const b = pick(all(w).filter(b => b.bot === 1 && b.ai && up(b) && !b.ai.foe && !(b.wt > 0) && ['citizen', 'hobo', 'medic', 'guard', 'miner', 'cook', 'gundealer', 'scient'].includes(b.j) && !v.c.some(q => q.id === b.id))); if (b) { const T = v.c.map(q => q.p), L = Object.keys(PROMISE).filter(p => !T.includes(p)).sort((a, z) => (LIKE[z][b.j] ?? LIKE[z]['']) + rnd(3) - (LIKE[a][b.j] ?? LIKE[a]['']) - rnd(3)); enter(w, b, L[0] || 'tax'); } }
+  const v = elec(w); if (!v) return;
+  if (!v.s && v.c.length < 3 && w.t > v.u - REG + 3 && Math.random() < (v.c.length < 2 ? .5 : .12)) {
+    const people = all(w);
+    const b = pick(people.filter(b => b.bot === 1 && b.ai && up(b) && !b.ai.foe && !(b.wt > 0) && ['citizen', 'hobo', 'medic', 'guard', 'miner', 'cook', 'gundealer', 'scient'].includes(b.j) && !v.c.some(q => q.id === b.id)));
+    if (b) {
+      const needs = voters.campaign(w, people);
+      const options = Object.keys(PROMISE).filter(p => !v.c.some(q => q.p === p));
+      const rank = p => (LIKE[p][b.j] ?? LIKE[p]['']) + (needs[p] || 0) + rnd(3);
+      const plans = options.map(p => ({ p, value: rank(p) })).sort((a, z) => z.value - a.value);
+      enter(w, b, plans[0]?.p || 'tax');
+    }
+  }
   const h = w.heard; if (!h || h === w._gvh || w.t - h.t > 2) return; w._gvh = h; const q = v.c.find(q => q.id === h.c.id); if (!q) return; let n = 0; for (const b of all(w)) if (b.bot === 1 && up(b) && b !== h.c && w._gvs[b.id] !== q.id && zone(b.z) === zone(h.c.z) && w.dist(b, h.c) < 13) { w._gvs[b.id] = q.id; n++; b.ai?.face(h.c); if (Math.random() < .5) w.later(rnd(.4, 1.6), () => w.chars.has(b.id) && w.say(b, pick(['맞는 말이네', '그건 좀 솔깃한데', '한번 믿어 볼까', '오 그래요?']))); } if (n) w.note(h.c, `${n}명이 귀를 기울였습니다.`, 'good');
 }
 
@@ -222,7 +243,7 @@ export const CMD = { hall: '시청 지키기', bank: '은행 지키기', plaza: 
 export const CAT = { hall: [-20, -9.6], bank: [46, -9.6], plaza: [-3, 2.4] };
 export const order2 = w => w.gv.od && w.gv.od.u > w.t && (w.gv.od.k !== 'get' || w.chars.get(w.gv.od.t)?.wt > 0) ? w.gv.od : null, odText = o => ({ hall: '시청 앞을 지키세요', bank: '은행 앞을 지키세요', plaza: '광장을 지키세요', me: `${o.bn} 님을 지키세요`, get: `${o.n} 님을 잡아 오세요` })[o.k] || '';
 const atPost = (w, c) => { const o = order2(w); if (!o || o.by === c.id || !up(c)) return false; const P = o.k === 'me' ? w.chars.get(o.by) : CAT[o.k] && { x: CAT[o.k][0], z: CAT[o.k][1] }; return !!P && zone(P.z) === zone(c.z) && Math.hypot(P.x - c.x, P.z - c.z) < (o.k === 'me' ? 12 : 16); };
-const free = b => b.bot === 1 && b.ai && up(b) && !b.ai.foe && (!b.ai.job || b.ai.job === 'patrol' || b.ai.job === 'duty' || b.ai.job === 'war') && !b.ai.raidP;
+const free = b => b.bot === 1 && b.ai && up(b) && !b.ai.foe && (!b.ai.job || b.ai.job === 'patrol' || b.ai.job === 'come' && b.ai.opt?.beat || b.ai.job === 'duty' || b.ai.job === 'war') && !b.ai.raidP;
 ACT.cmd = (w, c, k, id) => {
   if (c.j !== 'mayor' && c.j !== 'chief' || !own(CMD, k)) return; const g = w.gv, N = JOBS[c.j].n; if (w.t - (c.cmT ?? -99) < 10) return w.note(c, `${Math.ceil(10 - (w.t - c.cmT))}초 뒤에 다시 지시할 수 있습니다.`, 'bad'); let t = null;
   if (k === 'get') {

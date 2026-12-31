@@ -61,7 +61,7 @@ function dispatch(w, k, first) {
       continue;
     }
     if (B?.job === 'chase' && culprit(w, k, B.cid)) { chasing++; continue; }
-    if (!ready(w, c) || B.job && !routine.has(B.job) || B.own || B.escort || c.st || c.tk || B.trail) continue;
+    if (!ready(w, c) || B.job && !routine.has(B.job) && !(B.job === 'come' && B.opt?.beat) || B.own || B.escort || c.st || c.tk || B.trail) continue;
     const [x, z] = p.inside;
     list.push({ B, d: Math.hypot(x - c.x, z - c.z) });
   }

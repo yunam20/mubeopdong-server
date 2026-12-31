@@ -74,9 +74,9 @@ export function startPatrol(B) {
   if (c.bot !== 1 || !activeOfficer(w, c) || c.hir || B.job || zone(c.z) || w.gv.od?.u > w.t) return false;
   if (HOOK.safetyRound?.(B)) return true;
   w._patrolAt ??= w.t + rnd(60, 90);
-  if (w.t < w._patrolAt && !HOOK.safetyShaft?.(w) || B.patrolRest > w.t) return false;
+  if (w.t < w._patrolAt && !HOOK.safetyShaft?.(w) || B.patrolRest > w.t) return !!HOOK.precinctRound?.(B);
   for (const o of w.chars.values()) {
-    if (o !== c && o.bot === 1 && w.cop(o) && !w.busy(o) && (o.ai?.job === 'patrol' || zone(o.z) === 1)) return false;
+    if (o !== c && o.bot === 1 && w.cop(o) && !w.busy(o) && (o.ai?.job === 'patrol' || zone(o.z) === 1)) return !!HOOK.precinctRound?.(B);
   }
   const entries = shafts.filter(s => !zone(s.z)).sort((a, b) => w.dist(c, a) - w.dist(c, b));
   const port = entries.find(s => s.manhole !== w._lastShaft) || entries[0];

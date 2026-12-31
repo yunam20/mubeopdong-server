@@ -86,6 +86,7 @@ export function observe(B) {
       continue;
     }
     if (Math.abs(o.x - c.x) > 14 || Math.abs(o.z - c.z) > 14 || !notice(w, c, o)) continue;
+    if (o.hu < 40 || o.hp < 80) HOOK.nearHelp?.(w, c, o);
     if (friends(c, o)) HOOK.recognize?.(w, c, o);
     if (friends(c, o) && !B.company && !B.job && !B.path && !c.st && !c.em && ready(w, c) && quiet(w, c) && !(B.glanceAt > w.t)) {
       B.glanceAt = w.t + 22;

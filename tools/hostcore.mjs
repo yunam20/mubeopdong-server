@@ -1,6 +1,7 @@
 // 전용 서버의 알맹이: 동네를 돌리고, 사람을 알아보고, 기록을 맡는다. 파일과 통신은 모른다 (hostfile.mjs, hostwire.mjs).
 import './rules.mjs'; import { deflateRawSync } from 'node:zlib';
 const { World, clean, TICK, CUSTODY } = await import('../js/sim.js'), { populate, setBots, tickBots } = await import('../js/ai.js'), { PROPS, BOT_SETS, money } = await import('../js/data.js'), { takePos, spotOf, doorsOf, bossOf, trace, heard } = await import('../js/net.js'), R = await import('../js/hostrec.js'), { stamp } = await import('../js/smooth.js'), { opCheat, opOff, opTick, opSpd } = await import('../js/opcheat.js');
+const { lifeState } = await import('../js/caredata.js');
 const PV = Symbol('pvp'); { const o = World.prototype.hurt; World.prototype.hurt = function (v, d, by, ...r) { if (this[PV] === 0 && by && by !== v && !by.bot && !v.bot) return; return o.call(this, v, d, by, ...r); }; }
 const DAY = 86400e3, nameOf = n => clean(String(n ?? ''), 12) || '이름없음', isObj = o => o && typeof o === 'object' && !Array.isArray(o);
 export const SET = { bots: 16, pass: '', max: 16, fresh: true, cash: 500, keep: 7, pvp: true, empty: false, name: '' };
@@ -95,6 +96,7 @@ export class Host {
     }
     for (const c of s.ch) {
       for (const k of CUSTODY) delete c[k];
+      c.lnk = { ...c.lnk, life: lifeState(this.w, this.w.chars.get(c.id)) };
       delete c.diary; delete c._hb; delete c._ls; delete c._kt; delete c._rescueLeft; delete c._rgo;
       if (c.bot) { delete c.am; delete c.inv; delete c.hu; delete c.m; }
     }

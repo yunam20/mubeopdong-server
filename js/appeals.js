@@ -1,9 +1,10 @@
 import { ACT, HOOK } from './sim.js';
 import { bOf, onOf, costOf } from './gov.js';
 import { canGovern } from './cityhall.js';
-import { MAX_BACKERS, stages, pending, title, appeals, blocked, obstacle } from './appealdata.js';
+import { MAX_BACKERS, stages, pending, title, appeals, blocked, obstacle, conversation } from './appealdata.js';
 import { on, setL } from './links.js';
 import { petitions } from './constituents.js';
+import { installCanvass, endInvite, endInvites } from './canvass.js';
 
 on('elect', clear);
 on('fall', clear);
@@ -19,12 +20,45 @@ function update(w, q) {
 function start(w, c, k) {
   return { k, target: bOf(w, k) + 1, by: c.id, name: c.n, ids: [c.id], state: 'open', at: Math.floor(w.t) };
 }
+function witnessed(q, witness) {
+  return { ...q, why: q.why || witness.b.n + ' “' + witness.text + '”', urgency: Math.max(q.urgency || 0, Math.round(-witness.value * 3)) };
+}
+function file(w, c, k, issue) {
+  const initial = start(w, c, k);
+  const q = issue ? witnessed(initial, { ...issue, b: c }) : initial;
+  update(w, q);
+  const M = w.chars.get(w.gv.id);
+  if (!c.bot) w.note(c, title(q) + ' 청원을 접수했습니다.', 'good');
+  if (!M.bot) w.note(M, issue ? `${c.n} “${petitions[k][0]}”` : `${c.n} 님의 청원 · ${title(q)}`);
+  return q;
+}
+function signed(w, q, id, by = null) {
+  const c = w.chars.get(id);
+  if (c) HOOK.sig(w, 'petitionSigned', { c, by, k: q.k, target: q.target, n: q.ids.length });
+}
+function sign(w, c, q, by = null, issue = null) {
+  if (!appeals(w).includes(q) || !pending(q) || c.id === w.gv.id || q.ids.includes(c.id) || q.ids.length >= MAX_BACKERS || bOf(w, q.k) >= q.target) return false;
+  const next = { ...(issue ? witnessed(q, { ...issue, b: c }) : q), ids: [...q.ids, c.id] };
+  if (by) next.relay = { n: (q.relay?.n || 0) + 1, from: by.n, to: c.n };
+  update(w, next);
+  signed(w, next, c.id, by);
+  if (!c.bot) w.note(c, title(q) + ' 청원에 동의했습니다.', 'good');
+  endInvite(w, c, q.k);
+  const owner = w.chars.get(q.by);
+  if (by && !q.relay && owner && !owner.bot && !owner.goneT) w.note(owner, `${c.n} 님이 ${title(q)} 청원에 서명했습니다. 현재 ${next.ids.length}명 동의`, 'good');
+  return true;
+}
+const invite = installCanvass(file, sign);
 function clear(w) {
-  if (w.lnk?.appeals) setL(w, 'appeals', null);
+  if (w.lnk?.appeals) {
+    endInvites(w);
+    setL(w, 'appeals', null);
+  }
 }
 
 const change = (q, state, reason = '') => ({ ...q, state, reason });
 const alert = (w, q) => {
+  if (!pending(q)) endInvites(w, q.k);
   for (const id of q.ids) {
     const c = w.chars.get(id);
     if (c && !c.bot && !c.goneT) w.note(c, `${title(q)} 청원 ${stages[q.state]}${q.reason ? ' · ' + q.reason : ''}`, q.state === 'done' ? 'good' : '');
@@ -53,18 +87,12 @@ ACT.appeal = (w, c, id, since, op, k, target) => {
     if (c === M || q || target !== bOf(w, k) + 1) return fail('이번 임기에 같은 청원이 있거나 예산이 바뀌었습니다.');
     const problem = obstacle(w, k, target);
     if (problem) return fail(problem);
-    const item = start(w, c, k);
-    update(w, item);
-    w.note(c, title(item) + ' 청원을 접수했습니다.', 'good');
-    if (!M.bot) w.note(M, `${c.n} 님의 청원 · ${title(item)}`);
+    file(w, c, k);
     return;
   }
   if (!q || q.target !== target || !pending(q)) return;
-  if (op === 'sign') {
-    if (c === M || q.ids.includes(c.id) || q.ids.length >= MAX_BACKERS || bOf(w, k) >= target) return;
-    update(w, { ...q, ids: [...q.ids, c.id] });
-    return w.note(c, title(q) + ' 청원에 동의했습니다.', 'good');
-  }
+  if (op === 'sign') { sign(w, c, q); return; }
+  if (op === 'invite' && c !== M) return invite(w, c, q);
   if (c !== M || !canGovern(w, c) || bOf(w, k) >= target) return;
   let next;
   if (op === 'adopt') {
@@ -116,18 +144,31 @@ HOOK.appealHearing = (w, M, groups) => {
   if (blocked(w, M)) return;
   const before = appeals(w);
   let rows = before, first;
-  for (const [k, group] of groups) {
+  for (const [k, people] of groups) {
     const old = rows.find(q => q.k === k);
     if (old && !pending(old) || !old && obstacle(w, k, bOf(w, k) + 1)) continue;
+    const group = old ? people.filter(({ b }) => {
+      const last = conversation(w, b)?.answers?.[k];
+      if (!last || last.yes) return true;
+      const q = b.diary?.civic;
+      return k === 'hosp' && q?.visit?.t > last.at || k === 'guard' && q?.scene?.t > last.at;
+    }) : people;
+    if (!group.length) continue;
     const witness = group.reduce((a, b) => b.value < a.value ? b : a);
     const item = old || start(w, witness.b, k);
     const ids = [...new Set([...item.ids, ...group.map(o => o.b.id)])].slice(0, MAX_BACKERS);
     if (old && ids.length === old.ids.length) continue;
-    const next = { ...item, ids, why: item.why || witness.b.n + ' “' + witness.text + '”', urgency: Math.max(item.urgency || 0, Math.round(-witness.value * 3)) };
+    const next = witnessed({ ...item, ids }, witness);
     rows = old ? rows.map(q => q === old ? next : q) : [...rows, next];
     if (!old && (!first || ids.length > first.ids.length)) first = next;
   }
-  if (rows !== before) save(w, rows);
+  if (rows !== before) {
+    save(w, rows);
+    for (const q of rows) {
+      const n = before.find(a => a.k === q.k)?.ids.length || 1;
+      for (const id of q.ids.slice(n)) signed(w, q, id);
+    }
+  }
   if (!M.bot) {
     if (first) return `${first.name}${first.ids.length > 1 ? ' 외 ' + (first.ids.length - 1) + '명' : ''} “${petitions[first.k][0]}”`;
     return;
@@ -161,7 +202,9 @@ HOOK.appealOpinion = (w, b) => {
   const q = rows.sort((a, b) => points[a.state] - points[b.state])[0];
   const cause = q.k === 'hosp' || q.k === 'dole' ? q.k : 'cop';
   const text = q.state === 'done' ? '실제로 이뤄졌어요' : q.state === 'reject' ? '반려됐어요' : '채택됐는데 이뤄지지 않았어요';
-  return { p: cause, value: points[q.state] * .3, text: `제가 동의한 ${title(q)} 청원이 ${text}` };
+  const from = conversation(w, b)?.answers?.[q.k];
+  const why = from?.yes ? `${from.name} 님이 권해서 동의한` : '제가 동의한';
+  return { p: cause, value: points[q.state] * .3, text: `${why} ${title(q)} 청원이 ${text}` };
 };
 HOOK.appealTalk = (w, b) => {
   const rows = appeals(w);

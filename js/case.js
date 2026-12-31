@@ -1,6 +1,6 @@
 // 수사: 사건이 나면 흔적이 남는다. 경찰은 흔적을 모으고 용의자 여섯을 만나 범인을 가려낸다. 도둑은 흔적을 지울 수 있다
 // w.cs 는 모두가 보는 사건 기록, w._cs 는 방장만 아는 범인. 사람마다 신발, 지문, 손, 담배 같은 특징이 정해져 있다
-import { milestone } from './reputation.js';
+import { milestone, blockAt, street } from './reputation.js';
 import { JOBS, ENTS, PROP, AREAS, WEAPONS, money, zone, josa } from './data.js';
 import { doors } from './world.js';
 import { ACT, DONE, HOOK, rnd, pick, r2, num, inRect } from './sim.js';
@@ -43,13 +43,34 @@ function close(w, q, s, quiet) { const S = sec(w, q.i); if (S) for (const id of 
 HOOK.crimeScene = (w, c, o) => { if (w.gov(c) || (w.cs || []).some(q => !q.s && q.p === o.p)) return; const sl = (o.took || []).length; makeCase(w, c, { ...o, k: 'burg', quiet: sl < 3 }); };
 
 // ---------- 흔적 모으기와 지우기 ----------
-ACT.clue = (w, c, id) => { const e = w.ents.get(id); if (e?.k !== 'clue' || c.pg || D2(e, c.x, c.z) > 3 || c.y > 3) return; if (w.cop(c)) { const f = F[e.d.k]; const p = sec(w, e.d.c)?.tr.print; w.progress(c, 'clue', 2.4, id, clueDo(e.d.k), f[4] ? { h: f[4], mn: 1.5, lv: 1, o: e.d.k === 'print' ? { p } : { k: e.d.k } } : null); } else w.progress(c, 'wipe', 2.6, id, '흔적 지우는 중'); };
+function chargeCase(w, f, q) {
+  const why = KIND[q.k][0];
+  if (HOOK.fileReport) HOOK.fileReport(w, f, { x: q.x, z: q.z, why, sec: 240, lv: 2 });
+  else w.crime(f, why, 240, 1, 2);
+}
+const atClue = (w, c, e) => e?.k === 'clue' && up(c) && Math.abs(c.y - e.y) < 1.8 && D2(c, e.x, e.z) <= 3 &&
+  w.clear(c.x, c.y + 1.3, c.z, e.x, e.y + .28, e.z, 'hit', .08, e.id);
+ACT.clue = (w, c, id) => { const e = w.ents.get(id); if (c.pg || !atClue(w, c, e) || !sec(w, e.d.c)) return; if (w.cop(c)) { const f = F[e.d.k]; const p = sec(w, e.d.c)?.tr.print; w.progress(c, 'clue', 2.4, id, clueDo(e.d.k), f[4] ? { h: f[4], mn: 1.5, lv: 1, o: e.d.k === 'print' ? { p } : { k: e.d.k } } : null); } else w.progress(c, 'wipe', 2.6, id, '흔적 지우는 중'); };
 export const learn = (w, c, q, k) => { const S = sec(w, q.i); if (!S) return; q.f = { ...q.f, [k]: S.tr[k] }; q.nc = S.ents.length; upd(w, q); if (c) { ping(w, c, 'coin'); w.note(c, `증거: ${k === 'dirt' ? `${S.tr[k]}. 누가 이런 걸 묻히고 다닐까요?` : `범인의 ${F[k][0]}, ${factText(k, S.tr[k])}`}`, 'big'); } };
-DONE.clue = (w, c, id) => { const e = w.ents.get(id), q = e && get(w, e.d.c); if (!q) return; const S = sec(w, q.i), b = c.hq !== undefined && F[e.d.k][4] && c.hq < .22; S.ents = S.ents.filter(i => i !== id); w.kill(e); if (b) { q.nc = S.ents.length; upd(w, q); return w.note(c, '흔적이 망가졌습니다.', 'bad'); } learn(w, c, q, e.d.k); gain(w, c, 5); if (c._g) c._g.clu = (c._g.clu || 0) + 1; };
-DONE.wipe = (w, c, id) => { const e = w.ents.get(id), q = e && get(w, e.d.c); if (!q) return; const S = sec(w, q.i); S.ents = S.ents.filter(i => i !== id); w.kill(e); q.nc = S.ents.length; upd(w, q); w.snd('swap', c.x, c.z); w.note(c, `${F[e.d.k][2]} 지움. 남은 흔적 ${q.nc}개`, 'good'); w.crime(c, '증거 인멸', 90); if (!q.nc && !Object.keys(q.f).length && S.hm) { close(w, q, 2); w.note(c, '흔적을 모두 지웠습니다. 경찰이 수사를 접었습니다.', 'big'); track(w, c, 'wipe'); } };
+DONE.clue = (w, c, id) => { const e = w.ents.get(id), q = e && get(w, e.d.c); if (!q || q.s || !sec(w, q.i)?.ents.includes(id) || !w.cop(c) || !atClue(w, c, e)) return; const S = sec(w, q.i), b = c.hq !== undefined && F[e.d.k][4] && c.hq < .22; S.ents = S.ents.filter(i => i !== id); w.kill(e); if (b) { q.nc = S.ents.length; upd(w, q); return w.note(c, '흔적이 망가졌습니다.', 'bad'); } learn(w, c, q, e.d.k); gain(w, c, 5); if (c._g) c._g.clu = (c._g.clu || 0) + 1; };
+DONE.wipe = (w, c, id) => { const e = w.ents.get(id), q = e && get(w, e.d.c); if (!q || q.s || !sec(w, q.i)?.ents.includes(id) || w.cop(c) || !atClue(w, c, e)) return; const S = sec(w, q.i); S.ents = S.ents.filter(i => i !== id); w.kill(e); q.nc = S.ents.length; upd(w, q); w.snd('swap', c.x, c.z); w.note(c, `${F[e.d.k][2]} 지움. 남은 흔적 ${q.nc}개`, 'good'); w.crime(c, '증거 인멸', 90); if (!q.nc && !Object.keys(q.f).length && S.hm) { close(w, q, 2); w.note(c, '흔적을 모두 지웠습니다. 경찰이 수사를 접었습니다.', 'big'); track(w, c, 'wipe'); } };
 
 // ---------- 목격자와 용의자 ----------
-ACT.wit = (w, c, id, i) => { const f = w.chars.get(id), q = get(w, i), S = q && sec(w, i); if (!S || S.w !== id || !w.cop(c) || c.tg || c.pg || D2(f, c.x, c.z) > 4.2) return; if (S.wT > w.t) return w.note(c, `${f.n} 님은 지금 말하고 싶어 하지 않습니다.`, 'bad'); hold(w, f, c); persuade(w, c, f, { kind: 'wit', need: 54, on: ok => { if (!ok) { S.wT = w.t + 40; return; } S.w = 0; q.w = ''; q.ws = f.n; learn(w, c, q, S.wk); w.say(f, { foot: '발이 유난히 커 보였나... 자국이 남았을 거예요', hand: '문을 따는 손이 눈에 띄었어요', smoke: '담배 연기가 났어요. 꽁초도 봤고요', gun: '탄피 떨어지는 소리가 특이했어요', car: '차 색깔은 똑똑히 봤어요', tyre: '바퀴가 눈에 띄었어요', dirt: '옷에 뭐가 잔뜩 묻어 있었어요' }[S.wk] || '제가 분명히 봤어요'); } }); };
+export const atInterview = (w, c, f, r = 4.2) => c && f && c !== f && w.cop(c) && up(c) && up(f) &&
+  !c.goneT && !f.goneT && !f.hid && !f.gz && Math.abs(c.y - f.y) < 1.8 && w.dist(c, f) <= r && w.sees(c, f);
+function guardInterview(c, f, i, witness) {
+  const t = c._t, answer = t.on;
+  t.on = (w, c, k) => {
+    const q = get(w, i);
+    if (!q || q.s || witness && sec(w, i)?.w !== f.id || !atInterview(w, c, f, 5)) {
+      c.tg = c._t = null;
+      return;
+    }
+    answer(w, c, k);
+    if (c.tg && c._t !== t) guardInterview(c, f, i, witness);
+  };
+}
+ACT.wit = (w, c, id, i) => { const f = w.chars.get(id), q = get(w, i), S = q && sec(w, i); if (!S || q.s || S.w !== id || c.tg || c.pg || !atInterview(w, c, f)) return; if (S.wT > w.t) return w.note(c, `${f.n} 님은 지금 말하고 싶어 하지 않습니다.`, 'bad'); hold(w, f, c); persuade(w, c, f, { kind: 'wit', need: 54, on: ok => { if (!ok) { S.wT = w.t + 40; return; } const live = get(w, i); S.w = 0; live.w = ''; live.ws = f.n; learn(w, c, live, S.wk); w.say(f, { foot: '발이 유난히 커 보였나... 자국이 남았을 거예요', hand: '문을 따는 손이 눈에 띄었어요', smoke: '담배 연기가 났어요. 꽁초도 봤고요', gun: '탄피 떨어지는 소리가 특이했어요', car: '차 색깔은 똑똑히 봤어요', tyre: '바퀴가 눈에 띄었어요', dirt: '옷에 뭐가 잔뜩 묻어 있었어요' }[S.wk] || '제가 분명히 봤어요'); } }); guardInterview(c, f, i, true); };
 const hold = (w, f, c) => { if (f.ai) { f.ai.path = null; f.ai.wait = 12; f.ai.face?.(c); } };
 const OK = { // 앞뒤가 맞는 말
   alibi: ['집에서 혼자 자고 있었습니다. 증인은 없어요', '시장에서 국수 먹고 있었는데요. 영수증은 버렸죠', '슬롯머신 앞에 있었습니다. 다 잃었고요', '친구랑 전화했어요. 한 시간쯤요', '산책했어요. 어디까지 갔는지는 기억이 안 나네요', '일하고 있었습니다. 사장님한테 물어보세요', '영화관에서 졸았습니다. 줄거리는 묻지 마세요'],
@@ -59,22 +80,89 @@ const SLIP = { // 범인만 알 수 있는 말. 사건 기록과 견줘 보면 �
   item: q => q.took[0] ? `저는 ${josa(q.took[0], '은')} 쳐다도 안 봐요. 관심 없습니다` : `그 시간에 거기 불이 꺼져 있던 건 다들 아는 얘기 아닌가요?`, way: q => q.k === 'burg' || q.k === 'theft' ? `${josa(q.way, '으로')} 들어갈 만큼 제가 날렵해 보입니까?` : '저는 총소리... 아니, 큰 소리 같은 건 못 들었는데요', time: q => `${q.at}에는 자고 있었다니까요. 왜 하필 그 시간만 물으십니까`, wx: q => q.wx === '맑음' ? '비가 그렇게 오는데 누가 밖에 나갑니까? 집에 있었죠' : '날씨가 좋아서 별을 보고 있었습니다. 구름 한 점 없던데요',
 };
 ACT.quiz = (w, c, id) => { // 용의자에게 묻기
-  const f = w.chars.get(id), q = suspectOf(w, id), S = q && sec(w, q.i); if (!S || !w.cop(c) || c.tg || c.pg || D2(f, c.x, c.z) > 4.2 || f.ko > 0) return; if (!f.bot) return w.progress(c, 'frisk', 2.2, id, '신발과 지문 확인하는 중'); if ((S.qT ||= {})[id] > w.t) return w.note(c, `${f.n}: 지금은 바쁩니다. ${Math.ceil(S.qT[id] - w.t)}초 뒤에 다시 오세요.`, 'bad');
+  const f = w.chars.get(id), q = suspectOf(w, id), S = q && sec(w, q.i); if (!S || c.tg || c.pg || !atInterview(w, c, f)) return; if (!f.bot) return w.progress(c, 'frisk', 2.2, id, '신발과 지문 확인하는 중'); if ((S.qT ||= {})[id] > w.t) return w.note(c, `${f.n}: 지금은 바쁩니다. ${Math.ceil(S.qT[id] - w.t)}초 뒤에 다시 오세요.`, 'bad');
   let left = 4 + ((HOOK.trust?.(w, c, f) || 0) > 40 ? 1 : 0), slip = 0; const s0 = q.sp.find(s => s.id === id), cul = S.c === id, T = tempOf(f), KS = KIND[q.k][1].filter(k => k !== 'dirt'), Q = { foot: '신발 밑창 좀 보여 주시죠', print: '지문 좀 찍겠습니다', hand: '여기에 이름 좀 적어 주시죠', smoke: '담배 한 대 피우시겠습니까?', gun: '가진 총을 꺼내 보시죠', blood: '혈액형이 어떻게 됩니까?', car: '타고 온 차 좀 봅시다', tyre: '차 바퀴 좀 보겠습니다' };
   const set = o => { const n = get(w, q.i); if (!n) return; const s = n.sp.find(s => s.id === id); Object.assign(s, o); s.f = { ...s.f }; upd(w, n); }, cur = () => get(w, q.i)?.sp.find(s => s.id === id) || s0, end = m => { c.tg = null; S.qT[id] = w.t + 35; if (m) w.say(f, m); };
   const ask = s => { hold(w, f, c); if (left <= 0) return end(pick(['이제 가 봐도 되죠?', '더 할 말 없습니다', '바빠서 이만요'])); const A = cur(), o = []; const st = k => { left--; const sl = cul && (k === 'alibi' ? ['wx', 'time'].includes(S.slip) : ['item', 'way'].includes(S.slip)), l = sl ? SLIP[S.slip](get(w, q.i) || q) : pick(OK[k].filter(v => !Object.values(S.said).includes(v))) || OK[k][0]; S.said[id + k] = l; slip = sl ? 1 : 0; set({ [k === 'alibi' ? 'a' : 'b']: l }); ask(l); };
     if (!A.a) o.push(['그 시각에 어디 계셨습니까?', { f: () => st('alibi') }]); if (!A.b) o.push([`${q.n} 일은 알고 계시죠?`, { f: () => st('scene') }]); for (const k of KS.filter(k => A.f[k] === undefined).slice(0, 3)) o.push([Q[k], { f: () => { left--; slip = 0; const v = S.vals[id][k]; set({ f: { ...cur().f, [k]: v } }); w.snd('swap', f.x, f.z); ask(k === 'smoke' ? ['담배는 안 피웁니다', '필터 있는 걸로 주세요', '저는 직접 말아 피웁니다'][v] : k === 'hand' ? `(${v ? '왼손' : '오른손'}으로 이름을 적는다)` : k === 'blood' ? `${F.blood[1][v]}입니다. 피 뽑는 건 아니죠?` : `(${factText(k, v)})`); } }]);
     if (A.a || A.b) o.push(['방금 그 말, 앞뒤가 안 맞는데요', { f: () => { if (cul && (slip || A.a && S.said[id + 'alibi'] === A.a && ['wx', 'time'].includes(S.slip) || A.b && S.said[id + 'scene'] === A.b && ['item', 'way'].includes(S.slip))) { set({ x: 2 }); ping(w, c, 'win'); w.emit('tele', { id, k: 3, m: '말문이 막혔다' }); gain(w, c, 15); c.tg = null; S.qT[id] = w.t + 20; w.say(f, pick(['그, 그건... 어디서 들었더라', '...변호사 부르겠습니다', '아니 그러니까, 그게...'])); w.note(c, `${f.n}: 범인만 알 수 있는 말을 했습니다. 사건 기록에서 범인으로 지목하세요.`, 'big'); } else { HOOK.rel?.(w, c, f, -8, '억지 의심을 받음'); end(TEMP[T].no[0]); } } }]); openTalk(w, c, f, s, o.slice(0, 6), 1); }; HOOK.rel?.(w, c, f, -1); ask(pick(TEMP[T].hi.wit));
+  guardInterview(c, f, q.i, false);
 };
-DONE.frisk = (w, c, id) => { const f = w.chars.get(id), q = suspectOf(w, id), S = q && sec(w, q.i); if (!S) return; const s = q.sp.find(s => s.id === id); for (const k of KIND[q.k][1].filter(k => k !== 'dirt').slice(0, 2)) s.f = { ...s.f, [k]: S.vals[id][k] }; upd(w, q); w.note(f, `경찰 ${c.n} 님이 신발과 지문을 확인했습니다.`, 'bad'); w.note(c, `${f.n} 확인을 마쳤습니다. 사건 기록에 적었습니다.`, 'good'); };
+DONE.frisk = (w, c, id) => { const f = w.chars.get(id), q = suspectOf(w, id), S = q && sec(w, q.i); if (!S || !atInterview(w, c, f)) return; const s = q.sp.find(s => s.id === id); for (const k of KIND[q.k][1].filter(k => k !== 'dirt').slice(0, 2)) s.f = { ...s.f, [k]: S.vals[id][k] }; upd(w, q); w.note(f, `경찰 ${c.n} 님이 신발과 지문을 확인했습니다.`, 'bad'); w.note(c, `${f.n} 확인을 마쳤습니다. 사건 기록에 적었습니다.`, 'good'); };
 ACT.accuse = (w, c, i, id) => { const q = get(w, num(i, 0, 1e9)), S = q && sec(w, q.i), s = q?.sp.find(s => s.id === id); if (!S || q.s || !s || !w.cop(c) || q.acc) return; if (!Object.keys(q.f).length) return w.note(c, '증거가 하나도 없으면 영장이 나오지 않습니다.', 'bad'); const f = w.chars.get(id); if (!f) return;
-  if (id === S.c) { q.acc = id; q.ab = c.id; q.u = r2(w.t + 260); s.x = 2; upd(w, q); w.crime(f, KIND[q.k][0], 240, 1, 2); f.wt = 240; w.all(`${caseName(q)} 범인이 밝혀졌습니다: ${f.n}`, 'big'); ping(w, c, 'win'); if (c._g) c._g.acc = 1; HOOK.news?.(w, `${q.n} 사건 범인은 ${f.n}`, 1); return; }
+  if (id === S.c) { q.acc = id; q.ab = c.id; q.u = r2(w.t + 260); s.x = 2; upd(w, q); chargeCase(w, f, q); f.wt = 240; w.all(`${caseName(q)} 범인이 밝혀졌습니다: ${f.n}`, 'big'); ping(w, c, 'win'); if (c._g) c._g.acc = 1; HOOK.news?.(w, `${q.n} 사건 범인은 ${f.n}`, 1); return; }
   s.x = 1; q.bad = (q.bad || 0) + 1; c.m = Math.max(0, c.m - 60); HOOK.rel?.(w, c, f, -22, '범인으로 몰렸음'); if (up(f) && f.bot) w.say(f, pick(['저 아니라고 했잖아요!', '사람 잘못 봤습니다', '고소할 겁니다!']), 'yell'); w.note(c, `${josa(f.n, '은')} 범인이 아닙니다. 사과하느라 $60 썼습니다.`, 'bad'); if (q.bad >= 2) { upd(w, q); close(w, q, 2); for (const p of w.chars.values()) if (!p.bot && w.cop(p)) w.note(p, `${q.n} 사건: 엉뚱한 사람을 두 번 지목해 수사가 끝났습니다.`, 'bad'); if (c._g) c._g.cold = 1; } else upd(w, q); };
 { const o = HOOK.jailed; HOOK.jailed = (w, c, by) => { o?.(w, c, by); const q = (w.cs || []).find(q => !q.s && q.acc === c.id); if (!q) return; const n = Object.keys(q.f).length, p = w.chars.get(q.ab); close(w, q, 1); for (const m of new Set([p, by])) if (m && !m.bot && w.cop(m)) { if (m === p && n >= 3) milestone(w, m, 'case'); const v = 60 + n * 15; m.m += v; ping(w, m, 'bigwin'); w.note(m, `${q.n} 사건 해결. 수당 ${money(v)}`, 'big'); gain(w, m, 30); track(w, m, 'case'); } const ow = q.p && w.chars.get(w.pr[q.p]?.o); if (ow?.bot && p) HOOK.rel?.(w, p, ow, 25, '도둑을 잡아 줌'); }; }
 
 // ---------- 봇 경찰의 수사. 사람 도둑이 남긴 흔적을 하나씩 찾는다 ----------
-BJOB.probe = (B, w, c) => { const q = get(w, B.pq), S = q && sec(w, q.i); if (!S || q.s || q.acc || c.wt > 0) { B.job = null; return; } if (B.path) return; const e = w.ents.get(B.pe); if (!e) { const n = S.ents.map(i => w.ents.get(i)).filter(Boolean).sort((a, b) => D2(a, c.x, c.z) - D2(b, c.x, c.z))[0]; if (!n) { B.job = null; return; } B.pe = n.id; B.pu = 0; if (!B.go(n.x, n.z, null, 0, { pick: 1 })) { const p = openAt(w, n.x, n.z, 4); if (!p || !B.go(p[0], p[1], null)) { S.ents = S.ents.filter(i => i !== n.id); w.kill(n); } } return; } if (D2(c, e.x, e.z) > 5) { if (!B.go(e.x, e.z, null)) { B.pu ||= w.t + 9; } else return; } if (!B.pu) { B.pu = w.t + rnd(8, 13); B.look = Math.atan2(-(e.x - c.x), -(e.z - c.z)); c.fl = 8; if (Math.random() < .6) w.say(c, pick([`${F[e.d.k][2]}이 있네`, '이거 봐라?', '사진 찍어 두자', '아직 따끈따끈한데'])); return; } if (w.t < B.pu) return; c.fl = 0; S.ents = S.ents.filter(i => i !== e.id); w.kill(e); B.pe = 0; learn(w, null, q, e.d.k); const f = w.chars.get(S.c); if (f && !f.bot) { w.note(f, `경찰이 ${josa(F[e.d.k][2], '을')} 찾았습니다. 증거 ${Object.keys(q.f).length}개`, 'bad'); } B.job = null; B.wait = 1; };
-{ const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || c.j !== 'police' || c.wt > 0) return 0; const q = openCases(w).find(q => !q.acc && sec(w, q.i)?.ents.length && w.t - sec(w, q.i).t > (sec(w, q.i).hm ? 35 : 120) && !(sec(w, q.i).bT > w.t)); if (!q || [...w.chars.values()].some(b => b.bot && b.ai?.job === 'probe' && b.ai.pq === q.i)) return 0; const hc = [...w.chars.values()].some(p => !p.bot && w.cop(p)); if (hc && !sec(w, q.i).hm) return 0; sec(w, q.i).bT = w.t + 12; B.job = 'probe'; B.pq = q.i; B.pe = 0; return 1; }; }
+const priority = w => w.gv.od?.u > w.t || w.ctr?.al && !w.ctr.dn || w.bkr?.al;
+function leaveProbe(B) {
+  B.job = B.path = B.on = null;
+  B.c.fl = B.pe = B.pu = 0;
+  B.wait = 1;
+}
+BJOB.probe = (B, w, c) => {
+  const q = get(w, B.pq), S = q && sec(w, q.i);
+  if (!S || q.s || q.acc || c.wt > 0 || !w.cop(c) || priority(w) || B.probeEnd <= w.t) return leaveProbe(B);
+  if (B.path) return;
+  let e = w.ents.get(B.pe);
+  if (!e || !S.ents.includes(e.id) || !atClue(w, c, e)) {
+    B.pu = 0;
+    const all = S.ents.map(i => w.ents.get(i)).filter(Boolean).sort((a, b) => w.dist(c, a) - w.dist(c, b));
+    e = all.find(item => atClue(w, c, item));
+    if (!e) {
+      B.probeTried ||= new Set();
+      for (const n of all) {
+        if (B.probeTried.has(n.id) || zone(c.z) !== zone(n.z)) continue;
+        B.probeTried.add(n.id);
+        const path = B.route(n.x, n.z, {});
+        if (!path?.length || path.some(p => p.ent) || w.dist(path.at(-1), n) > 2.5) continue;
+        B.pe = n.id;
+        return B.leg(n.x, n.z, null, 0, {}, path);
+      }
+      S.bT = w.t + 20;
+      return leaveProbe(B);
+    }
+    B.pe = e.id;
+  }
+  if (!B.pu) {
+    B.pu = w.t + rnd(8, 13);
+    B.face(e);
+    c.fl = 8;
+    if (Math.random() < .6) w.say(c, pick([`${F[e.d.k][2]}이 있네`, '이거 봐라?', '사진 찍어 두자', '아직 따끈따끈한데']));
+    return;
+  }
+  if (w.t < B.pu) return;
+  S.ents = S.ents.filter(i => i !== e.id);
+  w.kill(e);
+  learn(w, null, q, e.d.k);
+  const f = w.chars.get(S.c);
+  if (f && !f.bot) w.note(f, `경찰이 ${josa(F[e.d.k][2], '을')} 찾았습니다. 증거 ${Object.keys(q.f).length}개`, 'bad');
+  leaveProbe(B);
+};
+function probe(B, w, c, scene) {
+  if (c.bot !== 1 || c.j !== 'police' || c.wt > 0 || B.job || B.foe || B.raidP || B.response || B.trail || zone(c.z) || priority(w)) return 0;
+  const cases = openCases(w);
+  if (!cases.length) return 0;
+  const cops = [...w.chars.values()].filter(b => w.cop(b));
+  const hc = cops.some(p => !p.bot);
+  const heat = q => street(w, blockAt(q.x, q.z)).heat;
+  const q = cases.sort((a, b) => heat(b) - heat(a)).find(q => {
+    const S = sec(w, q.i);
+    return !q.acc && S?.ents.length && !(S.bT > w.t) && (!scene || w.dist(scene, q) < 12) && (!hc || S.hm) &&
+      w.t - S.t > (S.hm ? 35 : 120) && !cops.some(b => b.bot && b.ai?.job === 'probe' && b.ai.pq === q.i);
+  });
+  if (!q) return 0;
+  sec(w, q.i).bT = w.t + 12;
+  B.job = 'probe';
+  B.pq = q.i;
+  B.pe = B.pu = 0;
+  B.probeTried = new Set();
+  B.probeEnd = w.t + 55;
+  return 1;
+}
+HOOK.probeNear = (B, scene) => probe(B, B.w, B.c, scene);
+{ const o = HOOK.plan; HOOK.plan = (B, w, c) => o?.(B, w, c) || probe(B, w, c); }
 
 // ---------- 매 틱 ----------
 const FAKE = { shoot: () => { const a = pick(AREAS); return { n: a.n, x: a.x ?? (a.r ? (a.r[0] + a.r[2]) / 2 : 0), z: a.z ?? (a.r ? (a.r[1] + a.r[3]) / 2 : 0) }; } };
@@ -83,7 +171,7 @@ export function anyCase(w, want) { // 사건이 없으면 동네 어딘가에서
 }
 { const o = HOOK.tick; HOOK.tick = (w, dt) => { o(w, dt); if ((w._csT = (w._csT || 0) - dt) > 0) return; w._csT = 1; w.cs ||= []; const hc = [...w.chars.values()].some(c => !c.bot && w.cop(c));
   for (const q of [...w.cs]) { const S = sec(w, q.i); if (!S) { w.cs = w.cs.filter(v => v !== q); continue; } if (q.s) { if (w.t > q.u) { w.cs = w.cs.filter(v => v.i !== q.i); delete w._cs[q.i]; } continue; } const f = w.chars.get(S.c); if (!f || w.t > q.u) { close(w, q, f && Object.keys(q.f).length > 3 && f.bot ? 1 : 2); if (S.hm && f) w.note(f, `${q.n} 수사가 흐지부지 끝났습니다.`, 'good'); continue; }
-    if (S.hm && !q.acc) { const n = Object.keys(q.f).length; if (n >= 3 || S.seen && n >= 2) { q.acc = f.id; q.ab = 0; q.u = r2(w.t + 200); upd(w, q); w.crime(f, KIND[q.k][0], 240, 1, 2); w.all(`${caseName(q)} 범인이 밝혀졌습니다: ${f.n}`, 'bad'); w.note(f, `증거 ${n}개로 들통났습니다: ${Object.keys(q.f).map(k => F[k][2]).join(', ')}`, 'bad'); } else if (!S.ents.length && n < 3) { close(w, q, 2); w.note(f, '경찰이 증거가 모자라 수사를 접었습니다.', 'good'); } } else if (!hc && !S.hm && w.t - S.t > 200) { close(w, q, 1); HOOK.news?.(w, `${caseName(q)} 범인 ${f.n} 붙잡혀`); } }
+    if (S.hm && !q.acc) { const n = Object.keys(q.f).length; if (n >= 3 || S.seen && n >= 2) { q.acc = f.id; q.ab = 0; q.u = r2(w.t + 200); upd(w, q); chargeCase(w, f, q); w.all(`${caseName(q)} 범인이 밝혀졌습니다: ${f.n}`, 'bad'); w.note(f, `증거 ${n}개로 들통났습니다: ${Object.keys(q.f).map(k => F[k][2]).join(', ')}`, 'bad'); } else if (!S.ents.length && n < 3) { close(w, q, 2); w.note(f, '경찰이 증거가 모자라 수사를 접었습니다.', 'good'); } } else if (!hc && !S.hm && w.t - S.t > 200) { close(w, q, 1); HOOK.news?.(w, `${caseName(q)} 범인 ${f.n} 붙잡혀`); } }
   if (hc && w.t > (w._cN || 0) && openCases(w).length < 2) { w._cN = w.t + rnd(110, 170); anyCase(w); } }; }
 
 // ---------- 사건 수사 ----------  J 일감이 아니라 현장 흔적을 살피거나 사건 기록(0)에서 맡으면 시작한다
