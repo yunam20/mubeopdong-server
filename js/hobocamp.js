@@ -92,7 +92,10 @@ BJOB.hcrew = (B, w, c, q) => {
   if (w.t > o.u - 9 && !o.bk) { o.bk = 1; if (K) B.go(K.x + rnd(-1.6, 1.6), K.z + rnd(-1.6, 1.6), () => { }, 1); return 1; } if (o.bk) return 1; if (B._w > w.t) return 1; const p = pick(POI.filter(p => { const d = D(c, p[0], p[1]); return d > 5 && d < 34; })) || POI[0]; if (!B.go(p[0] + rnd(-1, 1), p[1] + rnd(-1, 1), () => { B._w = w.t + rnd(2.5, 5); c.em = o.k === 'get' ? 'sit' : ''; }, o.k === 'get' ? 1 : 0)) B._w = w.t + 1; return 1;
 };
 { const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || c.zb || !bum(c) || c.wt > 0) return 0; // 봇 노숙자도 명당에 앉는다
-  if (c.bgs) leave(w, c); if (Math.random() > .42) return 0; const L = SPOT.map((s, i) => i).filter(i => !sitting(w, i).length && D(c, SPOT[i].x, SPOT[i].z) < 70), F = Math.random() < .25 && fires(w).filter(e => D(c, e.x, e.z) < 60)[0]; if (F) return B.go(F.x + rnd(-1.4, 1.4), F.z + rnd(-1.4, 1.4), () => { B.face(F); c.em = 'sit'; B.wait = rnd(18, 34); }) ? 1 : 0; if (!L.length) return 0; const i = pick(L), S = SPOT[i], [fx, fz] = fwd(S.yw);
+  const last = c.bgs?.s;
+  if (c.bgs) leave(w, c);
+  if (c.hu < 40 || Math.random() > .42) return 0;
+  const L = SPOT.map((s, i) => i).filter(i => i !== last && !sitting(w, i).length && D(c, SPOT[i].x, SPOT[i].z) < 70), F = Math.random() < .25 && fires(w).filter(e => D(c, e.x, e.z) < 60)[0]; if (F) return B.go(F.x + rnd(-1.4, 1.4), F.z + rnd(-1.4, 1.4), () => { B.face(F); c.em = 'sit'; B.wait = rnd(18, 34); }) ? 1 : 0; if (!L.length) return 0; const i = pick(L), S = SPOT[i], [fx, fz] = fwd(S.yw);
   return B.go(S.x + fx * .5, S.z + fz * .5, () => { if (sitting(w, i).length || c.wt > 0) return; ACT.hsit(w, c); if (c.bgs) { H(c).t = pick(SIGNS); B.look = S.yw; B.wait = rnd(35, 70); } }) ? 1 : 0; }; }
 
 const ord = (w, K, b, k, x) => { const O = ORDER[k], g = G(w); g.od[b.id] = { k, u: r2(w.t + O.t), x: r2(K.x), z: r2(K.z), ...x }; setMood(w, b.id, -7); if (b.bgs) leave(w, b); b.em = ''; if (b.ai) { b.ai.path = null; b.ai.wait = 0; if (b.bot === 1) b.ai.job = 'hcrew'; } w.say(b, pick(O.go)); };

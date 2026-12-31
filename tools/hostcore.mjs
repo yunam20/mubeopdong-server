@@ -87,7 +87,7 @@ export class Host {
     s.timers = [];
     for (const c of s.ch) {
       for (const k of CUSTODY) delete c[k];
-      delete c._hb; delete c._ls; delete c._kt; delete c._rescueLeft; delete c._rgo;
+      delete c.diary; delete c._hb; delete c._ls; delete c._kt; delete c._rescueLeft; delete c._rgo;
       if (c.bot) { delete c.am; delete c.inv; delete c.hu; delete c.m; }
     }
     return s;

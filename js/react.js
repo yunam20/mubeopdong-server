@@ -5,6 +5,7 @@ import { BJOB, Brain } from './ai.js';
 import { openAt } from './play4.js';
 import { ping, sys } from './play3.js';
 import { DEAL, ask } from './deal.js';
+import { local } from './locals.js';
 import { idle } from './gang.js';
 import { inView } from './gigs.js';
 import { mad } from './tyrant.js';
@@ -12,7 +13,7 @@ import { mad } from './tyrant.js';
 const BLADE = new Set(['machete', 'hatchet', 'dagger', 'katana', 'estoc', 'hammer', 'mace', 'saber', 'beam', 'crowbar']);
 export const danger = k => { const g = Object.hasOwn(WEAPONS, k) && WEAPONS[k]; return !!g && !g.toy && !g.use && (!!g.gun || !!g.pj || BLADE.has(k)); };
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), up = c => c.ko <= 0 && !(c.ja > 0), person = c => !c.bot && up(c) && !c.pf && !c.hin && !c.brd && !c.zb && !(c.gh > 0);
-const SOFT = new Set(['come', 'watch', 'loot', 'grab', 'visit', 'wait', 'rrun', 'pgo', 'pduck', 'phand', 'plook', 'psee', 'nook']), MINE = new Set(['grab', 'call', 'rhands', 'rstare', 'rwarn', 'rrun', 'pgo', 'pduck', 'phand', 'plook', 'pgrd', 'psee', 'pfix', 'nook']);
+const SOFT = new Set(['guide', 'tend', 'come', 'watch', 'loot', 'grab', 'visit', 'wait', 'rrun', 'pgo', 'pduck', 'phand', 'plook', 'psee', 'nook']), MINE = new Set(['guide', 'tend', 'grab', 'call', 'rhands', 'rstare', 'rwarn', 'rrun', 'pgo', 'pduck', 'phand', 'plook', 'pgrd', 'psee', 'pfix', 'nook']);
 export const able = b => b.bot === 1 && b.ai?.c === b && up(b) && !b.pf && !b.zb && !b.tmp && !b.hir && !b.hdb && !b.pg && !b.vh && !b.rd && !b.ai.foe && !b.ai.raidP && !b.sg && !b.ai.own && !(b.wt > 0) && b.em !== 'lie' && (!b.ai.job || SOFT.has(b.ai.job));
 export const mate = (w, b, p) => !!(b.gg && b.gg === p.gg) || b.hir?.[0] === p.id || (HOOK.trust?.(w, p, b) || 0) > 70; export const set = (B, j, x) => { B.path = null; B.on = null; B.job = j; B.wait = 0; B.c.st = null; B.c.em = ''; Object.assign(B, x); }, done = (B, t = 1) => { B.job = null; B.wait = t; B.c.em = ''; };
 const talk = (w, b, L, ch) => { if (w.t - (w._rtT ?? -9) < .9) return; w._rtT = w.t; w.say(b, pick(L), ch); };
@@ -22,6 +23,7 @@ export function away(w, B, p, d = 13) { // 그 사람에게서 먼 쪽으로, �
 }
 
 // ---------- 떨어진 돈 줍기 ----------  사람이 방금 떨군 돈은 잠깐 기다려 준다
+HOOK.retreat = (w, B, p) => zone(p.z) === zone(B.c.z) && away(w, B, p, 16 - local(B.c).nerve);
 const GREED = { hobo: 13, hoboking: 12, thief: 13, addict: 9, pirate: 10, gangster: 9, gnome: 10, citizen: 8, miner: 8, cook: 6, gundealer: 6, medic: 6, boxer: 7, ninja: 7, hitman: 6, scient: 6, mobboss: 5, mayor: 5, police: 9, chief: 7, guard: 6 };
 function coins(w) {
   let L = null; for (const e of w.ents.values()) {
@@ -113,7 +115,7 @@ function scare(w, b, p) {
   const B = b.ai; if (B.job === 'call' && !mate(w, b, p) && !w.cop(b)) { hang(w, B, 1); b._rx = 0; } if (b._rx > w.t || !able(b) || mate(w, b, p)) return; b._rx = w.t + rnd(12, 18); if (w.cop(b)) return warn(w, b, p); const gun = !BLADE.has(p.w);
   if (w.cop(p)) { talk(w, b, ['왜, 왜요?', '저 아니에요!', '쏘지 마세요!']); return set(B, 'rhands', { rp: p.id, ru: w.t + 12 }); }
   if (GJ(b.j) || Math.random() < (TOUGH[b.j] || 0)) { const k = armOf(w, b); if (k) { b.w = k; talk(w, b, GJ(b.j) ? ['해보자 이거지?', '쏴 봐. 쏴 보라고', '너 여기 어딘지 알아?'] : ['그거 내려놔', '나도 있거든', '먼저 쏘면 후회할걸'], 'yell'); return set(B, 'rstare', { rp: p.id, ru: w.t + 1.5 }); } }
-  const r = b.id * 7 % 10; talk(w, b, gun ? YELP : YELPB, 'yell'); if (r > 6) return set(B, 'rhands', { rp: p.id, ru: w.t + 12 }); set(B, 'rrun', { rp: p.id, rc: r > 2 && TEL.has(b.j) ? 1 : 0, ru: w.t + 7 }); if (!away(w, B, p)) set(B, 'rhands', { rp: p.id, ru: w.t + 6 });
+  const p0 = local(b), r = p0.index < 0 ? b.id * 7 % 10 : 9 - p0.nerve * 2 + p0.index % 3 - 1; talk(w, b, gun ? YELP : YELPB, 'yell'); if (r > 6) return set(B, 'rhands', { rp: p.id, ru: w.t + 12 }); set(B, 'rrun', { rp: p.id, rc: r > 2 && TEL.has(b.j) ? 1 : 0, ru: w.t + 7 }); if (!away(w, B, p)) set(B, 'rhands', { rp: p.id, ru: w.t + 6 });
 }
 BJOB.rhands = (B, w, c) => { const p = w.chars.get(B.rp); if (!p || !up(p) || w.t > B.ru || w.t - (c._am?.t ?? -9) > 1.2) { c.em = ''; if (p && up(p) && !w.cop(p)) { set(B, 'rrun', { rp: p.id, rc: TEL.has(c.j) && Math.random() < .6 ? 1 : 0, ru: w.t + 7 }); if (away(w, B, p)) return; } return done(B); } c.em = 'hands'; B.face(p); };
 BJOB.rrun = (B, w, c) => { if (B.path && w.t < B.ru) return; const p = w.chars.get(B.rp); done(B, 2); if (B.rc && p && up(p) && !HOOK.defending?.(w, p) && !(p.wt > 0) && !w.gov(p) && D(p, c) < 45) call(w, c, p, '무기 위협', 60, 1); };

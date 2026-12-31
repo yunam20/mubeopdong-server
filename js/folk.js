@@ -2,6 +2,8 @@
 // 봇 수는 늘리지 않는다. 다른 규칙(HOOK.plan)이 먼저 고르고, 남은 때에만 여기서 고른다. 새 자리는 사람이 적은 동네부터 채운다
 import { zone, BUILDINGS, AREAS, GANGS, BOTS } from './data.js';
 import { HOOK, rnd, pick } from './sim.js';
+import { local } from './locals.js';
+import { preference, remember } from './company.js';
 import { COVER, shelter } from './weather.js';
 import { crowdAt, sitDown, want } from './nook.js';
 const Q = Math.PI / 2, P = Math.PI, hour = w => HOOK.hour ? HOOK.hour(w) : w.ck ?? 12;
@@ -57,26 +59,64 @@ export function site(w, c, far = 0) {
   const h = hour(w), rain = w.wx === 'rain', L = [], man = [...w.chars.values()].filter(o => !o.bot && !o.zb && o !== c && !zone(o.z)); let sum = 0; const own = HOMEA[c.n], turf = GANGS[c.gg]?.z;
   for (const s of SITES) {
     const d = DO[s.k]; if (!on(d, h) || rain && !s.in || s.k === 'sweep' && !CLEAN.has(c.j) || s === c.ai?.fkL) continue; let v = d.w, n = 0; for (const o of w.chars.values()) if (o !== c && !zone(o.z)) { const q = o.ai?.fk && o.ai.fkU > w.t ? o.ai.fk : o; if (Math.abs(q.x - s.x) < 20 && Math.abs(q.z - s.z) < 20) n++; }
-    v /= s.k === 'chess' || s.k === 'line' ? 1 + n * .4 : 1 + n * n * .5; if (!far) v *= .3 + .7 * Math.exp(-Math.hypot(s.x - c.x, s.z - c.z) / 80); if (man.some(o => { const q = Math.hypot(o.x - s.x, o.z - s.z); return q > 5 && q < 50; })) v *= 3.4; if (own && s.a === own) v *= 4; if (turf) v *= turf.includes(s.a) ? 3 : .7; if (HOOK.tense?.(w, s.x, s.z, 14, 25) || taken(w, s, c)) continue; L.push([s, v]); sum += v;
+    v *= preference(w, c, s, n); v /= s.k === 'chess' || s.k === 'line' ? 1 + n * .4 : 1 + n * n * .5; if (!far) v *= .3 + .7 * Math.exp(-Math.hypot(s.x - c.x, s.z - c.z) / 80); if (man.some(o => { const q = Math.hypot(o.x - s.x, o.z - s.z); return q > 5 && q < 50; })) v *= 3.4; if (own && s.a === own) v *= 4; if (turf) v *= turf.includes(s.a) ? 3 : .7; if (HOOK.tense?.(w, s.x, s.z, 14, 25) || taken(w, s, c)) continue; L.push([s, v]); sum += v;
   }
   let r = Math.random() * sum; for (const [s, v] of L) if ((r -= v) <= 0) return s; return null;
 }
-function arrive(B, w, c, s) {
-  if (taken(w, s, c) || s.h && w.seatBusy(c, s.x, s.h, s.z)) { B.fk = null; B.wait = .6; return; } const d = DO[s.k]; B.look = s.f + (s.h || s.em === 'sweep' ? 0 : rnd(-.2, .2)); B.wait = rnd(...d.t) * 1.4; B.fkU = w.t + B.wait + 3; if (s.h) c.st = [s.x, s.h, s.z, s.f]; c.em = s.em; if (s.em === 'eat') c.hu = Math.min(100, c.hu + 30);
-  if (d.s.length && Math.random() < .3) w.later(rnd(3, 12), () => { if (B.fk === s && !B.path && !B.job && c.ko <= 0 && !(c.wt > 0)) w.say(c, pick(d.s)); });
+function arrive(B, w, c, s, date = false) {
+  if (taken(w, s, c) || s.h && w.seatBusy(c, s.x, s.h, s.z)) { B.fk = null; B.wait = .6; return; } const d = DO[s.k], at = Math.floor(w.t), p = local(c);
+  remember(c, { last: s.k, prev: c.diary?.last, at, ...(date && { date: at }), ...([p.like, p.next].includes(s.k) && { outing: at }) });
+  B.look = s.f + (s.h || s.em === 'sweep' ? 0 : rnd(-.2, .2)); B.wait = date ? rnd(55, 76) : rnd(...d.t) * (s.k === p.like ? 1.62 : 1.32); B.fkU = w.t + B.wait + 3; if (s.h) c.st = [s.x, s.h, s.z, s.f]; c.em = s.em; if (s.em === 'eat') c.hu = Math.min(100, c.hu + 30);
+  if (d.s.length && Math.random() < .3) w.later(rnd(3, 12), () => { if (B.fk === s && !B.company && !c._reply && !B.path && !B.job && c.ko <= 0 && !(c.wt > 0)) w.say(c, pick(d.s)); });
 }
-export function stroll(B, w, c) { for (let k = 0; k < 2; k++) { const s = site(w, c); if (!s) return 0; if (!B.go(s.gx, s.gz, () => arrive(B, w, c, s), 0)) continue; B.fk = B.fkL = s; B.fkU = w.t + 110; return 1; } return 0; }
+const dates = new Map();
+const close = (s, x, z) => (s.x - x) ** 2 + (s.z - z) ** 2;
+export function meeting(w, c) {
+  const p = local(c), d = p.date;
+  if (!d || w.t - (c.diary?.date ?? -999) < 600 || w.wx === 'rain' || w.laws.curfew || zone(c.z)) return;
+  const [k, h, x, z] = d;
+  if ((hour(w) - h + 24) % 24 > 2.2 || ![...w.chars.values()].some(o => o.bot === 1 && o.n === p.friend)) return;
+  if (!dates.has(d)) {
+    const both = SITES.filter(s => s.k === k && close(s, x, z) < 18).sort((a, b) => close(a, x, z) - close(b, x, z));
+    const a = both[0], b = a && both.find(t => t !== a && close(t, a.x, a.z) < 13);
+    dates.set(d, [a, b]);
+  }
+  const s = dates.get(d)[p.lead ? 0 : 1], danger = c.ai?.worry;
+  if (!s || taken(w, s, c) || danger?.until > w.t && close(s, danger.x, danger.z) < 324 || HOOK.tense?.(w, s.x, s.z, 14, 30)) return;
+  return s;
+}
+
+function setOut(B, w, c, s, date = false) {
+  const ok = B.go(s.gx, s.gz, () => arrive(B, w, c, s, date), 0);
+  if (ok) {
+    B.fk = B.fkL = s;
+    B.fkU = w.t + 135;
+    B.date = date ? s : null;
+  }
+  return ok;
+}
+
+export function stroll(B, w, c) {
+  for (let k = 0; k < 2; k++) {
+    const s = site(w, c);
+    if (!s) return 0;
+    if (setOut(B, w, c, s)) return 1;
+  }
+  return 0;
+}
 const dry = c => COVER.some(p => Math.abs(p[0] - c.x) < 1.6 && Math.abs(p[1] - c.z) < 1.6);
 { const o = HOOK.plan; HOOK.plan = (B, w, c) => {
-  B.fk = null; if (w.wx === 'rain' && c.bot === 1 && LIKES[c.j] && !/^(hobo|hoboking|guard)$/.test(c.j) && !(c.wt > 0) && !c.hir && !zone(c.z) && dry(c) && shelter(B, w, c) && Math.random() < .8) { B.wait = rnd(10, 24); return 1; }
+  B.date = B.fk = null; if (w.wx === 'rain' && c.bot === 1 && LIKES[c.j] && !/^(hobo|hoboking|guard)$/.test(c.j) && !(c.wt > 0) && !c.hir && !zone(c.z) && dry(c) && shelter(B, w, c) && Math.random() < .8) { B.wait = rnd(10, 24); return 1; }
   if (o?.(B, w, c)) return 1; const p = c.bot === 1 && !(c.wt > 0) && !c.zb && !c.tmp && !c.hir && !zone(c.z) && c.hu > 40 && LIKES[c.j]; if (!p) return 0;
+  const s = meeting(w, c);
+  if (s && setOut(B, w, c, s, true)) return 1;
   if (Math.random() >= p) return 0; if (c.j !== 'miner' && Math.random() < .3) { const s = B.stall(); if (s) { B.shop(s); return 1; } } // 사람이 연 가게에 물건을 사러 가는 일은 그대로 둔다
   return stroll(B, w, c);
 }; }
 // 딱히 갈 곳 없이 걷는 사람도 반쯤은 광장 둘레 대신 뜸한 길목을 지난다(ai.js 의 roam)
 HOOK.amble = (w, c) => { if (!c.bot || c.zb || w.laws.curfew || Math.random() > .6) return null; const s = site(w, c); return s && [s.gx, s.gz]; };
 // 플레이어가 걷는 거리가 비어 있으면, 가까이에서 쉬거나 거닐던 봇 하나가 그 앞쪽 자리로 옮긴다. 여기서 보낸 봇(fk)만 부르므로 일하거나 장사하거나 싸우는 봇은 그대로다. 따라다니지 않고 그 자리에서 제 할 일을 한다
-const free = (w, c) => { const B = c.ai; return c.bot === 1 && B?.fk && B.fkU > w.t && !B.job && !B.foe && !B.raidP && !c.hir && !(c.wt > 0) && !(c.ko > 0) && !(c.ja > 0) && !c.pf && !c.tk && !(c._tkT > w.t) && !(c._fkN > w.t) && !zone(c.z); };
+const free = (w, c) => { const B = c.ai; return c.bot === 1 && B?.fk && !B.date && !B.company && !B.escort && !c._reply && B.fkU > w.t && !B.job && !B.foe && !B.raidP && !c.hir && !(c.wt > 0) && !(c.ko > 0) && !(c.ja > 0) && !c.pf && !c.tk && !(c._tkT > w.t) && !(c._fkN > w.t) && !zone(c.z); };
 function plaza(w) {
   const goal = want(w);
   if (goal < 5 || w.wx === 'rain' || crowdAt(w, true) >= goal) return;

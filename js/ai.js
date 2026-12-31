@@ -1,9 +1,11 @@
 // AI 주민. 진짜 서버처럼 떠들고, 장사하고, 털고, 쫓긴다.
 import { WALKON, DEN, PROPS, PROP, SPOTS, WEAPONS, ENTS, WARE, LINES, ADS, BOTS, SHIRTS, DANCE, SILLY_LAWS, LAWS, JOBS, ORES, PIT, landAt, ugz, zone, mnz, moonY, canUse } from './data.js';
+import { local } from './locals.js';
+import { observe, engaged, release } from './company.js';
 import { patrolArea } from './reputation.js';
 import { doors, doorCol, staticsAt, findPath, near, clearWalk, cutBy, cell } from './world.js'; import { footY } from './shipdata.js';
-import { ACT, HOOK, stars, World, rnd, pick, fresh, EYE, propAt, inRect, dims, giveWare, inside, doorInUse } from './sim.js';
-import { bag, mine, usePort } from './play.js'; import { brawl } from './brawl.js';
+import { ACT, HOOK, stars, World, rnd, pick, fresh, inView, EYE, propAt, inRect, dims, giveWare, inside, doorInUse } from './sim.js';
+import { bag, mine, usePort } from './play.js'; import { brawl, looking, lostSight, aligned, clearAim } from './brawl.js';
 import { followPort, startPatrol, patrol } from './patrol.js';
 import './play2.js'; import { MORE, HURT } from './talk.js'; for (const k in MORE) LINES[k] = [...(LINES[k] || []), ...MORE[k]];
 import { gain } from './play3.js';
@@ -19,8 +21,8 @@ const Q = Math.PI / 2;
 export const BJOB = { patrol }; // 다른 파일에서 얹는 할 일: 갱단 싸움, 경호, 강도
 export const hotB = B => !!(B.foe || B.al > B.w.t || B.raidP || B.job === 'rstare' || B.job === 'rwarn' || B.job === 'pgrd' || B.job === 'raid' || B.c.hunt); // 지금 싸우거나 겨누는 중. 화면은 이때만 총을 올려 든다
 export class Brain {
-  constructor(w, c) { this.w = w; this.c = c; this.pace = 1.36 + (c.id * 37 % 25) / 100; this.reset(); this.sayT = rnd(4, 40); this.adT = rnd(10, 90); }
-  reset() { this.path = null; this.pi = 0; this.goal = null; this.on = null; this.wait = rnd(.5, 3); this.foe = 0; this.foeT = 0; this.run = 0; this.raidP = null; this.blocked = this.opt = null; this.job = null; this.stuck = 0; this.sE = 0; this.sx = this.c.x; this.sz = this.c.z; this.soft = 0; this.halt = 0; this.trail = null; this.ugPatrol = null; this.cid = 0; this.nud = 0; this.nook = null; this.look = null; this.tk = rnd(.2); }
+  constructor(w, c) { this.w = w; this.c = c; this.pace = local(c).index < 0 ? 1.36 + (c.id * 37 % 25) / 100 : local(c).pace; this.reset(); this.sayT = rnd(4, 40); this.adT = rnd(10, 90); }
+  reset() { this.turn = (this.turn || 0) + 1; release(this); HOOK.dropErrand?.(this); this.date = this.fk = this.nk = this.chatStart = this.chatEnd = this.walkUntil = null; this.lastFoe = this.bw = this.escort = this.worry = this.sights = null; this.path = null; this.pi = 0; this.goal = null; this.on = null; this.wait = rnd(.5, 3); this.foe = 0; this.foeT = 0; this.run = 0; this.raidP = null; this.blocked = this.opt = null; this.job = null; this.stuck = 0; this.sE = 0; this.sx = this.c.x; this.sz = this.c.z; this.soft = 0; this.halt = 0; this.trail = null; this.ugPatrol = null; this.cid = 0; this.nud = 0; this.nook = null; this.look = null; this.tk = rnd(.2); }
   go(x, z, on, run = 0, opt) { // 지상과 지하 사이는 맨홀로
     const { w, c } = this, from = zone(c.z), to = zone(z);
     if (to === from) return this.leg(x, z, on, run, opt);
@@ -47,14 +49,19 @@ export class Brain {
       return e.k === 'kdoor' && c.inv.crack ? 6 : 14;
     };
     w.cols();
-    return findPath(c.x, c.z, x, z, w.dyn, { door, ent, near: !opt.breach, av: this.av?.u > w.t ? this.av.m : null });
+    return findPath(c.x, c.z, x, z, w.dyn, { door, ent, near: !opt.breach || !!opt.target, av: this.av?.u > w.t ? this.av.m : null });
   }
   leg(x, z, on, run = 0, opt = {}, route) {
     const { w, c } = this;
     const p = route || this.route(x, z, opt);
-    if (!p) { this.path = null; this.lost = (this.lost || 0) + 1; HOOK.lost?.(this, w, c); return false; } this.lost = 0; const l = p[p.length - 1]; if (!opt.breach && !l.ent && Math.hypot(x - l.x, z - l.z) < 1.1 && clearWalk(l.x, l.z, x, z, w.dyn)) { if (l.door < 0 && p.length > 1 && clearWalk(p[p.length - 2].x, p[p.length - 2].z, x, z, w.dyn)) p.pop(); p.push({ x, z, door: -1, ent: 0 }); } // 칸 가운데가 아니라 가려던 자리에 선다
-    let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); this.jog = !run && this.job && L > 26 ? 1 : 0; // 일이 있어 멀리 갈 때는 뛴다
-    this.path = p; this.pi = Math.min(1, p.length - 1); if (this.pi && p[1].door < 0 && !p[1].ent && Math.hypot(p[0].x - c.x, p[0].z - c.z) > .12 && !clearWalk(c.x, c.z, p[1].x, p[1].z, w.dyn)) this.pi = 0; this._v = w.dyn.v; this.on = on || null; this.run = run; this.opt = opt; this.nook = null; c.st = null; if (c.em) c.em = ''; return true;
+    if (!p) { this.path = null; this.lost = (this.lost || 0) + 1; HOOK.lost?.(this, w, c); return !!this.path; } this.lost = 0; const l = p[p.length - 1]; if (!opt.breach && !l.ent && Math.hypot(x - l.x, z - l.z) < 1.1 && clearWalk(l.x, l.z, x, z, w.dyn)) { if (l.door < 0 && p.length > 1 && clearWalk(p[p.length - 2].x, p[p.length - 2].z, x, z, w.dyn)) p.pop(); p.push({ x, z, door: -1, ent: 0 }); } // 칸 가운데가 아니라 가려던 자리에 선다
+    let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); this.jog = !run && this.job && this.job !== 'guide' && L > 26 ? 1 : 0; // 일이 있어 멀리 갈 때는 뛴다
+    release(this); this.path = p; this.pi = Math.min(1, p.length - 1); if (this.pi && p[1].door < 0 && !p[1].ent && Math.hypot(p[0].x - c.x, p[0].z - c.z) > .12 && !clearWalk(c.x, c.z, p[1].x, p[1].z, w.dyn)) this.pi = 0;
+    if (!this.pi && !p[0].ent) {
+      const e = w.ents.get(cutBy(w.dyn, c.x, c.z, p[0].x, p[0].z, .2)?.ent);
+      if (e?.k === 'kdoor' && (e.o === c.id || HOOK.gkd?.(w, c, e))) p[0].ent = e.id;
+    }
+    this._v = w.dyn.v; this.on = on || null; this.run = run; this.opt = opt; this.nook = null; c.st = null; if (c.em) c.em = ''; return true;
   }
   re() { // 가던 길이 막혔다: 같은 곳으로 다른 길을 찾는다
     const { w } = this, e = this.path[this.path.length - 1], { on, run, opt, job } = this; this.path = null; if (this.leg(e.x, e.z, on, run, opt)) return true; this.on = null; if (job === 'come' || job === 'watch' || job === 'flee') this.job = null; this.wait = Math.max(this.wait, .6); void w; return false;
@@ -74,14 +81,14 @@ export class Brain {
     const t = pr.find(e => e.d.c > 20) || pr[0]; if (!t || w.t > this.raidP.u) return this.flee();
     if (!this.go(t.x, t.z, () => { if (this.w.ents.get(t.id)?.d.c > 0) { ACT.take(w, c, t.id); w.say(c, pick(['감사합니다~', '잘 먹겠습니다', 'ㅋㅋㅋㅋㅋ', '이게 다 얼마야']), 'say'); this.wait = 1; this.raidP.got = 1; if (pr.filter(e => e.d.c > 20).length) return this.raidGo(); } this.flee(); }, 1, { pick: 1, breach: 1 })) this.flee();
   }
-  flee() { if (this.c.j === 'addict') { this.job = null; return void this.hunt(); } const c = this.c, rp = this.raidP?.pid || c.sg?.p; const L = [[-1.5, 24], [20, 28.4], [-22, 11], [24, -10], [-14.6, 2.3], [-46, 6], [44, 2]]; this.raidP = null; this.job = 'flee'; const far = rp ? L.filter(h => { const r = PROP[rp].r; return Math.hypot(Math.max(r[0] - h[0], 0, h[0] - r[2]), Math.max(r[1] - h[1], 0, h[1] - r[3])) > 22; }).sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.z) - Math.hypot(b[0] - c.x, b[1] - c.z)).slice(0, 3) : [], h = pick(far.length ? far : L); this.go(h[0], h[1], () => { this.job = null; this.wait = 8; if (c.loot) c.loot = 0; if (c.wt <= 0) c.w = 'hand'; }, 1, rp ? { pick: 1, breach: 1 } : undefined) || (this.job = null); }
+  flee(from) { if (this.c.j === 'addict') { this.job = null; return void this.hunt(); } const c = this.c, rp = this.raidP?.pid || c.sg?.p; const L = [[-1.5, 24], [20, 28.4], [-22, 11], [24, -10], [-14.6, 2.3], [-46, 6], [44, 2]]; this.raidP = null; this.job = 'flee'; if (from && !rp && HOOK.retreat?.(this.w, this, from)) return; const far = rp ? L.filter(h => { const r = PROP[rp].r; return Math.hypot(Math.max(r[0] - h[0], 0, h[0] - r[2]), Math.max(r[1] - h[1], 0, h[1] - r[3])) > 22; }).sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.z) - Math.hypot(b[0] - c.x, b[1] - c.z)).slice(0, 3) : [], h = pick(far.length ? far : L); this.go(h[0], h[1], () => { this.job = null; this.wait = 8; if (c.loot) c.loot = 0; if (c.wt <= 0) c.w = 'hand'; }, 1, rp ? { pick: 1, breach: 1 } : undefined) || (this.job = null); }
   watchPit() { const s = pick(SEATS); this.job = 'watch'; if (!this.go(s[0] + rnd(-.5, .5), s[1] + rnd(-.3, .3), () => { this.face({ x: -8, z: 74 }); this.wait = 2; }, 1)) this.job = null; }
   loot(e) { this.job = 'loot'; this.lt = e.id; this.wait = 0; const a = rnd(6.3); if (!this.go(e.x + Math.sin(a) * 1.3, e.z + Math.cos(a) * 1.3, () => { if (this.w.ents.has(e.id)) { this.face(e); ACT.open(this.w, this.c, e.id); this.wait = 9; } this.job = null; }, 1)) this.job = null; }
   scared(by) { if (this.c.wt > 0 && this.job !== 'flee' && Math.random() < .5) this.flee(); }
   hitBy(a) {
     const { w, c } = this; if (c.pf) return; if (this.one > w.t) return HOOK.shoo(w, c, a); if (w.t - (c.huS ?? -9) > 9 && Math.random() < .4) { c.huS = w.t; w.say(c, fresh(w, HURT)); } if (w.cop(c) && w.cop(a)) return; const armed = Object.keys(c.inv).find(k => WEAPONS[k]?.gun && c.am[k] > 0 && canUse(c.j, k));
-    if (w.cop(a) && !['gangster', 'mobboss'].includes(c.j)) { this.flee(); return; }
-    if (armed || c.inv.baton || Math.random() < .55) { this.foe = a.id; this.foeT = w.t + 12; if (armed) c.w = armed; else if (c.inv.baton) c.w = 'baton'; else c.w = 'hand'; } else if (this.job !== 'raid') this.flee();
+    if (w.cop(a) && !['gangster', 'mobboss'].includes(c.j)) { this.flee(a); return; }
+    if (armed || c.inv.baton || Math.random() < .17 + local(c).nerve * .17) { this.foe = a.id; this.foeT = w.t + 12; if (armed) c.w = armed; else if (c.inv.baton) c.w = 'baton'; else c.w = 'hand'; } else if (this.job !== 'raid') this.flee(a);
   }
   // ---- 매 틱 이동 ----
   searchProperty(e, pid, law, after) {
@@ -106,6 +113,7 @@ export class Brain {
       return;
     }
     if (c.stg > w.t || c.air) { c.fl = c.air ? 68 : 0; this.off = 1; return; } if (this.path && (this.off || this.nud > .4)) { const q = this.path[this.pi]; if (q && !clearWalk(c.x, c.z, q.x, q.z, w.dyn)) this.re(); } this.off = 0; if (this.nud > .4) this.nud = 0; if (this.path && this._v !== w.dyn.v) { this._v = w.dyn.v; let a = c; for (let i = this.pi; i < Math.min(this.path.length, this.pi + 4); i++) { const q = this.path[i]; if (!q.ent && cutBy(w.dyn, a.x, a.z, q.x, q.z)) { this.re(); break; } a = q; } } // 밀려났거나 누가 앞에 벽을 세웠다
+    if (this.company && engaged(this)) { c.fl = 0; const a = this.look - c.yw; c.yw += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 7); return; }
     if (this.halt > w.t && this.path && !this.foe && !c.pg) { c.fl = 0; let a = (this.hy - c.yw) % (Math.PI * 2); if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; c.yw += a * Math.min(1, dt * 7); return; } // 놀라서 잠깐 멈춰 돌아본다
     const arrest = c.pg?.k === 'arrest' && w.chars.get(c.pg.a);
     if (arrest) this.face(arrest);
@@ -143,7 +151,7 @@ export class Brain {
           }
         }
       }
-      c.fl = S; const dx = p.x - c.x, dz = p.z - c.z, L = Math.hypot(dx, dz), jg = this.run || this.jog && (this.pi < this.path.length - 1 || L > 5), sp = (jg ? 4.6 : this.sf > w.t ? 2.1 : this.pace) * (c.zb === 5 ? .66 : 1) * (c.hy?.k === 'gcrate' ? .68 : 1) * (c.slow > w.t ? .45 : 1) * (c._ks || 1);
+      c.fl = S; const dx = p.x - c.x, dz = p.z - c.z, L = Math.hypot(dx, dz), jg = this.run || this.jog && (this.pi < this.path.length - 1 || L > 5), sp = (jg ? 4.6 : this.sf > w.t ? 2.1 : this.job === 'guide' ? this.escort?.slow ? 1.42 : 2.2 : this.pace) * (c.zb === 5 ? .66 : 1) * (c.hy?.k === 'gcrate' ? .68 : 1) * (c.slow > w.t ? .45 : 1) * (c._ks || 1);
       const arrive = L < .12 + sp * dt, step = arrive ? 1 : sp * dt / L;
       c.x += dx * step; c.z += dz * step;
       const offset = clearBody(w, c);
@@ -159,18 +167,23 @@ export class Brain {
   // ---- 생각 (초당 4번) ----
   think() {
     const { w, c } = this; if (c.pg || c.stg > w.t || c.air) return;
+    if (this.escort && this.job !== this.escort.job) HOOK.dropErrand(this);
+    observe(this);
     if (this.job === 'def' && this.foe && !HOOK.defTarget?.(this, w, c, w.chars.get(this.foe), true)) {
       this.foe = 0;
       this.path = this.on = null;
     }
-    if (this.foe) { const f = w.chars.get(this.foe); if (!f || this.job === 'chase' && this.cid === f.id && !(f.wt > 0) || f.ko > 0 || f.ja > 0 || w.t > this.foeT || w.ecl && HOOK.shade(w, f)) { this.foe = 0; if (!this.raidP) c.w = 'hand'; if (this.raidP) this.raidGo(); } else if (this.raidP && HOOK.raidTired?.(this, f)) this.foe = 0; else return this.fight(f); }
+    if (this.foe) { const f = w.chars.get(this.foe); if (!f || f.goneT || this.job === 'chase' && this.cid === f.id && !(f.wt > 0) || f.ko > 0 || f.ja > 0 || w.t > this.foeT || w.ecl && HOOK.shade(w, f)) { this.foe = 0; if (!this.raidP) c.w = 'hand'; if (this.raidP) this.raidGo(); } else if (this.raidP && HOOK.raidTired?.(this, f)) this.foe = 0; else return this.fight(f); }
+    if (this.path && this.opt?.exitUntil > w.t) return;
     if (this.job === 'pit') return; if (this.job === 'raid') { HOOK.raidStep?.(this); if (!this.path) this.raidGo(); return this.guardRaid(); }
     if (this.job === 'watch') { if (this.path) return; const p = w.pit; if (!p) { this.job = null; c.em = ''; this.wait = 1; return; } this.face({ x: -8, z: 74 }); if (p.s === 1 && Math.random() < .05) { c.em = c.em === 'cheer' ? '' : 'cheer'; if (Math.random() < .5) w.say(c, pick(LINES.cheer), 'yell'); } return; }
     if (this.job === 'loot') { if (!w.ents.has(this.lt) || !this.path) this.job = null; else return; }
     if (w.cop(c) && this.copThink()) return;
     if (c.sg && HOOK.getaway?.(this)) return; if (this.job === 'flee') { if (!this.path) this.job = null; return; } if (BJOB[this.job]) return BJOB[this.job](this, w, c);
-    if (c.wt > 0) { const k = [...w.chars.values()].find(o => w.cop(o) && o.ko <= 0 && w.dist(o, c) < 9); if (k) { if (w.t > (this.yT || 0)) { this.yT = w.t + rnd(20, 40); w.say(c, pick(['나 아니라고!', '아 왜 따라와', '튀어!!']), 'yell'); } return this.flee(); } }
+    if (c.wt > 0) { const k = [...w.chars.values()].find(o => w.cop(o) && o.ko <= 0 && !o.goneT && zone(o.z) === zone(c.z) && w.dist(o, c) < 9 && w.sees(c, o)); if (k) { if (w.t > (this.yT || 0)) { this.yT = w.t + rnd(20, 40); w.say(c, pick(['나 아니라고!', '아 왜 따라와', '튀어!!']), 'yell'); } return this.flee(k); } }
     if (this.dig !== undefined) { const i = this.dig; if (this.path || w.or[i] <= 0 || this.digN <= 0) { this.dig = undefined; c.w = 'hand'; } else { c.w = 'pickaxe'; if (w.t - (c.fT || 0) > 1.05) { c.fT = w.t; this.digN--; const [x, z] = ORES[i]; w.emit('f', { id: c.id, w: 'pickaxe', h: [[x, .9, z, 1]] }); w.later(.25, () => mine(w, c, i)); } return; } }
+    if (this.company && engaged(this)) return;
+    if (c.j === 'medic' && HOOK.firstAid?.(this, w, c)) return;
     this.chatter(); if (this.hitB && !this.path) { if (this.wait > .5 && c.x < -86 && c.z > 3) { if (w.t - (c.fT || 0) > .55) { c.fT = w.t; w.emit('f', { id: c.id, w: 'hand', h: [[c.x, 1.3, c.z + .8, 1]] }); w.snd('punch', c.x, c.z); } } else this.hitB = 0; } if (this.path) return; if ((this.wait -= .25) > 0) return; this.look = null; this.plan();
   }
   chatter() { // 혼잣말과 광고. 해도 되는 때인지는 HOOK.mumble(speech.js)이 정한다. 사람이 건 말도 거기서 듣는다
@@ -179,8 +192,33 @@ export class Brain {
   }
   hunt() { // 중독자: 지하를 돌아다니다가 가까이 온 사람을 덮친다
     const { w, c } = this; c.hu = 90; if (zone(c.z) !== 1) { const d = DEN[c.id % DEN.length]; return this.go(d[0], d[1], null, 1) || (this.wait = 1); }
-    if (w.t > (this.huT || 0)) { let t = null, bd = 10; for (const o of w.chars.values()) { if (o === c || o.j === 'addict' || o.ko > 0 || o.ja > 0 || o.pf || o.zb || o.iv > w.t || zone(o.z) !== 1) continue; const d = w.dist(o, c); if (d < bd && w.sees(c, o)) { bd = d; t = o; } } if (t) { this.huT = w.t + rnd(22, 45); this.foe = t.id; this.foeT = w.t + 9; c.inv.dagger = 1; c.w = 'dagger'; w.say(c, pick(LINES.addicthunt), 'yell'); return; } }
-    c.w = 'hand'; const p = pick(UPOI); this.go(p[0] + rnd(-.8, .8), p[1] + rnd(-.8, .8), () => { this.wait = rnd(1, 5); if (Math.random() < .3) c.em = 'sit'; }) || (this.wait = 1);
+    const p = local(c), bold = p.nerve >= 3;
+    if (w.t > (this.huT || 0)) {
+      let t = null, bd = bold ? 10 : 8, heard;
+      for (const o of w.chars.values()) {
+        if (o === c || o.j === 'addict' || o.ko > 0 || o.ja > 0 || o.pf || o.zb || o.iv > w.t || o.gz || o.hid || o.goneT || zone(o.z) !== 1) continue;
+        const d = w.dist(o, c);
+        if (d < bd && inView(w, c, o, 14, bold ? -.35 : -.08, false)) { bd = d; t = o; }
+        else if (o.fl & 2 && d < 6.5) heard = o;
+      }
+      if (t) {
+        this.huT = w.t + (bold ? rnd(22, 36) : rnd(29, 45));
+        this.foe = t.id; this.foeT = w.t + (bold ? 9 : 7);
+        c.inv.dagger = 1; c.w = 'dagger'; this.face(t);
+        w.say(c, pick(bold ? LINES.addicthunt : ['쉿. 누가 또 왔네', '거기서 멈춰', '저 불빛 좀 가려']), 'yell');
+        return;
+      }
+      if (heard && !(this.listenAt > w.t)) {
+        this.listenAt = w.t + 7; this.face(heard); this.wait = bold ? .5 : 1.6;
+        return;
+      }
+    }
+    c.w = 'hand';
+    const q = pick(bold && Math.random() < .55 ? DEN : UPOI);
+    this.go(q[0] + rnd(-.8, .8), q[1] + rnd(-.8, .8), () => {
+      this.wait = bold ? rnd(1, 4) : rnd(3, 7);
+      if (Math.random() < (bold ? .13 : .49)) c.em = 'sit';
+    }) || (this.wait = 1);
   }
   plan() {
     if (this.c.j === 'addict') return this.hunt();
@@ -191,7 +229,7 @@ export class Brain {
     if ((j === 'gundealer' || j === 'cook') && Math.random() < .3) return this.roam();
     if (j === 'gundealer') return near2(-19.4, -2.3) ? (openup(w), this.look = -Q + rnd(-.6, .6), this.wait = rnd(12, 34)) : this.go(-19.4, -2.3, () => { this.look = -Q; this.wait = 30; }) || this.roam();
     if (j === 'cook') return near2(-6.6, 7.6) ? (this.look = rnd(-.6, .6), this.wait = rnd(12, 34)) : this.go(-6.6, 7.6, () => { this.look = 0; this.wait = 30; }) || this.roam();
-    if (j === 'medic') { const t = [...w.chars.values()].find(o => o !== c && o.hp < 60 && o.ko <= 0 && !(o.hot > w.t) && !(o.mcd > w.t) && w.dist(o, c) < 14); if (t) return this.go(t.x + .8, t.z, () => { this.face(t); if (w.dist(t, c) < 3 && !(t.hot > w.t)) { t.hp = Math.min(100, t.hp + 60); t.mcd = w.t + 15; const f = Math.min(30, t.m); t.m -= f; c.m += f; w.note(t, `${c.n} 님이 치료했습니다. -$${f}`, 'good'); w.say(c, '다음부턴 조심하세요. 돈은 받았고요'); } }, 1) || this.roam(); return Math.random() < .5 ? this.go(3.4, 7.4, () => { this.look = 0; this.wait = 25; }) || this.roam() : this.roam(); }
+    if (j === 'medic') { return Math.random() < .5 ? this.go(3.4, 7.4, () => { this.look = 0; this.wait = 25; }) || this.roam() : this.roam(); }
     if (j === 'hobo' || j === 'hoboking') { const r = Math.random(); if (r < .35) return this.go(rnd(-7, 1), rnd(3.6, 5.6), () => { c.em = 'dance'; this.wait = rnd(10, 22); const m = HOOK.mumble?.(w, c, LINES.hobo); if (m) w.say(c, m); }) || this.roam(); if (r < .6) return this.go(-1.6 + rnd(-.8, .8), 19.4, () => { c.em = 'sit'; this.look = Math.PI; this.wait = rnd(12, 25); }) || this.roam(); const t = [...w.chars.values()].filter(o => o !== c && !w.busy(o) && w.dist(o, c) < 14 && o.j !== 'hobo'); if (t.length) { const v = pick(t); return this.go(v.x + .9, v.z + .4, () => { this.face(v); if (w.dist(v, c) < 3) w.say(c, pick(LINES.hobo)); if (v.bot && v.m > 9 && Math.random() < .5) { v.m -= 5; c.m += 5; } this.wait = 3; }) || this.roam(); } }
     if (j === 'mayor') { if (Math.random() < .14 && w.t > 60) { if (Math.random() < .55) { w.text.push(pick(SILLY_LAWS.filter(t => !w.text.includes(t)))); if (w.text.length > 4) w.text.shift(); w.all(`새 법: ${w.text[w.text.length - 1]}`); } else { const k = pick(['jump', 'run', 'dance', 'gun'].filter(k => !HOOK.lawOk || HOOK.lawOk(w, k))); if (k) { w.laws[k] = w.laws[k] ? 0 : 1; w.all(`${w.laws[k] ? '새 법' : '법 폐지'}: ${LAWS[k]}`); } } } else if (Math.random() < .06) ACT.lotto(w, c, 25); if (Math.random() < .5 && !near2(-23, -22)) return this.go(-23, -22, () => { this.look = Math.PI; this.wait = rnd(12, 30); }) || this.roam(); const p = pick(POI); return this.go(p[0], p[1], () => { this.wait = rnd(3, 9); if (Math.random() < .4) c.em = 'wave'; }) || this.roam(); }
     if (w.cop(c)) { const hot = patrolArea(w, c); if (!hot && startPatrol(this)) return; const A = !hot && Math.random() < .45 && AREAS.filter(a => Math.hypot((a.r[0] + a.r[2]) / 2 - c.x, (a.r[1] + a.r[3]) / 2 - c.z) < 80), a = A && A.length && pick(A), p = hot && openAt(w, hot[0] + rnd(-7, 7), hot[1] + rnd(-7, 7), 6) || (a ? openAt(w, rnd(a.r[0] + 3, a.r[2] - 3), rnd(a.r[1] + 3, a.r[3] - 3), 5) : HOOK.amble?.(w, c) || pick(POI)); return p && this.go(p[0] + rnd(-.6, .6), p[1] + rnd(-.6, .6), () => { this.look = rnd(6.28); this.wait = rnd(2, 6); }) || this.roam(); } // 순찰
@@ -221,8 +259,10 @@ export class Brain {
   }
   fight(f) {
     if (this.w.gov(this.c) && this.w.forceLevel(this.c, f) < 2) { this.foe = 0; this.path = null; this.c.w = 'hand'; return; }
-    if (this.c.j === 'addict' && zone(f.z) !== 1) { this.foe = 0; this.path = null; this.c.w = 'hand'; return; } if (brawl(this, f)) return;
-    const { w, c } = this, g = WEAPONS[c.w], d = w.dist(c, f), see = w.sees(c, f) && w.reach(c, f, g.gun ? 'shot' : 'hit'); if (w.cop(c) && f.wt > 0 && !this.raidP) {
+    if (this.c.j === 'addict' && zone(f.z) !== 1) { this.foe = 0; this.path = null; this.c.w = 'hand'; return; }
+    const { w, c } = this, g = WEAPONS[c.w], d = w.dist(c, f);
+    const visible = zone(c.z) === zone(f.z) && !f.hid && !f.gz && !f.goneT && w.sees(c, f);
+    const see = visible && w.reach(c, f, g.gun ? 'shot' : 'hit'); if (w.cop(c) && f.wt > 0 && !this.raidP) {
       if (!see) {
         this.foe = 0;
         if (this.job === 'chase') this.search();
@@ -230,8 +270,11 @@ export class Brain {
       }
       this.track(f);
     }
+    if (!visible) return lostSight(this);
+    looking(this, f);
+    if (brawl(this, f, d, see)) return;
     this.look = Math.atan2(-(f.x - c.x), -(f.z - c.z)); if (see) this.foeT = Math.max(this.foeT, w.t + 5);
-    if (see && d < (g.gun ? 15 : 1.9)) { this.path = null; c.yw = this.look; if (w.t - (c.fT || 0) > g.cd + (c.w === 'smg' && w.cop(c) ? rnd(.08, .34) : rnd(.25, .7))) { const e = g.gun ? .035 + d * .004 : .02; c.am[c.w] = 50; ACT.fire(w, c, this.look + rnd(-e, e), Math.atan2(f.y + 1.1 - c.y - EYE, d) + rnd(-e, e)); } if (g.gun && Math.random() < .25) this.go(c.x + rnd(-2, 2), c.z + rnd(-2, 2), null, 1); }
+    if (see && d < (g.gun ? 15 : 1.9)) { this.path = null; if (aligned(this) && clearAim(w, c, f) && w.t - (c.fT || 0) > g.cd + (c.w === 'smg' && w.cop(c) ? rnd(.08, .34) : rnd(.25, .7))) { const e = g.gun ? .035 + d * .004 : .02; c.am[c.w] = 50; ACT.fire(w, c, this.look + rnd(-e, e), Math.atan2(f.y + 1.1 - c.y - EYE, d) + rnd(-e, e)); } if (g.gun && Math.random() < .25) this.go(c.x + rnd(-2, 2), c.z + rnd(-2, 2), null, 1); }
     else if (!this.path || Math.random() < .3) {
       if (w.cop(c) && f.wt > 0 && !this.raidP) this.pursue(f);
       else this.go(f.x, f.z, null, 1, this.raidP ? { pick: 1, breach: 1 } : {}) || (this.foe = 0);
@@ -318,8 +361,10 @@ export class Brain {
     }
     if (best) {
       this.track(best);
-      if (bd < 3 && !(best.hot > w.t && WEAPONS[best.w].gun) && w.reach(c, best) && HOOK.cuff?.(w, c, best)) { this.path = null; this.face(best); return true; }
-      if (bd < 1.9 && w.reach(c, best)) { this.path = null; this.face(best); if (w.t - (this.arT ?? -2) > 1.2) { this.arT = w.t; ACT.arrest(w, c, best.id); if (c.pg) c.pg.d = best.bot ? .7 : 1.5; } }
+      const touch = bd < 3 && w.reach(c, best);
+      const beside = bd < 2.8 && w.dyn[cell(best.x, best.z)] && propAt(c.x, c.z) === propAt(best.x, best.z);
+      if (touch && !(best.hot > w.t && WEAPONS[best.w].gun) && HOOK.cuff?.(w, c, best)) { this.path = null; this.face(best); return true; }
+      if (touch && (bd < 1.9 || beside)) { this.path = null; this.face(best); if (w.t - (this.arT ?? -2) > 1.2) { this.arT = w.t; ACT.arrest(w, c, best.id); if (c.pg) c.pg.d = best.bot ? .7 : 1.5; } }
       else if ((stars(best) > 2 || WEAPONS[best.w].gun && w.forceLevel(c, best) >= 2) && !(best.gr > w.t) && w.reach(c, best, 'shot')) { this.foe = best.id; this.foeT = w.t + 5; c.w = c.inv.smg ? 'smg' : 'pistol'; }
       else this.pursue(best);
       return true;
@@ -405,7 +450,7 @@ function aside(w, a, c, nx, nz, d, L, dt) { // a 가 c 를 비켜 간다. (nx, n
 export function tickBots(w, dt) {
   for (const c of w.chars.values()) {
     if (!c.bot) continue; if (!c.ai) c.ai = c.zb >= 3 ? HOOK.brain(w, c) : c.zb === 2 ? HOOK.giant(w, c) : c.zb ? new Zed(w, c) : new Brain(w, c); if (c.ko > 0 || c.ja > 0 || c.fz > w.t || c.dn > w.t || c.rd || c.rol || w.ice) { c.fl = 0; continue; }
-    if (!c.st) c.ai.move(dt); else c.fl = 0; if ((c.ai.tk -= dt) <= 0) { c.ai.tk = .25; if (c.st && !c.brd && !c.fw && c.ai.wait <= .3) { const p = w.rise(c.st, c); c.x = p.x; c.y = p.y; c.z = p.z; c.st = null; } c.ai.think(); }
+    if (!c.st) c.ai.move(dt); else c.fl = 0; if ((c.ai.tk -= dt) <= 0) { c.ai.tk = .25; if (c.st && !c.brd && !c.fw && c.ai.wait <= .3 && !(c.ai.company && engaged(c.ai))) { const p = w.rise(c.st, c); c.x = p.x; c.y = p.y; c.z = p.z; c.st = null; } c.ai.think(); }
   }
   // 서로 비켜 간다: 마주 오면 오른쪽으로, 앞사람이 느리면 옆으로. 서 있는 사람은 조금만 밀리고, 막혀서 헤매는 사람(soft)은 잠깐 그냥 지나간다. 사람이 다가오면 봇이 비켜 준다
   const Sp = []; for (const c of w.chars.values()) if (c.ko <= 0 && !c.vh && !c.mo && !c.brd && !(c.ja > 0) && !(c.gh > 0) && !(c.gb && w.chars.has(c.gb)) && c.zb !== 2 && c.zb !== 27) Sp.push(c.st ? { id: c.id, bot: c.bot, x: c.st[0], y: c.st[1] - .5, z: c.st[2], st: c.st, sz: c.sz, fl: 0 } : c);

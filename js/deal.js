@@ -1,11 +1,13 @@
 // 봇이 먼저 말을 걸어 온다: 강도, 뇌물, 손님, 구걸, 경호, 청부, 신고, 습격, 선거
 import { AREAS, ENTS, GANGK, GJ, HIREP, JOBS, PROPS, PROP, WARES, WEAPONS, lvOf, money, josa, zone, jrank } from './data.js';
 import { ACT, HOOK, World, activeOfficer, stars, rnd, pick, r2, num, clean, spend, giveWare, touchChar, inRect, homeMate, jobStop } from './sim.js';
+import { local, friends } from './locals.js';
+import { attention, release, engaged, ready, remember, within, quiet, present } from './company.js';
 import { BJOB } from './ai.js';
 import { skill } from './play7.js';
 import { ping, sys, gain } from './play3.js';
 import { frontOf } from './doorway.js'; import { members } from './gang.js'; import { TALKS, OOC } from './talk.js';
-const up = c => c.ko <= 0 && c.ja <= 0 && !c.pf && !c.hin && !c.brd, human = w => [...w.chars.values()].filter(c => !c.bot && up(c)), idle = b => b.bot === 1 && b.ai && up(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0), nearest = (w, c, f, r = 48) => { let t = null, d = r; for (const b of w.chars.values()) { if (!idle(b) || !f(b) || zone(b.z) !== zone(c.z)) continue; const q = w.dist(b, c); if (q < d) { d = q; t = b; } } return t; };
+const up = c => c.ko <= 0 && c.ja <= 0 && !c.pf && !c.hin && !c.brd, human = w => [...w.chars.values()].filter(c => !c.bot && up(c)), idle = b => b.bot === 1 && b.ai && up(b) && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0), nearest = (w, c, f, r = 48) => { let t = null, d = r; for (const b of w.chars.values()) { if (!idle(b) || b.ai.company || b._reply || !f(b) || zone(b.z) !== zone(c.z)) continue; const q = w.dist(b, c); if (q < d) { d = q; t = b; } } return t; };
 const inHome = (w, c) => PROPS.some(p => w.pr[p.id].o === c.id && inRect(p.r, c.x, c.z)), copNear = (w, c, r = 14) => [...w.chars.values()].some(o => w.cop(o) && o.ko <= 0 && w.dist(o, c) < r);
 
 // ---------- 말 걸기 ----------  c.q = { f 누가, k 무슨 일, t 제목, s 설명, a 좋다, b 싫다, u 언제까지 }
@@ -119,19 +121,92 @@ function life(w) {
 }
 
 // ---------- 봇끼리 수다 ----------
-const used = []; const fresh = (L, f = () => true) => { const l = L.filter(t => f(t) && !used.includes(t)), t = pick(l.length ? l : L.filter(f)); if (t) { used.push(t); if (used.length > 26) used.shift(); } return t; };
-function chat(w) { // 누구와 누구인지, 옆에 경찰이 있는지 보고 이야기를 고른다. 요즘 있었던 일이 있으면 그 얘기를 먼저 한다
-  if ((w.tlT = (w.tlT ?? 8) - 1) <= 0) {
-    w.tlT = rnd(9, 20); const Hm = human(w), l = [...w.chars.values()].filter(b => idle(b) && !(b._tkT > w.t) && !HOOK.tense?.(w, b.x, b.z) && Hm.some(c => w.dist(b, c) < 19 && zone(b.z) === zone(c.z))).sort(() => Math.random() - .5); let P = null, pd = 9; for (const a of l) for (const b of l) { if (a.id >= b.id) continue; const d = w.dist(a, b) + (a.ai.path ? 1.5 : 0) + (b.ai.path ? 1.5 : 0); if (d < pd && w.dist(a, b) < 7 && w.sees(a, b)) { pd = d; P = [a, b]; } }
-    if (P) { const go = q => { const [a, b] = q, t = TK.gossip?.(w, a, b) || fresh(TALKS, t => (t[0] === a.j || !t[0]) && (!TK.fits || TK.fits(w, a, b, t))); if (t) talk2(w, a, b, t); }; go(Math.random() < .5 ? P : [P[1], P[0]]); } else w.tlT = 5;
+const fresh = (w, L, f = () => true) => {
+  const used = w._heardPairs ||= [], all = L.filter(f), l = all.filter(t => !used.includes(t)), t = pick(l.length ? l : all);
+  if (t) { used.push(t); if (used.length > 26) used.shift(); }
+  return t;
+};
+const available = (w, b) => idle(b) && ready(w, b) && b.j !== 'addict' && !b.ai.company && !b._reply && !(b._tkT > w.t || b.ai.halt > w.t) && !(b.ai.run && b.ai.path) && !b.ai.hitB && b.ai.dig === undefined && quiet(w, b);
+const seenPair = (a, b) => friends(a, b) || a.gg && a.gg === b.gg;
+function smallTalk(w, a, b) {
+  const p = local(a), q = local(b);
+  if (a.hp < 65 && b.j !== 'medic') return ['', '여기 근처에 의사 봤어요?', '상처 좀 봐요. 혼자 걸을 수 있겠어요?'];
+  if (a.hu < 45) return ['', '배에서 소리 나는 거 들려요?', b.j === 'cook' ? '한 끼 하고 가요. 빈속에 그렇게 다니면 쓰나' : '광장 가는 길이면 수레에서 뭐라도 먹어요'];
+  if (a.ai.worry?.until > w.t) return ['', '아까 저쪽에서 난 소리 들었어요?', b.ai.worry?.until > w.t ? '네. 방금도 그쪽 피해서 왔어요' : '못 들었는데… 괜찮아요?'];
+  if (friends(a, b) && a.diary?.met == null) return ['', p.first, p.reply];
+  if (a.ai.fk?.k === 'chess' && b.ai.fk?.k === 'chess') return ['', '방금 거 한 수만 물려 주면 안 될까?', '아까도 한 번 물려 줬잖아'];
+  if (a.ai.fk?.k === 'line' && b.ai.fk?.k === 'line') return ['', '여기 뒤에 서면 되는 거죠?', '네, 근데 우리 앞에서 다 팔릴 것 같아요'];
+  if (friends(a, b) && w.t - (a.diary?.met ?? -999) < 240) return ['', '어? 우리 아까도 마주쳤는데', b.ai.path ? '나도 이쪽에 볼일이 있거든' : '오늘은 동선이 겹치네. 이따 또 보자'];
+  if (w.wx === 'rain' && !a._rainTalk && !b._rainTalk) {
+    a._rainTalk = b._rainTalk = true;
+    return ['', '비가 금방 그칠 줄 알았는데', '저는 양말까지 다 젖었어요'];
   }
-  if ((w.ocT = (w.ocT ?? 35) - 1) <= 0) { if (human(w).some(c => HOOK.tense?.(w, c.x, c.z, 25, 25))) { w.ocT = 12; return; } w.ocT = rnd(70, 120); const l = [...w.chars.values()].filter(b => b.bot === 1 && b.j !== 'mayor' && up(b) && !b.ai?.foe).sort(() => Math.random() - .5), t = fresh(OOC); if (l.length >= t.length && human(w).length) t.forEach((m, i) => w.later(i * rnd(2.6, 4.2) + .1, () => w.chars.has(l[i].id) && up(l[i]) && w.emit('c', { id: 0, n: l[i].n, j: l[i].j, m, ch: 'ooc' }))); }
+  if (q.story && !(b._storyT > w.t) && (friends(a, b) || q.social >= 2 && Math.random() < .32)) {
+    b._storyT = w.t + 500;
+    return ['', '요즘은 쉬는 날에 뭐 해요?', q.story, '거기가 그렇게 좋아요?', q.why];
+  }
+  return TK.gossip?.(w, a, b) || fresh(w, TALKS, t => (t[0] === a.j || !t[0]) && (!TK.fits || TK.fits(w, a, b, t)));
 }
-export const TK = {}; // speech.js 가 채운다: gossip 요즘 있었던 일, fits 둘에게 맞는 이야기인가, free 막지 않고 말하기
-function talk2(w, a, b, t) { // 가까이 가서 마주 보고 번갈아 말한다. 한쪽이 자리를 뜨거나 위험하면 그친다
-  const T = 3 + t.length * 2.5, hold = x => { x.ai.wait = Math.max(x.ai.wait, T); x.ai.sayT = Math.max(x.ai.sayT, 30); x._tkT = w.t + rnd(50, 100); }, run = () => { if (!idle(a) || !idle(b) || w.dist(a, b) > 7.5) return; for (const [x, y] of [[a, b], [b, a]]) { x.ai.path = null; x.ai.on = null; if (!x.st) x.ai.face(y); hold(x); if (['dance', 'wave', 'cheer', 'read'].includes(x.em)) x.em = ''; } t.slice(1).forEach((m, i) => w.later(i * 2.4 + .1, () => { const s = i % 2 ? b : a, o = s === a ? b : a; if (w.chars.has(s.id) && w.chars.has(o.id) && idle(s) && up(o) && !s.ai.path && w.dist(a, b) < 7.5 && !HOOK.tense?.(w, s.x, s.z)) (TK.free || (f => f()))(() => w.say(s, m)); })); };
-  const d = w.dist(a, b), m = !a.st ? a : !b.st ? b : null, o = m === a ? b : a; if (d < 2.4 || !m) return run(); o.ai.path = null; o.ai.on = null; if (!o.st) o.ai.face(m); hold(o); m._tkT = w.t + 30; if (!m.ai.go(o.x + (m.x - o.x) / d * 1.5, o.z + (m.z - o.z) / d * 1.5, () => { m.ai.wait = 1; run(); })) run();
+function chat(w) {
+  if ((w.tlT = (w.tlT ?? 8) - 1) <= 0) {
+    w.tlT = rnd(9, 20);
+    const Hm = human(w), l = [...w.chars.values()].filter(b => available(w, b) && Hm.some(c => w.dist(b, c) < 19 && zone(b.z) === zone(c.z)));
+    let pair, score = Infinity;
+    for (const a of l) for (const b of l) {
+      if (a.id >= b.id || !within(w, a, b, 4.6) || !w.sees(b, a)) continue;
+      const d = w.dist(a, b) + (a.ai.path ? 1.2 : 0) + (b.ai.path ? 1.2 : 0) - (seenPair(a, b) ? 3 : 0) - (local(a).social + local(b).social) * .16;
+      if (d < score) { score = d; pair = [a, b]; }
+    }
+    if (pair) talk2(w, ...pair);
+    else w.tlT = 5;
+  }
+  if ((w.ocT = (w.ocT ?? 35) - 1) <= 0) {
+    if (human(w).some(c => HOOK.tense?.(w, c.x, c.z, 25, 25))) { w.ocT = 12; return; }
+    w.ocT = rnd(75, 135);
+    const l = [...w.chars.values()].filter(b => b.j !== 'mayor' && available(w, b)).sort(() => Math.random() - .5), t = fresh(w, OOC);
+    if (l.length < t.length || !human(w).length) return;
+    let turn = 0, delay = .1;
+    t.forEach((m, i) => {
+      w.later(delay, () => {
+        if (turn !== i || !available(w, l[i]) || i && !present(w, l[i - 1])) return;
+        turn++;
+        w.emit('c', { id: 0, n: l[i].n, j: l[i].j, m, ch: 'ooc' });
+      });
+      delay += rnd(2.6, 4.2);
+    });
+  }
 }
+export const TK = {};
+function talk2(w, a, b) {
+  const known = friends(a, b);
+  if (known ? !local(a).lead : local(a).social + rnd(3) < local(b).social + 1.5) [a, b] = [b, a];
+  const t = smallTalk(w, a, b);
+  if (!t) return;
+  const turns = [];
+  let delay = .35;
+  for (const m of t.slice(1)) {
+    turns.push(delay);
+    delay += Math.min(3.5, 1.15 + m.length * .084);
+  }
+  const u = attention(a.ai, b, delay, false), v = attention(b.ai, a, delay, false);
+  if (!u || !v) { release(a.ai); release(b.ai); return; }
+  for (const c of [a, b]) c._tkT = w.t + rnd(62, 92) - 6 * local(c).social;
+  let turn = 0;
+  turns.forEach((s, i) => w.later(s, () => {
+    if (turn !== i || a.ai?.company !== u || b.ai?.company !== v) return;
+    if (!idle(a) || !idle(b) || !engaged(a.ai) || !engaged(b.ai) || !within(w, a, b, 5.5) || !w.sees(b, a) || !quiet(w, a) || !quiet(w, b) || !ready(w, a) || !ready(w, b)) return release(a.ai);
+    turn++;
+    (TK.free || (f => f()))(() => w.say(i % 2 ? b : a, t[i + 1]));
+    if (known && i === 1) for (const c of [a, b]) remember(c, { met: Math.floor(w.t) });
+  }));
+}
+HOOK.recognize = (w, a, b) => {
+  if (w.t < 5 || !available(w, a) || !available(w, b) || w.dist(a, b) > 3.8 || !w.sees(b, a)) return;
+  if (w.t - (a.diary?.met ?? -200) < 105 || w.t - (w._pairAt ?? -60) < 9) return;
+  w._pairAt = w.t;
+  talk2(w, a, b);
+};
+
 // ---------- 선거와 통행금지 ----------
 function town(w) {
   const M = [...w.chars.values()].find(c => c.j === 'mayor'); if (M) w.elT = 0; else if (!w.vote && (w.elT = (w.elT || 0) + 1) > 45) { w.elT = 0; const L = [...w.chars.values()].filter(b => idle(b) && !w.gov(b) && !(b.wt > 0)), Q = L.filter(b => ['citizen', 'hobo', 'medic', 'guard', 'miner'].includes(b.j)), b = pick(Q.length ? Q : L); if (b) { b.m += 100; ACT.run(w, b); } }

@@ -440,7 +440,7 @@ const exitDoor = (B, w, c, g) => {
   const leave = () => {
     if (next && !c.pg && homeAt(c.x, c.z) === p && trapped(w, c) === next) ACT.bdout(w, c, next);
   };
-  if (step && D2(step, c) > .6) B.leg(step.x, step.z, next ? leave : null, 1);
+  if (step && D2(step, c) > .6) B.leg(step.x, step.z, next ? leave : null, 1, { exitUntil: w.t + 8 });
   else leave();
 };
 HOOK.lost = (B, w, c) => {

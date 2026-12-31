@@ -150,7 +150,9 @@ export function freeCell(x, z, dyn, start) {
   let best = -1, bd = 1e9; const ci = Math.floor(x) - NX, cj = Math.floor(z) - NZ;
   for (let j = cj - 3; j <= cj + 3; j++) for (let i = ci - 3; i <= ci + 3; i++) {
     if (i < 0 || j < 0 || i >= W || j >= H) continue; const k = i + j * W; if (solid[k] || (dyn && dyn[k])) continue;
-    const X = NX + i + .5, Z = NZ + j + .5, d = Math.hypot(X - x, Z - z) + (start && hits(SAT, x, z, X, Z, .1) ? 6 : 0); if (d < bd && sameRoom(x, z, X, Z)) { bd = d; best = k; }
+    const X = NX + i + .5, Z = NZ + j + .5;
+    if (start && dyn && (cutBy(dyn, x, z, X, Z, .2) || hits(SAT, x, z, X, Z, .2))) continue;
+    const d = Math.hypot(X - x, Z - z) + (start && !dyn && hits(SAT, x, z, X, Z, .1) ? 6 : 0); if (d < bd && sameRoom(x, z, X, Z)) { bd = d; best = k; }
   }
   return best;
 }
@@ -174,7 +176,13 @@ export function clearWalk(x0, z0, x1, z1, dyn) {
   return !cutBy(dyn, x0, z0, x1, z1, .24) && !hits(SAT, x0, z0, x1, z1, .2);
 }
 export function findPath(ax, az, bx, bz, dyn, opt = {}) {
-  const s = freeCell(ax, az, null, true), e = freeCell(bx, bz, opt.ent && !opt.near ? null : dyn); if (s < 0 || e < 0) return null;
+  let s = freeCell(ax, az, null, true);
+  const e = freeCell(bx, bz, opt.ent && !opt.near ? null : dyn);
+  if (s < 0 || e < 0) return null;
+  if (dyn[s] && !(opt.ent?.(dyn[s]) < Infinity)) {
+    const open = freeCell(ax, az, dyn, true);
+    if (open >= 0) s = open;
+  }
   run++; const ei = e % W, ej = (e / W) | 0, heap = [[0, s]]; gs[s] = 0; stamp[s] = run; from[s] = -1;
   const h = c => { const dx = Math.abs(c % W - ei), dz = Math.abs(((c / W) | 0) - ej); return Math.max(dx, dz) + .41 * Math.min(dx, dz); };
   const push = n => { let i = heap.length; heap.push(n); while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break;[heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };

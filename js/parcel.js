@@ -290,9 +290,9 @@ const split = (w, j) => { const h = w.chars.get(holder(j)), s = h?.snd, got = Ma
 ACT.pacan = (w, c) => { const s = c.snd; if (!s) return; const q = w.pcb.l.find(q => q.i === s.i); if (!q) return w.note(c, '이미 배달하러 떠났습니다.', 'bad'); w.pcb.l = w.pcb.l.filter(o => o !== q); refund(w, c, s, '취소했습니다.'); };
 
 // ---------- 봇 배달꾼 ----------  사람이 맡긴 짐이 남아 있거나, 게시판이 넉넉할 때 한 장 떼어 간다
-const walkable = b => b.bot === 1 && b.ai && b.hu >= 40 && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st && !b.pcl && zone(b.z) === 0 && !w_gov(b) && b.j !== 'addict' && b.j !== 'mayor' && !GJ(b.j);
+const walkable = b => b.bot === 1 && b.ai && !b.ai.company && !b._reply && !b.pg && b.hu >= 40 && b.ko <= 0 && b.ja <= 0 && !b.pf && !b.ai.job && !b.ai.foe && !b.ai.raidP && !b.hir && !(b.wt > 0) && !b.st && !b.pcl && zone(b.z) === 0 && !w_gov(b) && b.j !== 'addict' && b.j !== 'mayor' && !GJ(b.j);
 const w_gov = b => !!JOBS[b.j].gov;
-const sendBot = (w, q) => { const b = [...w.chars.values()].filter(b => walkable(b) && b.id !== q.fr && w.dist(b, BOARD) < 60).sort((a, b) => w.dist(a, BOARD) - w.dist(b, BOARD))[0]; if (!b) return 0; b.ai.pm = { i: q.i, u: w.t + 200 }; b.ai.job = 'mail'; b.ai.path = null; return 1; };
+const sendBot = (w, q) => { const b = [...w.chars.values()].filter(b => walkable(b) && (q.k === 'man' || !['medic', 'cook', 'gundealer', 'guard'].includes(b.j)) && b.id !== q.fr && w.dist(b, BOARD) < 60).sort((a, b) => w.dist(a, BOARD) - w.dist(b, BOARD))[0]; if (!b) return 0; b.ai.pm = { i: q.i, u: w.t + 200 }; b.ai.job = 'mail'; b.ai.path = b.ai.on = null; return 1; };
 BJOB.mail = (B, w, c) => {
   const M = B.pm, j = c.pcl?.[0], off = () => { B.job = null; B.pm = null; B.path = null; if (c.pcl) { for (const j of c.pcl) if (j.k === 'man') repost(w, j); c.pcl = null; } }; if (!M || w.t > M.u) return off();
   if (!j) { const q = w.pcb.l.find(q => q.i === M.i); if (!q) return off(); if (w.dist(c, BOARD) < 3) { w.pcb.l = w.pcb.l.filter(o => o !== q); start(w, c, q); c._pt = undefined; B.path = null; w.snd('paper', c.x, c.z); } else if (!B.path) B.go(BOARD.x + rnd(-.7, .7), BOARD.z + 1.9, null, 1) || off(); return; }

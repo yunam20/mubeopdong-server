@@ -2,6 +2,7 @@
 // 인사가 달라지고, 값이 달라지고, 도와주거나 신고하고, 원한이 깊으면 찾아온다
 import { JOBS, WEAPONS, HIREP, PROP, GJ, zone, money, josa } from './data.js';
 import { ACT, DONE, HOOK, World, rnd, pick, r2, num, clean } from './sim.js';
+import { attention, ready } from './company.js';
 import { ping } from './play3.js';
 import { openAt } from './play4.js';
 import { BJOB } from './ai.js';
@@ -54,8 +55,9 @@ const HI = {
 const ev = s => String(s || '').replace(/줌$/, '준').replace(/감$/, '간').replace(/림$/, '린').replace(/김$/, '긴').replace(/넣음$/, '넣은').replace(/봄$/, '본').replace(/음$/, '은').replace(/짐$/, '진').replace(/함$/, '한');
 const GIFT = [['핫도그', (w, c) => { c.hu = Math.min(100, c.hu + 45); }], ['락픽 하나', (w, c) => { c.inv.pick = (c.inv.pick || 0) + 1; }], ['돈', (w, c) => { const m = 30 + Math.floor(rnd(70)); c.m += m; return money(m); }], ['구급상자', (w, c) => { c.inv.med = Math.min(3, (c.inv.med || 0) + 1); }]];
 function meet(w, c, f) {
-  const t = HOOK.trust(w, c, f), fr = HOOK.fear(w, c, f), e = ev(rel(c, f)[2]), M = f._mt ||= {}; if (M[c.id] > w.t) return; M[c.id] = w.t + rnd(70, 130); if (fr > 45 && t < 30) { w.say(f, pick(HI.fear())); if (tempOf(f) !== 'hot') f.ai?.flee?.(); else f.ai?.face?.(c); return; }
-  if (Math.abs(t) < 14 || Math.random() < .25) return; if (!f.ai?.face) return; f.ai.path = null; f.ai.face(c); f.ai.wait = Math.max(f.ai.wait, 3.5); w.say(f, pick(HI[t > 55 ? 'love' : t > 0 ? 'like' : t < -40 ? 'hate' : 'cold'](c.n, e))); if (t > 25) { f.em = 'wave'; w.later(1.8, () => { if (f.em === 'wave') f.em = ''; }); }
+  if (!ready(w, f) || f.ai.company || f.ai.escort || f.ai.job || f._reply) return;
+  const t = HOOK.trust(w, c, f), fr = HOOK.fear(w, c, f), e = ev(rel(c, f)[2]), M = f._mt ||= {}; if (M[c.id] > w.t) return; M[c.id] = w.t + rnd(70, 130); if (fr > 45 && t < 30) { w.say(f, pick(HI.fear())); if (tempOf(f) !== 'hot') f.ai?.flee?.(c); else f.ai?.face?.(c); return; }
+  if (Math.abs(t) < 14 || Math.random() < .25) return; if (!attention(f.ai, c, 1.9, t > 25)) return; w.say(f, pick(HI[t > 55 ? 'love' : t > 0 ? 'like' : t < -40 ? 'hate' : 'cold'](c.n, e)));
   if (t > 45 && w.t > (f._gf || 0) && Math.random() < .5) { f._gf = w.t + 420; if ((c.j === 'thief' || GJ(c.j)) && Math.random() < .5) { const p = pick(Object.keys(HOMES).filter(p => w.pr[p].o && w.pr[p].o !== f.id && w.chars.get(w.pr[p].o)?.bot && !((c.cz?.[p] || 0) & 2))); if (p) { c.cz = { ...c.cz, [p]: (c.cz?.[p] || 0) | 2 }; w.say(f, `이거 비밀인데, ${PROP[p].n} 말이에요...`); return w.note(c, `${f.n} 님 귀띔: ${PROP[p].n} 주인은 ${routine(p)}`, 'big'); } } const [n, g] = pick(GIFT), v = g(w, c); ping(w, c, 'coin'); w.say(f, pick(['이거 가져가요', '받아요. 저번 일 답례예요', '남는 건데 쓸래요?'])); w.note(c, `${f.n} 님이 ${v || n} 줬습니다.`, 'good'); }
 }
 function help(w, c, foe) { if (w.t < (c._hpT || 0) || foe.ko > 0 || w.cop(foe)) return; const f = [...w.chars.values()].filter(f => bot(f) && f !== foe && up(f) && !f.ai?.foe && !f.ai?.raidP && w.dist(f, c) < 22 && HOOK.trust(w, c, f) >= 60 && !(f.gg && f.gg === foe.gg)).sort((a, b) => w.dist(a, c) - w.dist(b, c))[0]; if (!f) return; c._hpT = w.t + 50; const k = ['pistol', 'revolver', 'bat', 'crowbar', 'dagger'].find(k => f.inv[k]) || 'bat'; f.inv[k] = f.inv[k] || 1; if (WEAPONS[k].gun) f.am[k] = 40; f.w = k; f.st = null; f.ai.job = null; f.ai.foe = foe.id; f.ai.foeT = w.t + 16; w.say(f, pick([`${c.n}! 내가 도울게!`, '내 친구 건드리지 마!', '거기 너! 이리 와 봐!']), 'yell'); w.note(c, `${f.n} 님이 도와주러 옵니다.`, 'good'); }

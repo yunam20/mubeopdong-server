@@ -44,6 +44,7 @@ const LOOT = { // 데마다 [평균 개수, 무엇이 나오나]
   pol: { 1: [2.3, { w: 5, b: 3, m: 2 }], 2: [1.7, { w: 1 }], 4: [2.3, { i: 4, w: 4, b: 1 }] }, burn: { 1: [1.8, { i: 6, w: 2, m: 1 }], 2: [.5, { i: 1 }], 4: [2.5, { i: 1 }] },
   mov: { 1: [2.2, { m: 4, b: 3, i: 3 }], 2: [.8, { w: 1 }], 4: [2.3, { i: 3, w: 2, m: 2 }] }, cold: { 1: [2.3, { m: 6, w: 2, b: 2 }], 2: [.7, { w: 1 }], 4: [2.3, { m: 5, i: 3 }] },
 };
+const expectedParts = (e, b, h) => LOOT[e.d.k][b][0] * (.55 + .55 * h) + (e.d.q - 1) * .55;
 const COINS = { sed: [4, 15], taxi: [14, 34], pol: [3, 10], burn: [0, 0], mov: [6, 18], cold: [4, 14] };
 // 무거운 것: 두 손으로 든다. 큰 물건은 한 번에 하나, 몇 분에 하나만 나온다
 export const HEAVY = { eng: { n: '엔진', v: 58, at: 'junk', sl: .72, m: 'yeg', to: [-44, -46, '고물상 주인'] }, clock: { n: '괘종시계', v: 420, at: 'pick', sl: .58, big: 1, m: 'gclock', to: [69, 13, '골동품 상인'] }, safe: { n: '잠긴 금고', v: 500, at: 'pick', sl: .58, big: 1, m: 'safe', to: [69, 13, '골동품 상인'] } }, PAIR = 1.3, PAIRS = .88, BIGT = 420, LIE = 120;
@@ -121,7 +122,7 @@ ACT.yser = (w, c, id, m = 0) => { // m: 1 값 내고, 2 몰래
 DONE.yser = (w, c, a) => {
   const [id, b] = String(a).split(':').map(Number), e = w.ents.get(id), st = c._yst; c._yst = null; if (!e || !YC.has(e.k) || !SIDE[b] || e.d.p & b) return; if (sideOf(e, c).g > 2.6) return; if (c.hq != null && c.hq < .45) return w.note(c, ['엔진 배선을 확인하세요. 노란 부품에 연결된 선만 자르세요.', '시선이 돌아올 때는 손을 떼세요.', '표시된 범위 안에서 힘을 유지하세요.'][b === 1 ? 0 : b === 2 ? 1 : 2], 'bad'); e.d.p |= b; e.d.t = r2(w.t); HO(w).age[e.d.b] = w.t; const K = e.d.k, h = c.hq ?? .75, L = LOOT[K][b];
   w.snd(b === 4 ? 'breakm' : b === 1 ? 'im_metal' : 'cloth', e.x, e.z); gain(w, c, SIDE[b].xp); track(w, c, 'junk'); if (c.mq && !c.mq.s?.parts && Math.random() < .3) HOOK.part?.(w, c);
-  if (c.bot) { c.m += 4 + Math.floor(rnd(14)); return; } const W = HO(w).who ||= {}, V = W[id] ||= {}, mate = [...w.chars.values()].some(o => o !== c && person(o) && (w.t - (V[o.id] ?? -99) < 12 || o.pg?.k === 'yser' && String(o.pg.a).startsWith(id + ':'))); V[c.id] = w.t; let tp = e.d.tp?.[1] === b, n = L[0] * (.55 + .55 * h) + (e.d.q - 1) * .55 + (poor(c) ? .2 : 0) + (mate ? 1 : 0) + (tp ? 2 : 0); if (tp) delete e.d.tp; n = Math.max(0, Math.floor(n + Math.random())); const got = {}, own = { ...c.yp }; let room = PMAX - cntP(own); for (; n > 0 && room > 0; n--, room--) { const k = roll(L[1]); got[k] = (got[k] || 0) + 1; own[k] = (own[k] || 0) + 1; } c.yp = own;
+  if (c.bot) { c.m += 4 + Math.floor(rnd(14)); return; } const W = HO(w).who ||= {}, V = W[id] ||= {}, mate = [...w.chars.values()].some(o => o !== c && person(o) && (w.t - (V[o.id] ?? -99) < 12 || o.pg?.k === 'yser' && String(o.pg.a).startsWith(id + ':'))); V[c.id] = w.t; let tp = e.d.tp?.[1] === b, n = Math.max(0, expectedParts(e, b, h) + (poor(c) ? .2 : 0) + (mate ? 1 : 0)) + (tp ? 2 : 0); if (tp) delete e.d.tp; n = Math.max(0, Math.floor(n + Math.random())); const got = {}, own = { ...c.yp }; let room = PMAX - cntP(own); for (; n > 0 && room > 0; n--, room--) { const k = roll(L[1]); got[k] = (got[k] || 0) + 1; own[k] = (own[k] || 0) + 1; } c.yp = own;
   const q = COINS[K], v = b === 2 && q[1] ? Math.round(Math.max(q[1] * .8 * h, (q[0] + rnd(q[1] - q[0])) * (.6 + .5 * h))) : 0; if (v) { c.m += v; ping(w, c, 'coin'); } if (v || cntP(got)) out(w, e, b, c, { l: got });
   const t = [listP(got), v && `잔돈 ${money(v)}`].filter(Boolean).join(', '); w.note(c, t ? `${mate ? '둘이 뒤져서 더 나왔습니다. ' : ''}${t}. 주머니 ${cntP(c.yp)}/${PMAX}` : pick(['쓸 만한 것이 없습니다.', '녹슨 나사뿐입니다.', '먼저 다녀간 사람이 있습니다.']), t ? 'good' : '');
   const s = st ? 1 : 0; if (b === 1 && Math.random() < .07 * (.4 + h)) { layHv(w, e, c, 'eng', HEAVY.eng.v, s); w.note(c, `엔진이 통째로 빠졌습니다! 들고 가면 고물상이 ${money(HEAVY.eng.v)}에 삽니다.`, 'big'); } const _ = HO(w); if (b === 4 && (_.force || w.t > _.bg && !bigOf(w) && Math.random() < (K === 'mov' ? .09 : .017))) { _.force = 0; _.bg = w.t + BIGT; return void bigY(w, e, c, s); }
@@ -147,7 +148,21 @@ export function find(w, e, c, b, k) {
 }
 // 지기나 자던 사람이 알려 준 곳: 부품이 두 개 더 나온다. d.tp = [들은 사람, 어디]
 export const tipOf = (w, c) => { for (const e of w.ents.values()) if (YC.has(e.k) && e.d.tp?.[0] === c.id && !(e.d.p & e.d.tp[1])) return { e, b: e.d.tp[1] }; return null; };
-function tipY(w, c) { const o = tipOf(w, c); if (o) return o; const l = carsY(w).filter(e => e.d.p !== 7 && !e.d.tp && w.yd?.op?.s !== e.d.b && !busyY(w, e.id)); if (!l.length) return null; const e = pick(l), b = pick([1, 2, 4].filter(b => !(e.d.p & b))); e.d.tp = [c.id, b]; w.dirty = true; return { e, b }; }
+function tipY(w, c) {
+  const o = tipOf(w, c);
+  if (o) return o;
+  const spots = [];
+  for (const e of carsY(w)) {
+    if (e.d.tp || w.yd?.op?.s === e.d.b || busyY(w, e.id)) continue;
+    for (const b of [1, 2, 4]) if (!(e.d.p & b)) spots.push({ e, b, count: expectedParts(e, b, .75) });
+  }
+  if (!spots.length) return null;
+  const best = Math.max(...spots.map(p => p.count));
+  const { e, b } = pick(spots.filter(p => p.count >= best - .5));
+  e.d.tp = [c.id, b];
+  w.dirty = true;
+  return { e, b };
+}
 // 지갑 주인: 정문으로 걸어 들어와 찾은 사람에게 온다. kept 가 1 이면 이미 돈을 가져간 뒤다
 class Owner extends Walker {
   think() {
@@ -271,7 +286,7 @@ function robber(w, c) { // 가는 길 앞쪽에서 나온다
 
 // ---------- 봇 ----------  노숙자 하나가 슬쩍 뒤지러 온다. 사람이 쓰는 차는 비켜 준다
 { const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || !poor(c) || c.wt > 0 || zone(c.z) || !(HO(w).n === 1) || Math.random() > .3 || [...w.chars.values()].some(b => b.ai?.job === 'yserb')) return 0; const l = carsY(w).filter(e => e.d.p !== 7); if (l.length < 4) return 0; B.job = 'yserb'; B.yn = 2; B.ye = 0; return 1; }; }
-BJOB.yserb = (B, w, c) => { if (c.pg || B.path) return; const e = w.ents.get(B.ye); if (!B.yn-- || HO(w).n > 1 || c.wt > 0) { B.job = null; B.wait = 2; return; } if (e && sideOf(e, c).g < 1.6) { B.face(e); if (!whyY(w, c, e, sideOf(e, c).b)) { w.progress(c, 'yser', 8, `${e.id}:${sideOf(e, c).b}`, ''); return; } } const l = carsY(w).filter(e => e.d.p !== 7 && !busyY(w, e.id) && w.yd?.op?.s !== e.d.b && ![...w.chars.values()].some(p => person(p) && D(p, e) < 6)); if (!l.length) { B.job = null; return; } const q = pick(l), b = pick([1, 2, 4].filter(b => !(q.d.p & b))), [x, z] = b === 2 ? [q.x + Math.cos(q.yw) * 1.7, q.z - Math.sin(q.yw) * 1.7] : behind(q, b); B.ye = q.id; B.yn = Math.max(B.yn, 1); if (!B.go(x, z, () => { }, 0)) B.job = null; };
+BJOB.yserb = (B, w, c) => { if (c.pg || B.path) return; const e = w.ents.get(B.ye); if (!B.yn-- || HO(w).n > 1 || c.wt > 0) { B.job = null; B.wait = 2; return; } if (e && !e.d.tp && sideOf(e, c).g < 1.6) { B.face(e); if (!whyY(w, c, e, sideOf(e, c).b)) { w.progress(c, 'yser', 8, `${e.id}:${sideOf(e, c).b}`, ''); return; } } const l = carsY(w).filter(e => e.d.p !== 7 && !e.d.tp && !busyY(w, e.id) && w.yd?.op?.s !== e.d.b && ![...w.chars.values()].some(p => person(p) && D(p, e) < 6)); if (!l.length) { B.job = null; return; } const q = pick(l), b = pick([1, 2, 4].filter(b => !(q.d.p & b))), [x, z] = b === 2 ? [q.x + Math.cos(q.yw) * 1.7, q.z - Math.sin(q.yw) * 1.7] : behind(q, b); B.ye = q.id; B.yn = Math.max(B.yn, 1); if (!B.go(x, z, () => { }, 0)) B.job = null; };
 
 // ---------- 매 틱 ----------
 const NOISE = [[.05, 'machine', 0], [LIFT - .15, 'im_metal', 1], [LIFT + .2, 'knock', 1], [8.8, 'land', 2], [9.4, 'machine', 2], [11.8, 'machine', 3], [12.5, 'breakm', 3], [13.05, 'glass', 3], [PIN - .05, 'metalslam', 3], [16.8, 'breach', 4], [10.8, 'engine', 5], [13.55, 'im_metal', 5], [15.6, 'beepok', 5], [17, 'beepok', 5], [18.4, 'beepok', 5], [LAND, 'land', 6]];

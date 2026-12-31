@@ -4,6 +4,8 @@ import { WEAPONS, GJ, zone, josa } from './data.js';
 import { World, HOOK, rnd, pick } from './sim.js';
 import { BJOB, Brain, hotB } from './ai.js';
 import { openAt } from './play4.js';
+import { alarm, release } from './company.js';
+import { local } from './locals.js';
 import { tempOf } from './talkdata.js';
 import { able, away, set, danger, mate, armOf } from './react.js';
 
@@ -30,13 +32,14 @@ const numb = (w, b) => { const N = b._nmb ||= { n: 0, t: w.t }; const k = Math.f
 const glance = (w, b, d, s) => { const B = b.ai; if (B.path) { B.halt = w.t + s; B.hy = yawTo(b, d); } else if (!B.job && !b.st) { B.face(d); B.wait = Math.max(B.wait, s); if (b.em === 'dance' || b.em === 'wave' || b.em === 'cheer') b.em = ''; } };
 function startle(w, b, d) { // 한 사람의 첫 반응
   const B = b.ai, D = H(b, d.x, d.z), by = w.chars.get(d.by), see = w.clear(b.x, b.y + 1.5, b.z, d.x, 1.3, d.z, 'wall', .6); if (by === b) return; const E = see ? D : D * 1.8 + 2, N = numb(w, b);
+  if (E < FAR && zone(b.z) === zone(d.z)) { alarm(w, b, d); release(B); }
   if (N.d !== d.id) { N.d = d.id; N.n = Math.min(6, N.n + 1); if (N.n === 1) N.t = w.t; } const k = N.n - 1; // 0 이면 처음 겪는 일
   if (B.job === 'call') return;
   if (!able(b)) { if (b.bot === 1 && b.ai?.c === b && up(b) && !b.pf && !b.zb && !hotB(B) && !w.cop(b) && B.path && !(B.raidP || b.wt > 0) && E < FAR && k < 3 && !(B.halt > w.t - 8)) { B.halt = w.t + rnd(.8, 1.8); B.hy = yawTo(b, d); } return; }
   if (['pgo', 'pduck', 'phand', 'plook', 'pgrd'].includes(B.job)) { B.pu = Math.max(B.pu, w.t + 2.5); return; } if (w.cop(b)) { if (E < FAR) glance(w, b, d, 1.2); return; } if (by && mate(w, b, by)) return glance(w, b, d, 1.5);
-  if (E > HEAR || k > 2 && E > 6) { if (E < FAR && Math.random() < 1 - k * .25) { glance(w, b, d, rnd(1.5, 3.4)); if (E > 14) yell(w, b, 'far', .12); const e = B.path?.[B.path.length - 1]; if (e && !B.job && Math.hypot(e.x - d.x, e.z - d.z) < 11) w.later(rnd(1.6, 2.8), () => { if (B.path && !B.job && !B.foe) { B.path = null; B.on = null; B.wait = .3; } }); } return; } // 그쪽으로 가던 사람은 발길을 돌린다
+  if (E > HEAR || k > 2 && E > 6) { if (E < FAR && Math.random() < 1 - k * .25) { glance(w, b, d, rnd(1.5, 3.4)); if (E > 14) yell(w, b, 'far', .12); const e = B.path?.[B.path.length - 1]; const path = B.path; if (e && !B.job && Math.hypot(e.x - d.x, e.z - d.z) < 11) w.later(rnd(1.6, 2.8), () => { if (B.path === path && !B.job && !B.foe) { B.path = null; B.on = null; B.wait = .3; } }); } return; } // 그쪽으로 가던 사람은 발길을 돌린다
   if (GJ(b.j) || ['hitman', 'gundealer', 'guard'].includes(b.j)) { const g = armOf(w, b); if (!g) return glance(w, b, d, 3); b.w = g; yell(w, b, 'gang', .4); return void set(B, 'pgrd', { pd: d.id, pu: w.t + rnd(5, 8) }); }
-  const T = tempOf(b), r = (b.id * 7 + d.id * 3) % 10, duck = { coward: 5, warm: 4, picky: 3, calc: 2, hot: 2 }[T], hand = { coward: 7, warm: 5, picky: 4, calc: 2, hot: 2 }[T], what = T === 'hot' ? 'hot' : d.lv === 2 ? 'boom' : d.lv === 3 && d.n < 2 ? 'ko' : 'gun'; yell(w, b, what, .5);
+  const T = tempOf(b), p = local(b), r = ((p.index < 0 ? b.id : p.index) * 7 + d.id * 3) % 10 + p.nerve - 2, duck = { coward: 5, warm: 4, picky: 3, calc: 2, hot: 2 }[T], hand = { coward: 7, warm: 5, picky: 4, calc: 2, hot: 2 }[T], what = T === 'hot' ? 'hot' : d.lv === 2 ? 'boom' : d.lv === 3 && d.n < 2 ? 'ko' : 'gun'; yell(w, b, what, .5);
   if (r < duck || k > 1) return void set(B, 'pduck', { pd: d.id, pu: w.t + (k > 1 ? rnd(1.5, 2.5) : rnd(3, 5)) }); if (r < hand && by && D < 6 && see && danger(by.w)) return void set(B, 'phand', { pd: d.id, pu: w.t + rnd(3, 5) }); if (T === 'hot' && r > 6) return void set(B, 'plook', { pd: d.id, pu: w.t + rnd(3, 5) });
   set(B, 'pgo', { pd: d.id, pu: w.t + 7 }); if (!away(w, B, d, T === 'hot' ? 9 : T === 'calc' ? 17 : 13)) set(B, 'pduck', { pd: d.id, pu: w.t + rnd(3, 5) });
 }
@@ -73,7 +76,7 @@ function witness(w, d) { // 눈으로 본 사람은 조금 무서워한다. 막�
 function step(w) {
   const L = list(w); if (!L.length) return; w._dng = L.filter(d => w.t - d.t < 45);
   for (const d of w._dng) {
-    if (d.nw) { d.nw = 0; d.hd ||= {}; const R = d.lv === 2 ? 40 : d.n > 1 || d.lv === 1 ? FAR : 14; for (const b of w.chars.values()) { if (b.bot !== 1 || !up(b) || zone(b.z) !== zone(d.z) || d.hd[b.id] > w.t) continue; const q = H(b, d.x, d.z); if (q > R || d.lv === 3 && d.n < 2 && !w.sees(b, w.chars.get(d.v) || b)) continue; d.hd[b.id] = w.t + 6; w.later(rnd(.08, .3) + q * .012, () => { if (w.chars.has(b.id) && up(b)) startle(w, b, d); }); }
+    if (d.nw) { d.nw = 0; d.hd ||= {}; const R = d.lv === 2 ? 40 : d.n > 1 || d.lv === 1 ? FAR : 14; for (const b of w.chars.values()) { if (b.bot !== 1 || !up(b) || zone(b.z) !== zone(d.z) || d.hd[b.id] > w.t) continue; const q = H(b, d.x, d.z); if (q > R || d.lv === 3 && d.n < 2 && !w.sees(b, w.chars.get(d.v) || b)) continue; d.hd[b.id] = w.t + 6; w.later(rnd(.08, .3) + q * .012, () => { if (w.chars.get(b.id) === b && up(b) && zone(b.z) === zone(d.z) && H(b, d.x, d.z) < R + 3) startle(w, b, d); }); }
       if (!d.cop && !d.cc && w.t - (d.noise ?? -99) < 2) { const s = w.chars.get(d.by); if (!s || !w.cop(s)) { d.cc = 1; const C = [...w.chars.values()].filter(b => w.cop(b) && able(b) && zone(b.z) === zone(d.z) && H(b, d.x, d.z) < 45 && numb(w, b).n < 5).sort((a, b) => H(a, d.x, d.z) - H(b, d.x, d.z)).slice(0, 2); for (const b of C) w.later(rnd(.5, 1.2), () => { if (able(b)) b.ai.come({ x: d.x, z: d.z }); }); } } }
     if (d.v && !d.mur && w.t - d.t > CALM) { d.mur = 1; witness(w, d); gather(w, d); } if (d.G) murmur(w, d);
   }

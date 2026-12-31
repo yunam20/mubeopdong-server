@@ -74,7 +74,24 @@ export function settle(w, c) {
   if (c.bot || !c.stk) return; const M = skm(w); for (let i = 0; i < NC; i++) {
     let q = c.stk[i]; if (!q) continue; const key = keyOf(w, i), p = w.sp[i]; if (q[3] === key) continue; let [n, a, l, k] = q; const [id, g, s] = String(k || '').split('.');
     if (k && id === M.id && +g < M.g[i]) { put(c, i, null); bust(w, c, i, [n, a], +g); continue; } // 없는 사이에 망했다
-    if (k && id === M.id) { const f = 2 ** Math.max(0, M.s[i] - +s); n *= f; a /= f; } else if (k && l > 0) { const f = l / p, m = Math.trunc(n * f); if (m === 0) { c.bk = (c.bk || 0) + cashOf(i, l, [n, a]); put(c, i, null); continue; } a /= f; c.bk = (c.bk || 0) + Math.max(0, cashOf(i, p, [n * f, a]) - cashOf(i, p, [m, a])); n = m; /* 한 주가 안 되는 나머지는 은행에 */ } // 딴 동네 것은 값어치가 그대로이게 맞춘다
+    if (k && id === M.id) { const f = 2 ** Math.max(0, M.s[i] - +s); n *= f; a /= f; } else if (k && l > 0) {
+      const cash = cashOf(i, l, q), dir = Math.sign(n);
+      a = Math.round(a * p / l * 1e4) / 1e4;
+      let shares = Math.floor(Math.abs(n) * l / p);
+      if (shares * p > SK.cap * 3) shares = Math.floor(SK.cap / p);
+      const value = m => cashOf(i, p, [dir * m, a]);
+      if (value(shares) > cash) {
+        let lo = 0, hi = shares;
+        while (hi - lo > 1) {
+          const mid = Math.floor((lo + hi) / 2);
+          if (value(mid) <= cash) lo = mid;
+          else hi = mid;
+        }
+        shares = lo;
+      }
+      c.bk = (c.bk || 0) + cash - value(shares);
+      n = dir * shares;
+    }
     const v = Math.abs(n) * p; if (v > SK.cap * 3) { const m = Math.trunc(n * SK.cap / v), out = Math.floor(n > 0 ? (n - m) * p : Math.max(0, Math.abs(n - m) * (2 * a - p))); c.bk = (c.bk || 0) + out; n = m; w.note(c, `${nm(w, i)} 주식이 한 사람 한도를 넘어, ${josa(money(out), '은')} 은행에 넣었습니다.`); }
     put(c, i, n ? [n, Math.round(a * 1e4) / 1e4, p, key] : null);
   }

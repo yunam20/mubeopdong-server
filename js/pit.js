@@ -184,13 +184,31 @@ export function sendThief(w, c) { const q = npc(w, c, 6, pick(['광석 도둑', 
 
 // ---------- 봇 광부 ----------  얕게 파고 나온다. 사람이 파고 있으면 같이 하자고 묻는다
 const digger = (w, e) => near(w, e, 4).find(c => !c.bot && c.j !== undefined && w.t - (c._pvT ?? -99) < 12);
+const canBrace = (d, c, pair) => d.tb < TBMAX && (c.pvt > 0 || c.m >= TBP) && (pair || d.dep < 2);
 { const o = HOOK.plan; HOOK.plan = (B, w, c) => { if (o?.(B, w, c)) return 1; if (c.bot !== 1 || c.j !== 'miner' || c.zb || c.wt > 0 || bag(c) >= 8 || !(zone(c.z) === 1 || c.hu > 40) || Math.random() > .62) return 0; const L = facesOf(w).filter(e => !e.d.rb && !e.d.dn && !e.d.fl && ![...w.chars.values()].some(b => b !== c && b.ai?.job === 'pvdig' && b.ai.pvf === e.id)); if (!L.length) return 0; const h = L.map(e => [e, digger(w, e)]).find(q => q[1]);
-  if (h && w.t > (w._pvask || 0) && c.x > -2 && zone(c.z) === 1) { w._pvask = w.t + 150; if (ask(w, c, h[1], 'pvjoin', 12, { t: `${c.n} (광부)`, s: '혼자 파는 것보다 둘이 낫죠. 같이 팔까요? 캔 것은 일한 만큼 나눕니다.', a: '같이 파기', b: '혼자 할게요', e: h[0].id })) return 0; } const F = L.filter(e => !digger(w, e)); if (!F.length) return 0; const e = pick(F); B.job = 'pvdig'; B.pvf = e.id; B.pvu = w.t + 75; B.pvs = 0; B.pvT = 0; return 1; }; }
+  if (h && w.t > (w._pvask || 0) && c.x > -2 && zone(c.z) === 1) { w._pvask = w.t + 150; if (ask(w, c, h[1], 'pvjoin', 12, { t: `${c.n} (광부)`, s: '혼자 파는 것보다 둘이 낫죠. 같이 팔까요? 캔 것은 일한 만큼 나눕니다.', a: '같이 파기', b: '혼자 할게요', e: h[0].id })) return 0; } const F = L.filter(e => e.d.dep <= 2 && (e.d.st >= 34 || canBrace(e.d, c, false)) && !digger(w, e)); if (!F.length) return 0; const e = pick(F); B.job = 'pvdig'; B.pvf = e.id; B.pvu = w.t + 75; B.pvs = 0; B.pvT = 0; return 1; }; }
 DEAL.pvjoin = { yes(w, c, b, q) { const e = w.ents.get(q.e); if (e?.k !== 'pvf' || !b.ai) return; b.ai.job = 'pvdig'; b.ai.pvf = e.id; b.ai.pvu = w.t + 170; b.ai.pvs = 0; b.ai.pvh = c.id; b.ai.path = null; w.say(b, pick(['좋아요, 천장은 내가 볼게요', '박자 맞춰서 갑시다'])); }, no(w, c, b) { w.say(b, '그럼 옆에서 팔게요'); } };
 BJOB.pvdig = (B, w, c) => {
   const e = w.ents.get(B.pvf), d = e?.d, F = d && FACES[d.fi], hm = B.pvh && w.chars.get(B.pvh), end = () => { if (e) { const p = pileOf(w, d.fi); if (p?.d.sh?.[c.id] && !(hm && up(hm) && D2(hm, e.x, e.z) < 7) && D2(c, p.x, p.z) < 3.2) ACT.pvget(w, c, p.id); } B.job = null; B.pvh = 0; c.w = 'hand'; B.wait = 1; };
   if (B.path) return; if (!e || d.rb || d.dn || w.t > B.pvu || c.rt > w.t || bag(c) >= 26 || d.dep > (hm ? 4 : 2) || hm && (!up(hm) || D2(hm, e.x, e.z) > 9)) return end(); if (d.fl) { if (under(e, c, .3)) { const q = at(F, 0, 4.4); B.go(q[0], q[1], null, 1); } return; }
   const sd = c.id % 2 ? .55 : -.55, q = at(F, sd, front(d.dep) + 1.15); if (D2(c, ...q) > .7) { if ((B.pvs = (B.pvs || 0) + 1) > 12 || !B.go(...q, null, 0)) end(); return; } B.pvs = 0; c.w = 'pickaxe'; const f = at(F, sd * .6, front(d.dep)); B.face({ x: f[0], z: f[1] });
-  if (d.st < (hm ? 46 : 34)) { if (d.tb < TBMAX && c.m > TBP && w.t > (B.pvB || 0) && (hm || d.dep < 2)) { B.pvB = w.t + 6; c.m -= TBP; c.pvt = (c.pvt || 0) + 1; ACT.pvtb(w, c, e.id); w.say(c, pick(['버팀목 하나 세울게요', '천장이 운다. 받칠게요'])); } else if (!c.pg && !(d.tb < TBMAX)) { if (hm && w.t > (B.pvB || 0)) { B.pvB = w.t + 9; w.say(c, pick(['이제 나가야 돼요!', '더는 위험해요!']), 'yell'); } end(); } return; }
+  if (d.st < (hm ? 46 : 34)) {
+    if (c.pg) return;
+    if (!canBrace(d, c, hm) || !touchEnt(w, c, e.id, 2.8)) {
+      if (hm && w.t > (B.pvB || 0)) {
+        B.pvB = w.t + 9;
+        w.say(c, pick(['이제 나가야 돼요!', '더는 위험해요!']), 'yell');
+      }
+      end();
+      B.go(...at(F, sd, 4.4), null, 1);
+      return;
+    }
+    if (w.t <= (B.pvB || 0)) return;
+    B.pvB = w.t + 6;
+    if (!(c.pvt > 0)) { c.m -= TBP; c.pvt = 1; }
+    ACT.pvtb(w, c, e.id);
+    if (c.pg) w.say(c, pick(['버팀목 하나 세울게요', '천장이 운다. 받칠게요']));
+    return;
+  }
   if (c.pg || w.t < (B.pvT || 0)) return; B.pvT = w.t + rnd(1.5, 2.2); if (d.ev?.k === 'wat') return ACT.pvplug(w, c, e.id); if (d.ev?.k === 'gas') return; const k = pick(d.cr); if (!k) return; const r = Math.random(), Q = r < .18 ? 4 : r < .72 ? 3 : r < .88 ? 2 : r < .95 ? 1 : 5; c.fT = w.t; hit(w, c, e, k[0], Q, KIND[k[3]].lo + .1);
 };

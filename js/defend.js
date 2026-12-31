@@ -19,8 +19,11 @@ function endFight(w, c) {
 }
 { const o = World.prototype.knock; World.prototype.knock = function (v, by, ...r) {
   if (v.ko > 0 || this.forceLevel(by, v) < 2) return;
+  const counter = by && v.ai?.foe === by.id && !on(this, by._atk?.[v.id]) && defends(this, by, v);
+  if (counter) (by._atk ||= {})[v.id] = this.t;
   const x = o.call(this, v, by, ...r);
   if (v.ko > 0) this.later(0, () => endFight(this, v));
+  else if (counter) delete by._atk[v.id];
   return x;
 }; }
 { const o = HOOK.jailed; HOOK.jailed = (w, c, ...r) => { endFight(w, c); return o?.(w, c, ...r); }; }

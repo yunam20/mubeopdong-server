@@ -20,7 +20,7 @@ const visitors = w => { let n = 0; for (const c of w.chars.values()) if (residen
 export const want = w => { const h = HOOK.hour ? HOOK.hour(w) : w.ck ?? 12; return w.laws?.curfew || HOOK.tense?.(w, -3, 2, 16, 25) ? 0 : h >= 9 && h < 18.5 ? visitors(w) + Math.round(Math.sin(w.t / 47) * 1.2) : h >= 7 && h < 21 ? 3 : 2; }; // 봇이 적으면 광장에 부르는 수도 줄인다
 function settle(B, w, c, n) { // 도착했다
   if (!free(w, n, c) || n[5] && w.seatBusy(c, n[1], n[5], n[2])) { B.nk = null; B.wait = .5; return; } const [k, x, z, f, em, h] = n; B.look = f; B.wait = k === 'wall' || k === 'lamp' ? rnd(18, 40) : rnd(26, 58); B.nkU = w.t + B.wait + 3; if (h) c.st = [x, h, z, f]; c.em = em || '';
-  if (SAY[k].length && Math.random() < .3) w.later(rnd(3, 14), () => { if (B.nk === n && !B.path && !B.job && c.ko <= 0) w.say(c, pick(SAY[k])); }); if (k === 'dog' || k === 'noodle') { c.hu = Math.min(100, c.hu + 30); }
+  if (SAY[k].length && Math.random() < .3) w.later(rnd(3, 14), () => { if (B.nk === n && !B.company && !c._reply && !B.path && !B.job && c.ko <= 0) w.say(c, pick(SAY[k])); }); if (k === 'dog' || k === 'noodle') { c.hu = Math.min(100, c.hu + 30); }
 }
 export function sitDown(B, w, c, p = 1) { // 갈 만한 자리를 골라 간다
   const L = NOOKS.filter(n => free(w, n, c) && !(n[0] === 'wall' && B.nkK === 'wall')); if (!L.length) return 0; const co = L.filter(n => n[0] === 'chess' && !free(w, NOOKS.find(m => m !== n && m[0] === 'chess' && m[1] === n[1]), c)), n = co.length && Math.random() < .7 ? pick(co) : pick(L); if (!B.go(n[6] ?? n[1], n[7] ?? n[2], () => settle(B, w, c, n), 0)) return 0;
