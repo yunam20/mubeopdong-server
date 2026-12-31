@@ -142,15 +142,136 @@ DONE.hdoor = (w, c, i) => { if (!c.inv.crack || !nearDoor(w, c, i)) return; if (
 ACT.bvault = () => { };
 
 // ---------- 시 금고: 다이얼 세 개 ----------
-ACT.rob = (w, c) => { if (!w.atSpot(c, 'vault', 3) || c.pg || w.gov(c)) return; if (c.bagv) return w.note(c, '이미 한 자루 메고 있습니다.', 'bad'); if (w.vaultT > w.t) return w.note(c, `금고가 잠겼습니다. ${Math.ceil((w.vaultT - w.t) / 60)}분 뒤에 다시 열 수 있습니다.`, 'bad'); if (w.tr < 800) return w.note(c, '금고가 비어 있습니다.', 'bad'); if (w.ctr && w.ctr.by !== c.id) return w.note(c, '다른 사람이 이미 털고 있습니다.', 'bad'); w.ctr ||= { by: c.id, u: r2(w.t + 240), al: 0 }; w._c ||= { wt: 10, wv: 0, aw: 0 }; w.crime(c, '금고실 침입', 120, 1); w.progress(c, 'dial', 60, 0, '다이얼 돌리는 중'); c.pg.n = 0; w.snd('lock', c.x, c.z); };
+export const cityVault = SPOTS.find(s => s.k === 'vault');
+export const CITY_DRILL = 32;
+const cityJobs = new Set(['dial', 'rob', 'vinstall', 'vrepair', 'vgrab']);
+export function cityBusy(w, c) {
+  if (w.ctr) return w.ctr.by !== c.id;
+  for (const o of w.chars.values()) if (o !== c && o.pg?.k === 'skim') return true;
+  return false;
+}
+function atVault(w, c, range) {
+  return up(c) && !c.goneT && !c.pf && !c.hin && !w.gov(c) && w.atSpot(c, 'vault', range);
+}
+function beginCity(w, c, fit) {
+  if (c.pg || !atVault(w, c, 3)) return;
+  if (c.bagv) return w.note(c, '이미 한 자루 메고 있습니다.', 'bad');
+  if (w.vaultT > w.t) return w.note(c, `금고가 잠겼습니다. ${Math.ceil((w.vaultT - w.t) / 60)}분 뒤에 다시 열 수 있습니다.`, 'bad');
+  if (w.tr < 800) return w.note(c, '금고가 비어 있습니다.', 'bad');
+  if (cityBusy(w, c)) return w.note(c, '다른 사람이 금고를 사용 중입니다.', 'bad');
+  if (w.ctr?.drill || w.ctr?.dn || w.ctr?.u <= w.t) return;
+  if (fit && !(c.inv.pdril > 0)) return w.note(c, '지하 암시장에서 휴대용 드릴을 구하세요.', 'bad');
+  w.ctr ||= { by: c.id, u: r2(w.t + 240), al: 0 };
+  w._c ||= { wt: 10, wv: 0, aw: 0 };
+  w.crime(c, '금고실 침입', 120, 1);
+  if (fit) {
+    w.ctr.fitting = 1;
+    w.progress(c, 'vinstall', 4, 0, '휴대용 드릴 설치 중');
+    w.snd('hammer', c.x, c.z);
+  } else {
+    delete w.ctr.fitting;
+    w.progress(c, 'dial', 60, 0, '다이얼 돌리는 중');
+    c.pg.n = 0;
+    w.snd('lock', c.x, c.z);
+  }
+}
+ACT.rob = (w, c) => beginCity(w, c, false);
+function ownsVault(w, c, range = 3.4) {
+  const q = w.ctr;
+  return q?.by === c.id && !q.dn && w.t < q.u && !(w.vaultT > w.t) && !c.bagv && atVault(w, c, range);
+}
+ACT.cdrill = (w, c, op) => {
+  if (op === 'fit') return beginCity(w, c, true);
+  const d = w.ctr?.drill;
+  if (!d || c.pg || !ownsVault(w, c, 3)) return;
+  if (op === 'fix' && d.jam) {
+    w.progress(c, 'vrepair', 3, 0, '걸린 드릴 고치는 중');
+    w.snd('hammer', c.x, c.z);
+  } else if (op === 'take' && d.p === 100) {
+    if (w.tr < 800) return w.note(c, '지금은 금고가 비어 있습니다.', 'bad');
+    w.progress(c, 'vgrab', 3, 0, '시 금고에서 돈 담는 중');
+  }
+};
 const cityAlarm = (w, c) => { const q = w.ctr; if (!q || q.by !== c.id || q.al || q.dn) return; q.al = 1; q.u = r2(w.t + 110); w._c = { wt: 10, wv: 0, aw: 0 }; w.all('시 금고가 털리고 있습니다! 경찰은 시청으로!', 'bad'); HOOK.sig?.(w, 'alert', { k: 'hall', via: 'alarm', by: [c.id] }); w.snd('alarm', c.x, c.z); w.crime(c, '시 금고 강도', 220, 1); for (const g of squad(w, 'hall')) g.ai?.alarm(c, 1); };
 ACT.skill = (o => (w, c, ok) => { const p = c.pg; if (p?.k === 'hdoor') { if (w.t - (c.skT || -9) < .45) return; c.skT = w.t; p.e = r2(ok ? Math.min(p.d, p.e + p.d * .2) : Math.max(0, p.e - p.d * .12)); w.snd(ok ? 'key' : 'beepno', c.x, c.z); return; } if (p?.k !== 'dial') return o(w, c, ok); if (w.t - (c.skT || -9) < .45) return; c.skT = w.t; if (ok) { p.n = (p.n || 0) + 1; p.e = r2(Math.min(p.d, p.e + p.d * .2)); w.snd('key', c.x, c.z); } else { p.e = r2(Math.max(0, p.e - p.d * .16)); w.snd('locked', c.x, c.z); cityAlarm(w, c); } })(ACT.skill);
 HOOK.dialbad = (w, c, p) => { if (p.k === 'dial') cityAlarm(w, c); };
-DONE.dial = DONE.rob = (w, c) => { if (w.ctr?.dn || w.vaultT > w.t || w.tr < 800 || !w.atSpot(c, 'vault', 3.4) || w.ctr?.by !== c.id) return; const g = Math.round(Math.min(w.tr * .7, 2200 + rnd(1800))); w.tr -= g; c.bagv = (c.bagv || 0) + g; if (!ONEH.has(c.w)) c.w = c.inv.revolver ? 'revolver' : c.inv.pistol ? 'pistol' : 'hand'; w.vaultT = r2(w.t + 480); w.emit('grab', { id: c.id, v: g, k: 'm', t2: c.bagv, x: r2(c.x), z: r2(c.z) }); w.note(c, `돈 자루 ${money(g)}! 지하 암시장까지 들고 가야 진짜 돈이 됩니다.`, 'big'); cityAlarm(w, c); w.ctr.dn = 1; gain(w, c, 90); w.snd('cash', c.x, c.z); };
+const vaultSound = (w, name) => w.snd(name, cityVault.x, cityVault.z);
+DONE.vinstall = (w, c) => {
+  const q = w.ctr;
+  if (!ownsVault(w, c) || !q.fitting || q.drill) return;
+  if (!(c.inv.pdril > 0)) return w.note(c, '휴대용 드릴이 없습니다.', 'bad');
+  if (w.tr < 800) return w.note(c, '금고가 비어 있어 드릴을 회수했습니다.', 'bad');
+  if (!--c.inv.pdril) delete c.inv.pdril;
+  delete q.fitting;
+  q.drill = { p: 0, jam: 0, stop: rnd(38, 63), start: w.t };
+  cityAlarm(w, c);
+  vaultSound(w, 'engine');
+  w.note(c, '드릴을 설치했습니다. 걸리면 금고 앞에서 고치세요.', 'big');
+};
+DONE.vrepair = (w, c) => {
+  const d = w.ctr?.drill;
+  if (!d?.jam || !ownsVault(w, c)) return;
+  d.jam = 0;
+  d.start = w.t - d.p * CITY_DRILL / 100;
+  vaultSound(w, 'engine');
+  w.note(c, '드릴이 다시 돌아갑니다.', 'good');
+};
+function drillCity(w, c, d) {
+  if (d.jam || d.p >= 100) return;
+  const last = d.p;
+  d.p = Math.min(100, r4((w.t - d.start) * 100 / CITY_DRILL));
+  if (d.stop && d.p >= d.stop) {
+    d.stop = 0;
+    d.jam = 1;
+    vaultSound(w, 'metalslam');
+    w.note(c, '드릴이 걸렸습니다! 금고 앞에서 고치세요.', 'bad');
+  } else if (d.p === 100) {
+    vaultSound(w, 'hatch');
+    w.note(c, '시 금고가 열렸습니다. 자루에 돈을 담으세요!', 'big');
+  } else if (Math.floor(d.p * CITY_DRILL / 100) !== Math.floor(last * CITY_DRILL / 100)) vaultSound(w, 'mine');
+}
+function lootCity(w, c, drill) {
+  if (!ownsVault(w, c)) return;
+  const q = w.ctr;
+  if (drill ? q.drill?.p !== 100 : q.drill || q.fitting) return;
+  if (w.tr < 800) return w.note(c, '금고가 비어 있습니다.', 'bad');
+  const g = Math.round(Math.min(w.tr * .7, 2200 + rnd(1800)));
+  w.tr -= g;
+  c.bagv = g;
+  if (!ONEH.has(c.w)) c.w = c.inv.revolver ? 'revolver' : c.inv.pistol ? 'pistol' : 'hand';
+  w.vaultT = r2(w.t + 480);
+  w.emit('grab', { id: c.id, v: g, k: 'm', t2: c.bagv, x: r2(c.x), z: r2(c.z) });
+  w.note(c, `돈 자루 ${money(g)}! 지하 암시장까지 들고 가야 진짜 돈이 됩니다.`, 'big');
+  cityAlarm(w, c);
+  q.dn = 1;
+  gain(w, c, 90);
+  w.snd('cash', c.x, c.z);
+}
+DONE.vgrab = (w, c) => lootCity(w, c, true);
+DONE.dial = DONE.rob = (w, c) => lootCity(w, c, false);
 function city(w, dt) {
   const v = HD >= 0 && w.dr[HD]; if (v && v.o && v.t && v.t < w.t + 2 && [...w.chars.values()].some(o => up(o) && inRect(HV, o.x, o.z, .4))) v.t = w.t + 3; // 안에 사람이 있으면 문이 안 닫힌다
-  const b = w.ctr; if (!b) return; const H = w._c ||= { wt: 10, wv: 0, aw: 0 }, c = w.chars.get(b.by), end = m => { if (c?.pg?.k === 'dial') c.pg = null; w.ctr = null; w._c = null; if (!b.dn && b.al) { HOOK.sig?.(w, 'robfail', { k: 'hall', by: [b.by] }); w.vaultT = r2(Math.max(w.vaultT || 0, w.t + 300)); w.all(m, 'big'); } };
-  if (!c || w.t > b.u) return end('시 금고 강도가 실패했습니다. 금고는 5분 동안 잠깁니다.'); if (!b.al) { H.aw = c.pg?.k === 'dial' ? 0 : H.aw + dt; if (H.aw > 20) end(''); return; }
+  const b = w.ctr;
+  if (!b) return;
+  const H = w._c ||= { wt: 10, wv: 0, aw: 0 }, c = w.chars.get(b.by);
+  const end = m => {
+    if (cityJobs.has(c?.pg?.k)) c.pg = null;
+    w.ctr = null;
+    w._c = null;
+    if (!b.dn && b.al) {
+      HOOK.sig?.(w, 'robfail', { k: 'hall', by: [b.by] });
+      w.vaultT = r2(Math.max(w.vaultT || 0, w.t + 300));
+      w.all(m, 'big');
+    }
+  };
+  if (!c || w.t >= b.u || !b.dn && (w.gov(c) || !up(c))) return end('시 금고 강도가 실패했습니다. 금고는 5분 동안 잠깁니다.');
+  if (!b.al) {
+    if (b.fitting && c.pg?.k !== 'vinstall') return end('');
+    H.aw = c.pg?.k === 'dial' || c.pg?.k === 'vinstall' ? 0 : H.aw + dt;
+    if (H.aw > 20) end('');
+    return;
+  }
+  if (b.drill && !b.dn) drillCity(w, c, b.drill);
   if ((H.wt -= dt) <= 0) { H.wt = 34; if (H.wv < 3 && near(w, [-20, -17]).length) { H.wv++; siege(w, [-20, -17], 2 + (H.wv > 1 ? 1 : 0), H.wv > 1 ? [4, 3] : 3, 'hswat'); w.snd('siren', -20, -9); } }
 }
 HOOK.jailed = (o => (w, c, by) => { o?.(w, c, by); lost(w, c); })(HOOK.jailed);

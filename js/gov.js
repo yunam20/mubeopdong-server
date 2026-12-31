@@ -251,7 +251,7 @@ ACT.pardon = (w, c, id) => {
 // ---------- 횡령 ----------  금고 돈을 자루에 담아 암시장까지 들고 간다. 누가 보면 들통난다
 export const skimOf = w => Math.floor(Math.min(1200, w.tr * .35) / 10) * 10;
 ACT.skim = (w, c) => { const g = w.gv; if (c.j !== 'mayor' || !w.atSpot(c, 'vault', 3.2) || c.pg) return; if (c.bagv) return w.note(c, '이미 한 자루 메고 있습니다.', 'bad'); if (w.t < (g.skT || 0)) return w.note(c, `장부를 맞추는 중입니다. ${Math.ceil(g.skT - w.t)}초 뒤에 다시 할 수 있습니다.`, 'bad'); if (w.tr < 400 || w.ctr) return w.note(c, '지금은 챙길 돈이 없습니다.', 'bad'); w.progress(c, 'skim', 5, 0, '자루에 담는 중'); w.snd('key', c.x, c.z); };
-DONE.skim = (w, c) => { const g = w.gv; if (c.j !== 'mayor' || w.tr < 400 || c.bagv || !w.atSpot(c, 'vault', 3.6)) return; const n = skimOf(w); w.tr -= n; g.odd += n; g.skT = r2(w.t + 200); c.bagv = n; c.w = 'hand'; w.snd('cash', c.x, c.z); w.note(c, `시 돈 ${josa(money(n), '을')} 챙겼습니다. 아무도 못 보게 지하 암시장까지 가세요.`, 'big'); };
+DONE.skim = (w, c) => { const g = w.gv; if (c.j !== 'mayor' || w.ctr || w.tr < 400 || c.bagv || !w.atSpot(c, 'vault', 3.6)) return; const n = skimOf(w); w.tr -= n; g.odd += n; g.skT = r2(w.t + 200); c.bagv = n; c.w = 'hand'; w.snd('cash', c.x, c.z); w.note(c, `시 돈 ${josa(money(n), '을')} 챙겼습니다. 아무도 못 보게 지하 암시장까지 가세요.`, 'big'); };
 export function expose(w, c, by) {
   const g = w.gv; leave(w, c); g.id = 0; g.pr = ''; g.od = null; w.elT = 20; w.all(`${c.n} 시장이 시 돈을 빼돌리다 들켰습니다! 시장 자리에서 쫓겨났습니다.`, 'bad'); w.snd('siren', c.x, c.z); w.crime(c, '시 돈 횡령', 130, 1); if (by && !by.bot) { by.m += 150; gain(w, by, 40); w.note(by, '비리를 밝혀냈습니다. +$150. 이제 잡으면 됩니다.', 'big'); }
 }

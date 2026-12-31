@@ -519,7 +519,7 @@ export const inDoorway = (w, i) => {
   return false;
 };
 const doorWork = new Set(['pick', 'breach', 'pry', 'hdoor']);
-const workSpots = { clinic: ['clinic', 4], dial: ['vault', 3.4], skim: ['vault', 3.6], stash: ['stash', 3], refine: ['refine', 4.6] };
+const workSpots = { clinic: ['clinic', 4], dial: ['vault', 3.4], vinstall: ['vault', 3.4], vrepair: ['vault', 3.4], vgrab: ['vault', 3.4], skim: ['vault', 3.6], stash: ['stash', 3], refine: ['refine', 4.6] };
 export const doorInUse = (w, i, except) => {
   for (const c of w.chars.values()) if (c.id !== except && c.pg && doorWork.has(c.pg.k) && c.pg.a === i) return true;
   return false;
